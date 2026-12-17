@@ -138,7 +138,7 @@ function isShareable(need, audience) {
   return allowed.includes(need.sharingScope)
     && need.status === "submitted"
     && Array.isArray(need.evidence)
-    && need.evidence.some(item => item.reviewStatus === "verified");
+    && need.evidence.some(item => item.reviewStatus === "verified" && validEvidence(item));
 }
 
 function compareNeeds(left, right) {
@@ -244,10 +244,14 @@ export function clusterUnfundedNeeds(needs, { audience = "public", threshold = 0
 }
 
 function signalEvidenceIsVerified(signal) {
-  return signal && signal.verificationStatus === "verified"
-    && typeof signal.sourceUrl === "string"
-    && signal.sourceUrl.startsWith("https://")
-    && SHA256.test(signal.contentHash || "");
+  if (!isRecord(signal) || signal.verificationStatus !== "verified"
+    || !SHA256.test(signal.contentHash || "")
+    || !["official", "research", "first_party", "other"].includes(signal.sourceType)) return false;
+  try {
+    return new URL(signal.sourceUrl).protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -295,7 +299,7 @@ export function createFundingProgramConcept(cluster, { objective, proposedDurati
     || !Array.isArray(cluster.participatingOrganizations) || cluster.participatingOrganizations.length < 2
     || !Array.isArray(cluster.memberNeedIds) || cluster.memberNeedIds.length < 2
     || !Array.isArray(cluster.geographies) || !Array.isArray(cluster.requestedCapabilities)
-    || !isRecord(cluster.budgetEnvelope)) {
+    || !NEED_CATEGORIES.includes(cluster.category) || !isRecord(cluster.budgetEnvelope)) {
     return { ok: false, errors: ["multi_organization_candidate_cluster_required"] };
   }
   const cleanObjective = cleanText(objective);
