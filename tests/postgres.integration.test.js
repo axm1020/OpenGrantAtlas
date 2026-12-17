@@ -293,6 +293,17 @@ test("PostgreSQL-backed HTTP catalogue and matching routes use database records"
 
     const audit = await fetch(`${base}/api/audit`);
     assert.equal(audit.status, 401);
+
+    const complianceWorkspace = await fetch(`${base}/api/compliance/assessments`, {
+      headers: { "x-organization-id": orgOne }
+    });
+    assert.equal(complianceWorkspace.status, 401, "compliance workspace routes require OIDC authentication");
+    const complianceTaskUpdate = await fetch(`${base}/api/compliance/assessments/${orgOne}/tasks/${orgTwo}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "x-organization-id": orgOne },
+      body: JSON.stringify({ status: "complete", expectedVersion: 1 })
+    });
+    assert.equal(complianceTaskUpdate.status, 401, "task mutations require OIDC authentication");
   } finally {
     child.kill("SIGTERM");
     await new Promise(resolve => {
