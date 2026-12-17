@@ -183,6 +183,13 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   });
   assert.equal(decisionReplay.replayed, true);
   await assert.rejects(
+    () => reviewerPool.query(
+      "UPDATE need_evidence SET review_status = 'rejected', reviewed_by = 'curator-two', reviewed_at = now() WHERE id = $1",
+      [created.evidence[0].id]
+    ),
+    /need_evidence_review_is_immutable/
+  );
+  await assert.rejects(
     () => decideNeedEvidence(reviewerPool, {
       evidenceId: created.evidence[0].id,
       reviewer: "curator-two",
