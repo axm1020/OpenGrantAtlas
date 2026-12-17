@@ -69,7 +69,8 @@ BEGIN
   IF OLD.review_status <> 'pending' THEN
     RAISE EXCEPTION 'need_evidence_review_is_immutable' USING ERRCODE = '55000';
   END IF;
-  IF NEW.review_status = 'pending' OR NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL THEN
+  IF NEW.review_status = 'pending' OR NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL
+     OR NEW.review_note IS NULL OR length(trim(NEW.review_note)) = 0 THEN
     RAISE EXCEPTION 'need_evidence_review_decision_required' USING ERRCODE = '23514';
   END IF;
   IF NEW.id <> OLD.id OR NEW.organization_id <> OLD.organization_id
