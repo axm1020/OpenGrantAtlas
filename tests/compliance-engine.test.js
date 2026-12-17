@@ -172,3 +172,18 @@ test("requires effort hours before accepting an hourly rate", () => {
   });
   assert.ok(result.errors.includes("taskStatuses.uk-maker-business-case_effort_hours_required_for_hourly_rate"));
 });
+
+test("rejects unknown task states and non-boolean reviewer approval flags", () => {
+  const base = {
+    jurisdiction: "UK_GOVERNMENT", actor: "grant_maker",
+    context: { awardType: "general_grant" }
+  };
+  const invalidStatus = assessGrantCompliance({
+    ...base, taskStatuses: { "uk-maker-business-case": { status: "approved_by_ai" } }
+  });
+  assert.ok(invalidStatus.errors.includes("taskStatuses.uk-maker-business-case_invalid_status"));
+  const invalidApproval = assessGrantCompliance({
+    ...base, taskStatuses: { "uk-maker-business-case": { status: "not_applicable", reviewerApprovedNotApplicable: "yes" } }
+  });
+  assert.ok(invalidApproval.errors.includes("taskStatuses.uk-maker-business-case_invalid_reviewer_approval"));
+});
