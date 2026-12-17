@@ -427,6 +427,7 @@ paths:
         '403': { description: Only an organization owner or admin may invite partners. }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'Consent is inactive, recipient is not in its audience, or an active invitation already exists.' }
+        '422': { description: Invalid invitation payload. }
   /api/consortium-invitations:
     get:
       tags: [Needs]
