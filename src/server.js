@@ -680,6 +680,11 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "ENOENT") return send(res, 404, { error: "not_found", requestId });
     if (error.code === "ORGANIZATION_ACCESS_DENIED") return send(res, 403, { error: "organization_access_denied", requestId });
     if (error.code === "OPPORTUNITY_NOT_FOUND") return send(res, 404, { error: "opportunity_not_found", requestId });
+    if (error.code === "OPPORTUNITY_SIGNAL_CANDIDATE_NOT_FOUND") return send(res, 404, { error: "signal_candidate_not_found", requestId });
+    if (error.code === "OPPORTUNITY_SIGNAL_CANDIDATE_ALREADY_REVIEWED") return send(res, 409, { error: "signal_candidate_already_reviewed", requestId });
+    if (error.code === "OPPORTUNITY_SIGNAL_REVIEW_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "OPPORTUNITY_SIGNAL_CANDIDATE_SUPERSEDED") return send(res, 409, { error: "signal_candidate_superseded", requestId });
+    if (error.code === "OPPORTUNITY_SIGNAL_SOURCE_NOT_REACHABLE") return send(res, 409, { error: "signal_source_not_reachable", requestId });
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
