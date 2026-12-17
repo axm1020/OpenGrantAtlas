@@ -2,17 +2,23 @@ import http from "node:http";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { scoreOpportunity } from "./matching.js";
 import { validateProject, validateOpportunity } from "./validation.js";
 import { OpportunityStore } from "./store.js";
 import { queryOpportunities } from "./query.js";
+import { createPostgresPool, PostgresStore } from "./postgres-store.js";
+import { createOidcVerifier, authenticateBearer } from "./oidc.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
 const seedPath = resolve(root, "data/opportunities.json");
 const dataPath = resolve(root, process.env.OPPORTUNITIES_DATA_FILE || "data/runtime/opportunities.json");
 const store = new OpportunityStore(dataPath);
+const storageDriver = process.env.STORAGE_DRIVER || "json";
+if (!["json", "postgres"].includes(storageDriver)) throw new Error("STORAGE_DRIVER must be json or postgres");
+const postgresStore = storageDriver === "postgres" ? new PostgresStore(createPostgresPool()) : null;
+const verifyAccessToken = postgresStore ? createOidcVerifier() : null;
 await store.init();
 const seed = JSON.parse(await readFile(seedPath, "utf8"));
 for (const item of seed) {
@@ -98,6 +104,70 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
+      }
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/")) {
+        if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
+        const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
+        if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
+        const organizationId = req.headers["x-organization-id"];
+        if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
+
+        if (url.pathname === "/api/projects" && req.method === "GET") {
+          const data = await postgresStore.listProjects(principal.subject, organizationId);
+          return send(res, 200, { data, count: data.length, requestId });
+        }
+        if (url.pathname === "/api/projects" && req.method === "POST") {
+          if (!req.headers["content-type"]?.includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const parsed = validateProject(await readJson(req));
+          if (!parsed.ok || !parsed.value.name) return send(res, 422, { error: "validation_failed", details: parsed.errors || ["project_name_required"], requestId });
+          const data = await postgresStore.createProject(principal.subject, organizationId, parsed.value);
+          return send(res, 201, { data, requestId });
+        }
+
+        const parts = url.pathname.split("/").filter(Boolean);
+        if (parts.length === 3 && req.method === "GET") {
+          const id = decodeURIComponent(parts[2]);
+          const data = await postgresStore.getProject(principal.subject, organizationId, id);
+          return data ? send(res, 200, { data, requestId }) : send(res, 404, { error: "not_found", requestId });
+        }
+        if (parts.length === 4 && parts[3] === "evidence" && req.method === "POST") {
+          if (!req.headers["content-type"]?.includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const id = decodeURIComponent(parts[2]);
+          const body = await readJson(req);
+          const parsed = validateProject({ evidence: [body] });
+          if (!parsed.ok || parsed.value.evidence.length !== 1) return send(res, 422, { error: "evidence_must_include_type_and_https_reference", requestId });
+          const data = await postgresStore.addProjectEvidence(principal.subject, organizationId, id, parsed.value.evidence[0]);
+          return data ? send(res, 201, { data, requestId }) : send(res, 409, { error: "evidence_already_exists", requestId });
+        }
+        if (parts.length === 4 && parts[3] === "matches" && req.method === "POST") {
+          const id = decodeURIComponent(parts[2]);
+          const project = await postgresStore.getProject(principal.subject, organizationId, id);
+          if (!project) return send(res, 404, { error: "not_found", requestId });
+          const evidence = await postgresStore.listProjectEvidence(principal.subject, organizationId, id);
+          const projectInput = {
+            name: project.name,
+            description: project.description,
+            themes: project.themes,
+            applicantType: project.applicant_type,
+            countryCode: project.country_code,
+            openSource: project.open_source,
+            licenseSpdx: project.license_spdx,
+            evidence: evidence.map(item => ({ type: item.evidence_type, title: item.title, reference: item.reference_url }))
+          };
+          const opportunities = await store.list();
+          const matches = opportunities.map(opportunity => ({
+            opportunity,
+            match: scoreOpportunity(projectInput, opportunity)
+          })).sort((a, b) => b.match.score - a.match.score);
+          const inputFingerprint = createHash("sha256").update(JSON.stringify(projectInput)).digest("hex");
+          const run = await postgresStore.recordMatchRun(principal.subject, organizationId, id, {
+            algorithmVersion: "matching-v1",
+            inputFingerprint,
+            results: matches
+          });
+          return send(res, 201, { data: run, matches, requestId });
+        }
+        return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
       }
       return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
     }
