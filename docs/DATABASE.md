@@ -44,16 +44,31 @@ To enable the scheduled GitHub Actions workflow, configure the repository secret
 
 Migration 009 adds a separate source-review workflow to the global catalogue. A source change, unsupported response, or failed source check places the opportunity in the `pending` review queue with a machine-readable reason. The queue status is independent from `verification_status` and `source_health_status`: neither an HTTP success nor a curator workflow decision automatically proves grant facts, eligibility, or programme status.
 
-Use the privileged review command with a dedicated administrative connection:
+Use a dedicated least-privilege review connection, never the application runtime login or migration administrator. Run `db/bootstrap/reviewer-role.sql` with a database administrator, then grant `opengrant_reviewer` to a dedicated login such as `opengrant_curator`:
 
-```bash
-DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db:review-queue -- list 50
-DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> reviewed <reviewer-id> "Compared the official source snapshot and checked the recorded facts."
-DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> dismissed <reviewer-id> "No actionable programme change was found."
-DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> reopen <reviewer-id> "New evidence requires another review."
+```sql
+GRANT opengrant_reviewer TO opengrant_curator;
 ```
 
-Completed decisions require a reviewer identity and non-empty notes. Each decision records the latest immutable source snapshot ID in `opportunity_review_events`; automatic queue entries are also recorded as system events, and event rows reject updates and deletes. Reopening returns the item to `pending`. These actions update workflow metadata only and deliberately do not set `verification_status` to `verified`. Keep the administrative connection out of the public application runtime.
+Set `DATABASE_REVIEW_URL` to that login for the API and CLI. The role can read catalogue/source snapshots, update only review metadata, and append review events. It cannot change grant facts, eligibility, source URLs, tenant memberships, or financial/project data.
+
+```bash
+DATABASE_REVIEW_URL='postgres://opengrant_curator:…@db-host/opengrant' npm run db:review-queue -- list 50
+DATABASE_REVIEW_URL='postgres://opengrant_curator:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> reviewed <reviewer-id> "Compared the official source snapshot and checked the recorded facts."
+DATABASE_REVIEW_URL='postgres://opengrant_curator:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> dismissed <reviewer-id> "No actionable programme change was found."
+DATABASE_REVIEW_URL='postgres://opengrant_curator:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> reopen <reviewer-id> "New evidence requires another review."
+```
+
+Completed decisions require a reviewer identity and non-empty notes. Each decision records the latest immutable source snapshot ID in `opportunity_review_events`; automatic queue entries are also recorded as system events, and event rows reject updates and deletes. Reopening returns the item to `pending`. These actions update workflow metadata only and deliberately do not set `verification_status` to `verified`.
+
+### OIDC-protected curator API
+
+The HTTP API requires PostgreSQL, OIDC, and `DATABASE_REVIEW_URL`. Configure `SOURCE_REVIEWER_SUBJECTS` as a comma-separated allowlist of exact OIDC `sub` claim values. The API derives the reviewer identity only from the verified bearer token; clients cannot choose or override the reviewer field. An empty allowlist disables the routes (503), and a valid non-allowlisted identity receives 403.
+
+- `GET /api/source-reviews?limit=50&offset=0` returns the pending review queue.
+- `POST /api/source-reviews/{opportunity-id}/decision` accepts JSON `{ "decision": "reviewed" | "dismissed" | "reopened", "notes": "..." }`.
+
+The API uses the dedicated review connection rather than the tenant runtime connection. Curator access is separately controlled by the explicit subject allowlist; it is not inferred from organization membership or client-supplied headers. Decisions are recorded with the verified subject and immutable snapshot reference; they remain workflow-only and do not mark catalogue facts verified.
 
 ## Tenant transaction boundary
 
