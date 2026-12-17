@@ -53,7 +53,7 @@ DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db
 DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> reopen <reviewer-id> "New evidence requires another review."
 ```
 
-Completed decisions require a reviewer identity and non-empty notes. Each decision records the latest immutable source snapshot ID in `opportunity_review_events`; event rows reject updates and deletes. Reopening returns the item to `pending`. These actions update workflow metadata only and deliberately do not set `verification_status` to `verified`. Keep the administrative connection out of the public application runtime.
+Completed decisions require a reviewer identity and non-empty notes. Each decision records the latest immutable source snapshot ID in `opportunity_review_events`; automatic queue entries are also recorded as system events, and event rows reject updates and deletes. Reopening returns the item to `pending`. These actions update workflow metadata only and deliberately do not set `verification_status` to `verified`. Keep the administrative connection out of the public application runtime.
 
 ## Tenant transaction boundary
 
