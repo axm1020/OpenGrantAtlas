@@ -109,6 +109,9 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
     sortedPage.data.map(item => item.name),
     [...sortedPage.data.map(item => item.name)].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }))
   );
+  const datedPage = await store.listOpportunities({ deadlineFrom: "2027-01-01", deadlineTo: "2027-12-31", limit: 10 });
+  assert.ok(datedPage.data.every(item => item.deadline && item.deadline.slice(0, 10) >= "2027-01-01" && item.deadline.slice(0, 10) <= "2027-12-31"));
+  await assert.rejects(() => store.listOpportunities({ deadlineFrom: "2027-02-30" }), /valid YYYY-MM-DD/);
   const nlnet = await store.getOpportunity("nlnet-open-call-2027-01");
   assert.equal(nlnet.funder, "NLnet Foundation");
   assert.equal(nlnet.verificationStatus, "unverified");
