@@ -157,7 +157,8 @@ test("individual SQL migrations do not nest transactions inside the runner", asy
     "004_append_only_audit_events.sql",
     "005_audit_chain_guard.sql",
     "006_catalogue_provenance_fields.sql",
-    "007_immutable_opportunity_snapshots.sql"
+    "007_immutable_opportunity_snapshots.sql",
+    "008_source_health_monitor.sql"
   ]) {
     const source = await readFile(resolve("db/migrations", name), "utf8");
     assert.doesNotMatch(source, /^\s*(BEGIN|COMMIT);\s*$/m);
