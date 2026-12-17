@@ -290,10 +290,15 @@ const server = http.createServer(async (req, res) => {
         }
         if (url.pathname === "/api/compliance/assessments" && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
           const body = await readJson(req, 16_384);
           const assessment = assessGrantCompliance(body);
           if (!assessment.ok) return send(res, 422, { error: "validation_failed", details: assessment.errors, requestId });
           const data = await postgresStore.createComplianceAssessment(principal.subject, organizationId, {
+            idempotencyKey,
             projectId: body.projectId || null,
             jurisdiction: body.jurisdiction,
             actor: body.actor,
@@ -452,6 +457,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
     if (error.code === "COMPLIANCE_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_task_not_found", requestId });
     if (error.code === "COMPLIANCE_PROJECT_NOT_FOUND") return send(res, 404, { error: "project_not_found", requestId });
+    if (error.code === "COMPLIANCE_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "COMPLIANCE_TASK_VERSION_CONFLICT") return send(res, 409, { error: "compliance_task_version_conflict", requestId });
     if (error.code === "IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
