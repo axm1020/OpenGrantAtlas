@@ -316,3 +316,42 @@ test("does not extract programme facts from unreachable HTTP error responses", a
   assert.equal(storedSnapshot.candidateExtraction.candidateCount, 0);
   assert.deepEqual(storedSnapshot.candidateExtraction.candidates, []);
 });
+
+
+test("keeps a successful source check healthy when advisory extraction cannot decode its content", async () => {
+  let storedSnapshot;
+  let opportunityUpdate;
+  const client = {
+    async query(sql, params = []) {
+      if (sql.includes("UPDATE opportunities")) { opportunityUpdate = params; return { rows: [] }; }
+      if (sql.includes("INSERT INTO opportunity_snapshots")) {
+        storedSnapshot = JSON.parse(params[3]);
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-invalid-encoding", source_url: "https://funding.example.org" }] };
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
+  };
+  await verifyDueSources(pool, {
+    fetcher: async () => ({
+      status: 200,
+      contentType: "text/html",
+      body: Buffer.alloc(1_000_000, 0xff),
+      finalUrl: "https://funding.example.org",
+      reachable: true,
+      unsupportedContent: false,
+      headers: {}
+    })
+  });
+  assert.equal(opportunityUpdate[1], "reachable");
+  assert.equal(storedSnapshot.candidateExtraction.skippedReason, "extraction_failed");
+  assert.equal(storedSnapshot.candidateExtraction.candidateCount, 0);
+});
