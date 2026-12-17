@@ -62,7 +62,7 @@ test("rejects expired and wrong-audience tokens", async () => {
     .setIssuer("https://issuer.example")
     .setAudience("opengrant")
     .setSubject("user-123")
-    .setExpirationTime("0s")
+    .setExpirationTime(Math.floor(Date.now() / 1000) - 10)
     .sign(privateKey);
   await assert.rejects(() => jwtVerify(token, keys, {
     issuer: "https://issuer.example",
