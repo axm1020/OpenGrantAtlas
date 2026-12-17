@@ -124,7 +124,7 @@ export function validateNeedSubmission(input = {}) {
         reviewStatus: "pending",
         observedAt: item.observedAt ?? null
       })),
-      evidenceReadiness: evidence.some(item => item.reviewStatus === "verified") ? "evidence_present" : "unverified",
+      evidenceReadiness: "unverified",
       status: input.status === "draft" ? "draft" : "submitted"
     }
   };
