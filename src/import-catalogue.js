@@ -108,7 +108,7 @@ export async function importCatalogue(pool, records) {
            themes, applicant_types, source_fingerprint, source_note,
            source_last_checked, source_status_label)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULL,now(),$9,$10,$11,$12,$13::jsonb,
-                 $14,$15,$16,$17,$18,$19,$20)
+                 $14,$15,$16,$17,$18,$19)
          ON CONFLICT (funder_id, external_id) DO UPDATE SET
            name = EXCLUDED.name,
            summary = EXCLUDED.summary,
