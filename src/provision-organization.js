@@ -71,8 +71,7 @@ async function main() {
     process.stdout.write(JSON.stringify({
       id: organization.id,
       name: organization.name,
-      slug: organization.slug,
-      ownerSubject: input.ownerSubject
+      slug: organization.slug
     }) + "\n");
   } finally {
     await pool.end();
