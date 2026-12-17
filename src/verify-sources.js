@@ -101,15 +101,17 @@ export async function fetchOfficialSource(value, {
   validators = {}
 } = {}) {
   let current = validateSourceUrl(value);
+  let requestValidators = validators;
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     const address = await resolvePublicIpv4(current.hostname, lookup);
-    const response = await request(current, address, validators);
+    const response = await request(current, address, requestValidators);
     if ([301,302,303,307,308].includes(response.status)) {
       const location = response.headers.location;
       if (!location || redirects === MAX_REDIRECTS) throw new Error("source_redirect_limit");
       const next = validateSourceUrl(new URL(location, current).href);
       if (next.hostname !== current.hostname) throw new Error("cross_host_redirect_blocked");
       current = next;
+      requestValidators = {};
       continue;
     }
     const contentType = String(response.headers["content-type"] || "").toLowerCase();
