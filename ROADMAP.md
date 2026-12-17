@@ -42,7 +42,8 @@ This roadmap describes implementation status in the repository, not a promise of
 - [ ] Capture immutable source snapshots and verify source hashes against fetched content.
 - [x] Add owner/admin-only, purpose-bound, expiring public/consortium consent grants with idempotent append-only revocation events.
 - [x] Add consent-bound consortium invitations, owner/admin recipient acceptance or decline, expiry, idempotency, and auditable revocation.
-- [ ] Enforce consent-aware public/consortium shared-need access and privacy-preserving cross-tenant graph queries.
+- [x] Enforce consent-aware public/consortium shared-need access, accepted invitation state, verified-evidence gating, and tenant RLS.
+- [ ] Build privacy-preserving cross-tenant aggregate graph queries with minimum cohort thresholds and anti-reidentification controls.
 - [ ] Implement privacy-preserving cross-tenant graph queries and minimum-cohort thresholds before global discovery.
 - [ ] Add partner capability discovery, invitations, acceptance, and conflict-of-interest declarations.
 - [ ] Persist and govern funding signals from official public sources with versioned snapshots and review.
