@@ -40,3 +40,8 @@ test("validates the trusted proxy allowlist strictly", () => {
   assert.throws(() => parseTrustedProxyIps("10.0.0.1,not-an-ip"), /invalid IP address/);
   assert.throws(() => parseTrustedProxyIps("10.0.0.1,".repeat(110)), /invalid IP address/);
 });
+
+test("falls back to the socket peer when every forwarded hop is trusted", () => {
+  const trusted = parseTrustedProxyIps("10.0.0.10, 10.0.0.11");
+  assert.equal(resolveClientIp("10.0.0.11", "10.0.0.10", trusted), "10.0.0.11");
+});

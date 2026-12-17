@@ -31,5 +31,7 @@ export function resolveClientIp(remoteAddress, forwardedFor, trustedProxyIps) {
     const address = chain[index];
     if (!trustedProxyIps.has(address)) return address;
   }
-  return chain[0];
+  // A forwarding chain containing only trusted proxies has no attributable
+  // client hop. Keep the socket peer as the conservative rate-limit identity.
+  return peer;
 }
