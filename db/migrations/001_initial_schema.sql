@@ -156,5 +156,3 @@ CREATE POLICY project_evidence_tenant_isolation ON project_evidence
 CREATE POLICY match_runs_tenant_isolation ON match_runs
   USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
   WITH CHECK (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid);
-
-COMMIT;
