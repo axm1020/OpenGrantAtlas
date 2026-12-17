@@ -55,7 +55,7 @@ function render(list) {
   }).join("") || "<p>No matching opportunities. Try a broader search.</p>";
 }
 
-async function loadOpportunities(query = "") {
+async function loadOpportunities(query = search.value) {
   const sequence = ++requestSequence;
   searchController?.abort();
   searchController = new AbortController();
@@ -63,6 +63,12 @@ async function loadOpportunities(query = "") {
 
   const params = new URLSearchParams({ limit: "100" });
   if (query.trim()) params.set("q", query.trim());
+  const verification = document.querySelector("#verificationFilter").value;
+  const sourceHealth = document.querySelector("#sourceHealthFilter").value;
+  const applicantType = document.querySelector("#applicantFilter").value;
+  if (verification) params.set("verification", verification);
+  if (sourceHealth) params.set("sourceHealth", sourceHealth);
+  if (applicantType) params.set("applicantType", applicantType);
 
   try {
     const response = await fetch(`/api/opportunities?${params}`, {
@@ -85,6 +91,9 @@ search.addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => loadOpportunities(search.value), 250);
 });
+for (const filter of ["#verificationFilter", "#sourceHealthFilter", "#applicantFilter"]) {
+  document.querySelector(filter).addEventListener("change", () => loadOpportunities());
+}
 
 document.querySelector("#matchForm").addEventListener("submit", async event => {
   event.preventDefault();
