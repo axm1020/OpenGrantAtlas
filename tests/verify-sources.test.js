@@ -172,7 +172,10 @@ test("same-host redirects do not reuse validators for a different resource", asy
 test("does not reuse validators after an opportunity source URL changes", async () => {
   let passedValidators;
   const client = {
-    async query() { return { rows: [] }; },
+    async query(sql) {
+      if (sql.includes("INSERT INTO opportunity_snapshots")) return { rows: [{ id: "snapshot-url-change" }] };
+      return { rows: [] };
+    },
     release() {}
   };
   const pool = {
@@ -238,9 +241,11 @@ test("classifies rejected private-address destinations as blocked", async () => 
 test("stores bounded evidence-first extraction candidates in immutable source snapshots", async () => {
   let storedSnapshot;
   let opportunityUpdate;
+  const storedCandidates = [];
   const client = {
     async query(sql, params = []) {
       if (sql.includes("UPDATE opportunities")) { opportunityUpdate = params; return { rows: [] }; }
+      if (sql.includes("INSERT INTO opportunity_signal_candidates")) { storedCandidates.push(params); return { rows: [] }; }
       if (sql.includes("INSERT INTO opportunity_snapshots")) {
         storedSnapshot = JSON.parse(params[3]);
         return { rows: [{ id: "snapshot-1" }] };
@@ -277,6 +282,10 @@ test("stores bounded evidence-first extraction candidates in immutable source sn
     item.field === "funding_amount" && item.candidateValue.includes("€50,000")
   ));
   assert.ok(storedSnapshot.candidateExtraction.candidates.every(item => item.requiresHumanReview === true));
+  assert.equal(storedCandidates.length, storedSnapshot.candidateExtraction.candidates.length);
+  assert.ok(storedCandidates.some(params => params[1] === "snapshot-1" && params[2] === "deadline_date"));
+  assert.ok(storedCandidates.some(params => params[1] === "snapshot-1" && params[2] === "funding_amount"));
+  assert.equal(storedCandidates.every(params => params[7] === createHash("sha256").update(Buffer.from("<p>Applications close 2027-04-30. Grant funding up to €50,000.</p>")).digest("hex")), true);
   assert.equal(opportunityUpdate[3], false, "candidate extraction must not mark the source changed by itself");
   assert.equal(opportunityUpdate[4], false, "candidate extraction must not expire or promote factual verification");
 });
