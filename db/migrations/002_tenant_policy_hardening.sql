@@ -1,5 +1,4 @@
 -- Strengthen tenant policies: a tenant UUID alone is never authorization.
-BEGIN;
 
 DROP POLICY projects_tenant_isolation ON projects;
 DROP POLICY project_evidence_tenant_isolation ON project_evidence;
