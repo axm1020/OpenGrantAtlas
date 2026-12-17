@@ -475,7 +475,9 @@ test("human source review queue is auditable and never silently verifies catalog
   assert.equal(reviewerRoleState.rows[0].can_update_review, true);
   assert.equal(reviewerRoleState.rows[0].can_update_grant_amount, false);
   const queue = await listSourceReviewQueue(reviewerPool, { limit: 10 });
-  assert.ok(queue.some(item => item.id === opportunity.id));
+  const queuedOpportunity = queue.find(item => item.id === opportunity.id);
+  assert.ok(queuedOpportunity);
+  assert.ok(queuedOpportunity.latest_snapshot_id);
   const filteredQueue = await listSourceReviewQueue(reviewerPool, {
     limit: 10, reason: "source_changed", sourceHealth: "reachable"
   });
@@ -488,9 +490,20 @@ test("human source review queue is auditable and never silently verifies catalog
     opportunityId: opportunity.id,
     reviewer: "integration-curator",
     decision: "reviewed",
-    notes: "Compared the official source snapshot and recorded the review outcome."
+    notes: "Compared the official source snapshot and recorded the review outcome.",
+    expectedSnapshotId: queuedOpportunity.latest_snapshot_id
   });
   assert.equal(decision.status, "reviewed");
+  await assert.rejects(
+    () => decideSourceReview(reviewerPool, {
+      opportunityId: opportunity.id,
+      reviewer: "stale-curator",
+      decision: "reopened",
+      notes: "Attempted decision against an outdated evidence version.",
+      expectedSnapshotId: "123e4567-e89b-42d3-a456-426614174000"
+    }),
+    error => error.code === "SOURCE_SNAPSHOT_CHANGED"
+  );
   const persisted = await admin.query(
     `SELECT source_review_status, source_reviewed_by, source_reviewed_at,
             source_review_notes, verification_status
