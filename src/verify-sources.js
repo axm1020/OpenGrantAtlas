@@ -146,14 +146,36 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        const previousSnapshot = await client.query(
+          `SELECT content_hash FROM opportunity_snapshots
+            WHERE opportunity_id = $1 AND extraction_version = 'http-check-v1'
+            ORDER BY captured_at DESC, id DESC LIMIT 1`,
+          [opportunity.id]
+        );
+        const sourceChanged = Boolean(previousSnapshot.rows[0] &&
+          previousSnapshot.rows[0].content_hash !== contentHash);
+        const verificationExpired = !fetched.reachable;
         await client.query(
           `UPDATE opportunities
               SET source_health_status = $2,
                   last_source_check_at = now(),
                   last_source_http_status = $3,
-                  next_review_at = now() + CASE WHEN $2 = 'reachable' THEN interval '7 days' ELSE interval '1 day' END
+                  verification_status = CASE
+                    WHEN $4 OR $5 THEN 'stale'
+                    ELSE verification_status
+                  END,
+                  last_verified_at = CASE
+                    WHEN $4 OR $5 THEN NULL
+                    ELSE last_verified_at
+                  END,
+                  next_review_at = now() + CASE
+                    WHEN $4 OR $5 OR $2 <> 'reachable' THEN interval '1 day'
+                    ELSE interval '7 days'
+                  END
             WHERE id = $1`,
-          [opportunity.id, fetched.reachable ? (fetched.unsupportedContent ? "unsupported_content" : "reachable") : "unreachable", fetched.status]
+          [opportunity.id,
+            fetched.reachable ? (fetched.unsupportedContent ? "unsupported_content" : "reachable") : "unreachable",
+            fetched.status, sourceChanged, verificationExpired]
         );
         await client.query(
           `INSERT INTO opportunity_snapshots
@@ -169,13 +191,15 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
       } finally {
         client.release();
       }
-      results.push({ id: opportunity.id, status: fetched.status, reachable: fetched.reachable });
+      results.push({ id: opportunity.id, status: fetched.status, reachable: fetched.reachable, sourceChanged });
     } catch (error) {
       await pool.query(
         `UPDATE opportunities
             SET source_health_status = 'blocked',
                 last_source_check_at = now(),
                 last_source_http_status = NULL,
+                verification_status = CASE WHEN verification_status = 'verified' THEN 'stale' ELSE verification_status END,
+                last_verified_at = CASE WHEN verification_status = 'verified' THEN NULL ELSE last_verified_at END,
                 next_review_at = now() + interval '1 day'
           WHERE id = $1`,
         [opportunity.id]
