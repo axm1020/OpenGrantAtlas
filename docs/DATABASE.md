@@ -53,4 +53,4 @@ Replace `opengrant_app` with the actual login role. That login must not own prot
 
 ## Current integration boundary
 
-The JSON-backed HTTP server remains the default runtime until an identity provider, organization bootstrap workflow, runtime database role grants, and production configuration are supplied and exercised in deployment. The adapter and migrations are implemented as a separate, testable foundation; no live database is claimed to be connected.
+The JSON-backed HTTP server remains the default runtime until an identity provider, organization bootstrap workflow, runtime database role grants, and production configuration are supplied and exercised in deployment. The adapter and migrations are implemented as a separate, testable foundation; no production database is claimed to be connected. GitHub Actions now provisions PostgreSQL 16 for a real RLS, pooled-connection, and audit-chain integration test suite.
