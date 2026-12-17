@@ -173,9 +173,10 @@ export async function decideOpportunitySignal(pool, input) {
     const selected = await client.query(
       `SELECT candidate.id, candidate.opportunity_id, candidate.source_snapshot_id,
               candidate.field, candidate.source_content_hash, candidate.review_status,
-              opportunity.source_health_status
+              opportunity.source_health_status, snapshot.source_url, snapshot.captured_at
          FROM opportunity_signal_candidates candidate
          JOIN opportunities opportunity ON opportunity.id = candidate.opportunity_id
+         JOIN opportunity_snapshots snapshot ON snapshot.id = candidate.source_snapshot_id
         WHERE candidate.id = $1
         FOR UPDATE OF candidate`,
       [review.candidateId]
@@ -245,11 +246,12 @@ export async function decideOpportunitySignal(pool, input) {
       const signal = await client.query(
         `INSERT INTO opportunity_signals
           (opportunity_id, candidate_id, source_snapshot_id, field, normalized_value,
-           source_content_hash, verified_by, verified_at, is_current)
-         VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,now(),true)
+           source_content_hash, source_url, source_captured_at, verified_by, verified_at, is_current)
+         VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,now(),true)
          RETURNING id`,
         [candidate.opportunity_id, candidate.id, candidate.source_snapshot_id,
-          candidate.field, JSON.stringify(normalizedValue), candidate.source_content_hash, review.reviewer]
+          candidate.field, JSON.stringify(normalizedValue), candidate.source_content_hash,
+          candidate.source_url, candidate.captured_at, review.reviewer]
       );
       signalId = signal.rows[0].id;
     }
@@ -269,11 +271,10 @@ export async function listOpportunitySignals(pool, opportunityId) {
   }
   const result = await pool.query(
     `SELECT signal.id, signal.field, signal.normalized_value,
-            signal.source_content_hash, signal.verified_at,
-            snapshot.source_url, snapshot.captured_at
+            signal.source_content_hash, signal.source_url,
+            signal.source_captured_at AS captured_at, signal.verified_at
        FROM opportunities opportunity
        JOIN opportunity_signals signal ON signal.opportunity_id = opportunity.id
-       JOIN opportunity_snapshots snapshot ON snapshot.id = signal.source_snapshot_id
       WHERE (opportunity.id::text = $1 OR opportunity.external_id = $1)
         AND signal.is_current = true
       ORDER BY signal.field ASC`,
