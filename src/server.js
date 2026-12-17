@@ -237,7 +237,8 @@ const server = http.createServer(async (req, res) => {
             opportunityId,
             reviewer: principal.subject,
             decision: body.decision,
-            notes: body.notes
+            notes: body.notes,
+            expectedSnapshotId: body.expectedSnapshotId
           });
           return send(res, 200, { data: result, requestId });
         }
@@ -409,6 +410,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "OPPORTUNITY_NOT_FOUND") return send(res, 404, { error: "opportunity_not_found", requestId });
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
+    if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
     if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
     if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
     if (error.code === "23505") return send(res, 409, { error: "resource_conflict", requestId });
