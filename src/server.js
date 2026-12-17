@@ -9,7 +9,7 @@ import { OpportunityStore } from "./store.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
-const dataPath = resolve(root, "data/opportunities.json");
+const dataPath = resolve(root, process.env.OPPORTUNITIES_DATA_FILE || "data/runtime/opportunities.json");
 const store = new OpportunityStore(dataPath);
 await store.init();
 const seed = JSON.parse(await readFile(dataPath, "utf8"));
