@@ -37,6 +37,7 @@ Open http://localhost:4173.
 - `GET /api/opportunities` — list opportunities with bounded `q`, `status`, `verification`, `sourceHealth`, and `applicantType` filters plus inclusive `deadlineFrom` / `deadlineTo` date filters, `sort` (`deadline_asc`, `deadline_desc`, `updated_desc`, or `name_asc`), `limit` (1–100), and `offset` pagination. The public catalogue provides paged navigation rather than loading the full catalogue into the browser.
 - `GET /api/opportunities/:id` — retrieve one opportunity.
 - `POST /api/match` — calculate explainable project fit.
+- `GET /api/needs` and `POST /api/needs` — authenticated, tenant-scoped unfunded-need intake with idempotent submissions and pending evidence provenance. Cross-tenant discovery is intentionally disabled until sharing consent, verification, and privacy-preserving aggregation are implemented.
 - `GET /api/projects` and `POST /api/projects` — tenant-scoped project management when PostgreSQL and OIDC are configured.
 - `GET /api/projects/:id`, `POST /api/projects/:id/evidence`, and `POST /api/projects/:id/matches` — tenant project, evidence, and persisted match history.
 - `GET /api/audit` — organization-scoped append-only audit timeline (PostgreSQL/OIDC mode).

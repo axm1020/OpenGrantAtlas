@@ -12,6 +12,7 @@ import { countSourceReviewQueue, decideSourceReview, listSourceReviewQueue } fro
 import { listSourceReviewHistory } from "../src/source-review-history.js";
 import { getSourceReviewSummary } from "../src/source-review-summary.js";
 import { getSourceReviewSnapshot } from "../src/source-review-snapshot.js";
+import { validateNeedSubmission } from "../src/need-intelligence.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -112,6 +113,51 @@ test("every organization-owned table has enabled and forced row-level security",
     assert.equal(table.relrowsecurity, true, `${table.relname} must enable RLS`);
     assert.equal(table.relforcerowsecurity, true, `${table.relname} must force RLS`);
   }
+});
+
+test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot self-verify evidence", { skip: !enabled }, async () => {
+  const input = validateNeedSubmission({
+    title: "Rural clean water access",
+    problemStatement: "Rural clinics need reliable clean water treatment systems to protect patients and improve infection prevention.",
+    category: "health",
+    geographies: ["KE"],
+    requestedCapabilities: ["water treatment", "rural health"],
+    urgency: 5,
+    beneficiaryEstimate: null,
+    budget: null,
+    sharingScope: "public",
+    evidence: [{
+      sourceUrl: "https://evidence.example.org/clinic-water-needs",
+      contentHash: createHash("sha256").update("verified-source-snapshot").digest("hex"),
+      sourceType: "official",
+      reviewStatus: "verified"
+    }]
+  });
+  assert.equal(input.ok, true);
+  assert.equal(input.value.evidence[0].reviewStatus, "pending");
+  const key = "123e4567-e89b-42d3-a456-426614174099";
+  const created = await store.createUnfundedNeed("user-one", orgOne, input.value, key, "req-need-create");
+  assert.equal(created.status, "submitted");
+  assert.equal(created.sharing_scope, "public");
+  assert.equal(created.evidence.length, 1);
+  assert.equal(created.evidence[0].review_status, "pending");
+  const replay = await store.createUnfundedNeed("user-one", orgOne, input.value, key, "req-need-replay");
+  assert.equal(replay.id, created.id);
+  assert.equal(replay.replayed, true);
+  await assert.rejects(
+    () => store.createUnfundedNeed("user-one", orgOne, { ...input.value, title: "Different rural clean water need" }, key),
+    error => error.code === "NEED_IDEMPOTENCY_KEY_REUSED"
+  );
+  const own = await store.listUnfundedNeeds("user-one", orgOne);
+  assert.ok(own.data.some(item => item.id === created.id));
+  const other = await store.listUnfundedNeeds("user-two", orgTwo);
+  assert.equal(other.count, 0);
+  await assert.rejects(
+    () => runtime.query("UPDATE need_evidence SET review_status = 'verified'"),
+    /permission denied/
+  );
+  const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100, offset: 0 });
+  assert.ok(audit.data.some(event => event.action === "need.submitted" && event.resource_id === created.id));
 });
 
 test("catalogue query indexes cover applicant filters and supported stable sort orders", { skip: !enabled }, async () => {

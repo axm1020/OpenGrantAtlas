@@ -18,6 +18,7 @@ import { getSourceReviewSnapshot } from "./source-review-snapshot.js";
 import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
 import { parseTrustedProxyIps, resolveClientIp } from "./client-ip.js";
 import { createFixedWindowRateLimiter } from "./rate-limit.js";
+import { validateNeedSubmission } from "./need-intelligence.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
@@ -274,13 +275,31 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
         const organizationId = req.headers["x-organization-id"];
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
+        if (url.pathname === "/api/needs" && req.method === "GET") {
+          const page = await postgresStore.listUnfundedNeeds(principal.subject, organizationId, {
+            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+          });
+          return send(res, 200, { ...page, requestId });
+        }
+        if (url.pathname === "/api/needs" && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const parsed = validateNeedSubmission(await readJson(req, 16_384));
+          if (!parsed.ok) return send(res, 422, { error: "validation_failed", details: parsed.errors, requestId });
+          const data = await postgresStore.createUnfundedNeed(principal.subject, organizationId, parsed.value, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
         if (url.pathname === "/api/compliance/summary" && req.method === "GET") {
           const data = await postgresStore.getComplianceOperationsSummary(principal.subject, organizationId);
           return send(res, 200, { data, requestId });
@@ -483,6 +502,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
+    if (error.code === "NEED_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "COMPLIANCE_EVIDENCE_OR_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_evidence_or_task_not_found", requestId });
     if (error.code === "COMPLIANCE_EVIDENCE_ALREADY_REVIEWED") return send(res, 409, { error: "compliance_evidence_already_reviewed", requestId });
     if (error.code === "COMPLIANCE_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_task_not_found", requestId });

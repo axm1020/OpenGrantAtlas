@@ -31,3 +31,17 @@ GRANT UPDATE (status, reviewer_approved_not_applicable, owner, due_date,
 
 GRANT SELECT, INSERT ON compliance_task_evidence TO opengrant_runtime;
 GRANT UPDATE (review_status, reviewed_by, reviewed_at, review_note) ON compliance_task_evidence TO opengrant_runtime;
+
+-- Demand-side intelligence records remain tenant-scoped and append evidence provenance.
+GRANT SELECT, INSERT, UPDATE (title, problem_statement, category, geographies,
+  requested_capabilities, urgency, beneficiary_estimate, budget_currency,
+  budget_min, budget_max, budget_basis, sharing_scope, status, updated_at)
+  ON unfunded_needs TO opengrant_runtime;
+GRANT SELECT, INSERT ON need_evidence TO opengrant_runtime;
+GRANT SELECT, INSERT ON organization_capabilities TO opengrant_runtime;
+GRANT UPDATE (description, capability_tags, sectors, geographies,
+  availability_status, sharing_scope, evidence_url, evidence_hash, updated_at)
+  ON organization_capabilities TO opengrant_runtime;
+GRANT SELECT, INSERT ON funding_program_concepts TO opengrant_runtime;
+GRANT UPDATE (title, concept, source_need_ids, lifecycle_state, version, updated_at)
+  ON funding_program_concepts TO opengrant_runtime;

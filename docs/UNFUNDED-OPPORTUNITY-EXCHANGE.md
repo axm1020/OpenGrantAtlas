@@ -1,0 +1,57 @@
+# Unfunded Opportunity Exchange — domain foundation
+
+## Product boundary
+
+The exchange starts from verified, institution-submitted needs rather than existing grant listings. It must not manufacture needs, infer consent, expose private submissions, imply funder intent, or represent a concept as an announced grant.
+
+## Initial domain workflow
+
+1. An organization submits a need with a problem statement, category, geography, requested capabilities, optional beneficiary estimate, optional budget range, and evidence references.
+2. The submission is private by default. Cross-organization discovery requires an explicit `consortium` or `public` sharing choice.
+3. Only submitted needs with at least one verified evidence reference are eligible for cross-organization clustering.
+4. The deterministic clusterer requires different organizations and explainable overlap across category, geography, capability tags, and text.
+5. A cluster is a candidate for human review. It is not a finding that the needs are identical.
+6. Funder signals are ranked only when their evidence is verified. Scores measure observed alignment, never funding probability or private intent.
+7. Program concepts are drafts. No institution, funder, company, or university is committed until it separately consents.
+
+## Trust model
+
+- Private is the default sharing scope.
+- Public graph results exclude private and consortium-only needs.
+- Network graph results may include consortium-shared needs only in a consent-controlled audience.
+- Evidence URLs must use HTTPS and include a SHA-256 content hash and explicit evidence type/review status.
+- Unknown beneficiary counts and budgets remain null; zero is not a substitute for missing data.
+- Currency values are never summed across currencies or converted without a dated, attributable FX source.
+- Every computed alignment score exposes components and source provenance.
+- Human verification is required before a candidate cluster becomes a program concept presented externally.
+- The current domain module is deterministic and does not call an LLM or external source.
+
+## Initial algorithm: need-cluster-v1
+
+For needs in the same category, a candidate pair is scored from:
+- Geography overlap: 20%.
+- Requested capability overlap: 45%.
+- Problem/title token Jaccard similarity: 35%.
+
+Pairs below the configured threshold are not linked. Needs from the same organization are not used to establish cross-organization demand. Clusters must contain at least two distinct organizations.
+
+This is an explainable baseline, not a validated scientific similarity model. Thresholds require calibration against reviewed examples and false-positive/false-negative measurement before production claims.
+
+## Funder signal ranking
+
+The initial deterministic alignment score combines priority-tag overlap, sector alignment, geography alignment, source type, and evidence freshness. Only verified HTTPS signals with SHA-256 hashes are ranked. The result explicitly lists what it does not establish: an unannounced grant, available budget, funder intent to award, eligibility, or award probability.
+
+## Competitive position
+
+The adjacent market already includes grant prospecting and lifecycle systems, configurable grantmaker workflows, challenge-prize operators, and open-innovation challenge networks. OpenGrantAtlas should differentiate through the evidence-governed formation of cross-organization demand and draft multi-party programs—not by claiming that challenge prizes or innovation marketplaces do not exist.
+
+## Release gates still required
+
+- PostgreSQL persistence and RLS for needs, evidence, sharing consent, partner capabilities, funder signals, and program concepts.
+- Authenticated tenant API and explicit sharing/withdrawal controls.
+- Consent and revocation tests, including no leakage across tenants.
+- Curator verification workflow for need evidence and public funder signals.
+- Human review and explainability UI for cluster membership.
+- Calibrated clustering evaluation using independently reviewed cases.
+- Operational source refresh, retention, privacy, and deletion policies.
+- Partner invitation and acceptance workflows; no implicit consortium membership.
