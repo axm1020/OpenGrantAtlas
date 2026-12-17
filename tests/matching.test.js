@@ -45,10 +45,11 @@ test("only unique HTTPS evidence references contribute to readiness", () => {
   assert.equal(scoreOpportunity(project, opportunity).reasons.find(x => x.criterion === "documentary_readiness").points, 7);
 });
 
-test("malformed input fails closed", () => {
+test("malformed input fails closed and unknown criteria do not award points", () => {
   assert.equal(validateProject(null).ok, false);
   assert.equal(validateProject([]).ok, false);
   assert.equal(scoreOpportunity({}, {}).score, 0);
+  assert.equal(scoreOpportunity({ openSource: false }, {}).reasons.find(x => x.criterion === "open_source_alignment").points, 0);
 });
 
 test("scores remain within 0..100 and disclaim legal eligibility", () => {
