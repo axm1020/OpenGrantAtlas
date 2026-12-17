@@ -142,6 +142,7 @@ test("consortium invitation migration binds acceptance to current tenant consent
   const sql = await readFile(resolve("db/migrations/016_need_consortium_invitations.sql"), "utf8");
   assert.match(sql, /CREATE TABLE need_consortium_invitation_events/);
   assert.match(sql, /CREATE TABLE need_consortium_consent_current/);
+  assert.match(sql, /CREATE UNIQUE INDEX need_consortium_invitation_single_invite_idx/);
   assert.match(sql, /CREATE TRIGGER need_sharing_consent_projection_refresh/);
   assert.match(sql, /ALTER TABLE need_consortium_consent_current ENABLE ROW LEVEL SECURITY/);
   assert.match(sql, /CREATE TRIGGER need_consortium_invitation_events_immutable/);
