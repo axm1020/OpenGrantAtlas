@@ -216,6 +216,10 @@ export async function decideOpportunitySignal(pool, input) {
       `opportunity-signal-current:${candidate.opportunity_id}:${candidate.field}`
     ]);
     await client.query(
+      "SELECT set_config('app.opportunity_signal_review_request_id', $1, true), set_config('app.opportunity_signal_review_actor', $2, true), set_config('app.opportunity_signal_review_fingerprint', $3, true)",
+      [review.idempotencyKey, review.reviewer, fingerprint]
+    );
+    await client.query(
       `INSERT INTO opportunity_signal_review_events
         (candidate_id, opportunity_id, source_snapshot_id, reviewer, decision,
          normalized_value, note, idempotency_key, request_fingerprint)
@@ -224,10 +228,6 @@ export async function decideOpportunitySignal(pool, input) {
         review.reviewer, review.decision,
         normalizedValue === null ? null : JSON.stringify(normalizedValue),
         review.note, review.idempotencyKey, fingerprint]
-    );
-    await client.query(
-      "SELECT set_config('app.opportunity_signal_review_request_id', $1, true), set_config('app.opportunity_signal_review_actor', $2, true)",
-      [review.idempotencyKey, review.reviewer]
     );
     await client.query(
       `UPDATE opportunity_signal_candidates
