@@ -649,6 +649,8 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
     if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
+    if (error.code === "42501") return send(res, 403, { error: "database_policy_denied", requestId });
+    if (error.code === "55000") return send(res, 409, { error: "resource_state_conflict", requestId });
     if (error.code === "23505") return send(res, 409, { error: "resource_conflict", requestId });
     if (error instanceof TypeError) return send(res, 400, { error: "invalid_request", requestId });
     if (error.status) return send(res, error.status, { error: error.message, requestId });
