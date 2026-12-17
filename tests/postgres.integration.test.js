@@ -147,7 +147,7 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
     audienceOrganizationIds: []
   };
   const consentKey = "123e4567-e89b-42d3-a456-426614174095";
-  const grantedConsent = await store.grantNeedSharingConsent("user-one", orgOne, created.id, consentInput, consentKey, "req-consent-grant");
+  const grantedConsent = await store.grantNeedSharingConsent("user-one", orgOne, created.id, consentInput, consentKey, "123e4567-e89b-42d3-a456-426614174091");
   assert.equal(grantedConsent.action, "granted");
   assert.equal(grantedConsent.sharing_scope, "public");
   assert.equal(grantedConsent.replayed, false);
@@ -161,11 +161,11 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
     error => error.code === "ORGANIZATION_ACCESS_DENIED"
   );
   const revokedConsent = await store.revokeNeedSharingConsent(
-    "user-one", orgOne, created.id, "public", "123e4567-e89b-42d3-a456-426614174093", "req-consent-revoke"
+    "user-one", orgOne, created.id, "public", "123e4567-e89b-42d3-a456-426614174093", "123e4567-e89b-42d3-a456-426614174090"
   );
   assert.equal(revokedConsent.action, "revoked");
   const revokedReplay = await store.revokeNeedSharingConsent(
-    "user-one", orgOne, created.id, "public", "123e4567-e89b-42d3-a456-426614174093", "req-consent-revoke-replay"
+    "user-one", orgOne, created.id, "public", "123e4567-e89b-42d3-a456-426614174093", "123e4567-e89b-42d3-a456-426614174089"
   );
   assert.equal(revokedReplay.replayed, true);
   const revokedState = await store.listNeedSharingConsents("user-one", orgOne, created.id);
