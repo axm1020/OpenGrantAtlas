@@ -10,7 +10,7 @@ CREATE TABLE compliance_assessments (
   assessment jsonb NOT NULL CHECK (jsonb_typeof(assessment) = 'object'),
   created_by text NOT NULL,
   idempotency_key uuid,
-  request_fingerprint text CHECK (request_fingerprint IS NULL OR request_fingerprint ~ '^[a-f0-9]{64}
+  request_fingerprint text CHECK (request_fingerprint IS NULL OR request_fingerprint ~ '^[a-f0-9]{64}$')
   FOREIGN KEY (organization_id, project_id)
     REFERENCES projects(organization_id, id) ON DELETE CASCADE
 );
@@ -41,7 +41,7 @@ CREATE TABLE compliance_tasks (
   FOREIGN KEY (organization_id, assessment_id)
     REFERENCES compliance_assessments(organization_id, id) ON DELETE CASCADE,
   CHECK (status <> 'not_applicable' OR reviewer_approved_not_applicable = true),
-  CHECK (currency IS NULL OR currency ~ '^[A-Z]{3}
+  CHECK (currency IS NULL OR currency ~ '^[A-Z]{3}$')
 );
 
 CREATE INDEX compliance_assessments_tenant_updated_idx
