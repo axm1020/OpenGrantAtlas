@@ -126,7 +126,7 @@ export class PostgresStore {
 
   async listOpportunities({ query = "", status = "", limit = 25, offset = 0 } = {}) {
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 25;
-    const safeOffset = Number.isSafeInteger(offset) ? Math.max(0, offset) : 0;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     const q = String(query).trim().slice(0, 120);
     const state = String(status).trim().slice(0, 40);
     const filters = `WHERE ($1 = '' OR (name || ' ' || summary || ' ' || array_to_string(themes, ' ')) ILIKE '%' || $1 || '%')
@@ -271,7 +271,7 @@ export class PostgresStore {
 
   async listAuditEvents(principalId, organizationId, { limit = 50, offset = 0 } = {}) {
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
-    const safeOffset = Number.isSafeInteger(offset) ? Math.max(0, offset) : 0;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     return this.withTenant(principalId, organizationId, "read", async client => {
       const result = await client.query(
         `SELECT id, sequence_no, actor_principal_id, action, resource_type,
