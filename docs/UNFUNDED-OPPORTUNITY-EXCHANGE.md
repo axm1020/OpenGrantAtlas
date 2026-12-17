@@ -24,6 +24,7 @@ The exchange starts from verified, institution-submitted needs rather than exist
 - Invitations expire no later than their consent and within 30 days. Duplicate active invitations are rejected; invitation, response, and revocation events are append-only and idempotent.
 - A recipient can read a need only through the consent-aware shared-needs API when the current consent is active, the consortium invitation is accepted and unexpired (or the scope is public), and at least one evidence reference is independently verified.
 - `public` scope means discoverable to authenticated organizations in the network, not anonymous access from the public internet.
+- Network insights aggregate public-scope needs only, across fixed category and geography buckets. A bucket is released only when at least five distinct source organizations contribute. Exact organization counts, need counts, identifiers, and arbitrary user-selected filters are not exposed; beneficiary and urgency measures are returned as coarse bands.
 - RLS permits recipient organizations to read only submitted shared needs and verified evidence references. Pending, disputed, and rejected evidence remains hidden. Revocation, expiry, or consent renewal invalidates access tied to an older consent event.
 - Public graph results exclude private and consortium-only needs.
 - Network graph results may include consortium-shared needs only in a consent-controlled audience.
