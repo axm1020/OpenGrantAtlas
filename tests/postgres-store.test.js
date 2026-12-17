@@ -30,8 +30,10 @@ function fakePool({ role = "editor", failOperation = false } = {}) {
 
 const org = "123e4567-e89b-42d3-a456-426614174000";
 
-test("requires explicit database configuration", () => {
+test("requires explicit database configuration and bounds pool size", () => {
   assert.throws(() => createPostgresPool({}), /DATABASE_URL/);
+  assert.throws(() => createPostgresPool({ DATABASE_URL: "postgres://localhost/test", PG_POOL_MAX: "0" }), /PG_POOL_MAX/);
+  assert.throws(() => createPostgresPool({ DATABASE_URL: "postgres://localhost/test", PG_POOL_MAX: "many" }), /PG_POOL_MAX/);
 });
 
 test("rejects unverified or malformed tenant context before acquiring a connection", async () => {
@@ -86,4 +88,15 @@ test("records match runs through the write capability, not viewer read access", 
     error => error.code === "ORGANIZATION_ACCESS_DENIED"
   );
   assert.equal(pool.calls.some(call => call.sql.startsWith("INSERT INTO match_runs")), false);
+});
+
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+test("database migration enforces tenant membership in row policies", async () => {
+  const sql = await readFile(resolve("db/migrations/002_tenant_policy_hardening.sql"), "utf8");
+  assert.match(sql, /projects_member_read[\s\S]*membership\.principal_id = current_setting\('app\.principal_id', true\)/);
+  assert.match(sql, /projects_member_insert[\s\S]*membership\.role IN \('owner', 'admin', 'editor'\)/);
+  assert.match(sql, /projects_admin_delete[\s\S]*membership\.role IN \('owner', 'admin'\)/);
+  assert.match(sql, /match_runs_member_insert[\s\S]*created_by = current_setting\('app\.principal_id', true\)/);
 });
