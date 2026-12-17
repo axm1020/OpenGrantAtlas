@@ -156,3 +156,19 @@ test("does not claim GovS 015 detailed general-grants requirements cover formula
   assert.equal(result.scopeStatus, "outside_general_grants_minimum_requirements_scope");
   assert.match(result.notice, /GovS 015 and other framework or local requirements may still apply/);
 });
+
+test("missing UK award type is treated as unknown scope, not an unsupported value", () => {
+  const result = assessGrantCompliance({ jurisdiction: "UK_GOVERNMENT", actor: "grant_maker" });
+  assert.equal(result.ok, true);
+  assert.equal(result.scopeStatus, "scope_confirmation_required");
+});
+
+test("requires effort hours before accepting an hourly rate", () => {
+  const result = assessGrantCompliance({
+    jurisdiction: "UK_GOVERNMENT", actor: "grant_maker",
+    context: { awardType: "general_grant" },
+    currency: "GBP",
+    taskStatuses: { "uk-maker-business-case": { hourlyRate: 45 } }
+  });
+  assert.ok(result.errors.includes("taskStatuses.uk-maker-business-case_effort_hours_required_for_hourly_rate"));
+});
