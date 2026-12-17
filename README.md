@@ -39,6 +39,7 @@ Open http://localhost:4173.
 - `POST /api/match` — calculate explainable project fit.
 - `GET /api/needs` and `POST /api/needs` — authenticated, tenant-scoped unfunded-need intake with idempotent submissions and pending evidence provenance. Cross-tenant discovery remains disabled until recipient invitations, acceptance, verified evidence, and privacy-preserving aggregation are implemented.
 - `GET /api/needs/:id/sharing-consents`, `POST /api/needs/:id/sharing-consents`, and `POST /api/needs/:id/sharing-consents/:scope/revoke` — owner/admin-only, expiring, idempotent sharing grants and append-only revocations. Need intake itself always remains private; consortium invitations and network discovery are separate release gates.
+- `POST /api/needs/:id/consortium-invitations`, `GET /api/consortium-invitations`, and `POST /api/consortium-invitations/:id/accept|decline` — consent-bound invitations to named organizations, owner/admin acceptance, expiry, idempotency, and auditable revocation. Acceptance does not expose need data until the consent-aware access layer is enabled.
 - `GET /api/need-evidence/review-queue` and `PATCH /api/need-evidence/:id/review` — OIDC-allowlisted independent curator review with immutable, idempotent decisions.
 - `GET /api/projects` and `POST /api/projects` — tenant-scoped project management when PostgreSQL and OIDC are configured.
 - `GET /api/projects/:id`, `POST /api/projects/:id/evidence`, and `POST /api/projects/:id/matches` — tenant project, evidence, and persisted match history.
