@@ -72,6 +72,14 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     assert.equal(page.data.length, 1);
     assert.ok(page.count >= 1);
     assert.equal(page.limit, 1);
+    assert.equal(page.offset, 0);
+    assert.equal(page.hasMore, page.count > 1);
+    const secondPageResponse = await fetch(`${base}/api/opportunities?limit=1&offset=1`);
+    const secondPage = await secondPageResponse.json();
+    assert.equal(secondPageResponse.status, 200);
+    assert.equal(secondPage.offset, 1);
+    assert.equal(secondPage.data.length, 1);
+    assert.equal(secondPage.hasMore, secondPage.count > 2);
 
     const filtered = await fetch(`${base}/api/opportunities?verification=unverified&sourceHealth=unknown&applicantType=company`);
     const filteredPage = await filtered.json();
