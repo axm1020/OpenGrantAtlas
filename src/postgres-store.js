@@ -620,12 +620,11 @@ export class PostgresStore {
         return { ...event, replayed: true };
       }
       const consent = await client.query(
-        `SELECT c.consent_event_id AS id, c.expires_at, c.audience_organization_ids,
-                (c.action = 'granted' AND c.expires_at > now()
-                  AND $4 = ANY(c.audience_organization_ids)) AS current
-           FROM need_consortium_consent_current c
-          WHERE c.source_organization_id = $1 AND c.need_id = $2
-            AND c.consent_event_id = $3 AND c.action = 'granted'`,
+        `SELECT c.id, c.expires_at, c.audience_organization_ids,
+                is_current_consortium_consent_for_source($1, $2, $3, $4) AS current
+           FROM need_sharing_consent_events c
+          WHERE c.organization_id = $1 AND c.need_id = $2 AND c.id = $3
+            AND c.action = 'granted' AND c.sharing_scope = 'consortium'`,
         [sourceOrganizationId, needId, consentEventId, recipientOrganizationId]
       );
       const consentRow = consent.rows[0];
@@ -853,13 +852,8 @@ export class PostgresStore {
                 id, invitation_id, need_id, consent_event_id, recipient_organization_id,
                 actor_principal_id, action, invitation_expires_at, created_at,
                 (action = 'accepted' AND invitation_expires_at > now()
-                  AND EXISTS (
-                    SELECT 1 FROM need_consortium_consent_current c
-                     WHERE c.source_organization_id = need_consortium_invitation_events.source_organization_id
-                       AND c.need_id = need_consortium_invitation_events.need_id
-                       AND c.consent_event_id = need_consortium_invitation_events.consent_event_id
-                       AND c.action = 'granted' AND c.expires_at > now()
-                       AND need_consortium_invitation_events.recipient_organization_id = ANY(c.audience_organization_ids)
+                  AND is_current_consortium_consent_for_source(
+                    source_organization_id, need_id, consent_event_id, recipient_organization_id
                   )) AS access_granted
            FROM need_consortium_invitation_events
           WHERE source_organization_id = $1 AND need_id = $2
