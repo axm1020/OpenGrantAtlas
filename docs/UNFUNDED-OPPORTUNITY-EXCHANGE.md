@@ -8,7 +8,7 @@ The exchange starts from verified, institution-submitted needs rather than exist
 
 1. An organization submits a need with a problem statement, category, geography, requested capabilities, optional beneficiary estimate, optional budget range, and evidence references.
 2. The submission is private by default. Cross-organization discovery requires an explicit `consortium` or `public` sharing choice.
-3. Only submitted needs with at least one verified evidence reference are eligible for cross-organization clustering.
+3. Submitted evidence starts in pending state. An OIDC-allowlisted independent curator records a verified, disputed, or rejected decision in an append-only review ledger. Only needs with at least one verified evidence reference are eligible for candidate clustering.
 4. The deterministic clusterer requires different organizations and explainable overlap across category, geography, capability tags, and text.
 5. A cluster is a candidate for human review. It is not a finding that the needs are identical.
 6. Funder signals are ranked only when their evidence is verified. Scores measure observed alignment, never funding probability or private intent.
@@ -20,6 +20,7 @@ The exchange starts from verified, institution-submitted needs rather than exist
 - Public graph results exclude private and consortium-only needs.
 - Network graph results may include consortium-shared needs only in a consent-controlled audience.
 - Evidence URLs must use HTTPS and include a SHA-256 content hash and explicit evidence type/review status.
+- Submitters cannot self-verify evidence. Curator decisions require a reviewer identity, a non-empty rationale, and an idempotency key; evidence content and source hashes are not editable by the reviewer role.
 - Unknown beneficiary counts and budgets remain null; zero is not a substitute for missing data.
 - Currency values are never summed across currencies or converted without a dated, attributable FX source.
 - Every computed alignment score exposes components and source provenance.
