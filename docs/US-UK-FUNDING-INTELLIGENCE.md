@@ -27,9 +27,11 @@ OpenGrantAtlas should turn fragmented grant information into evidence-backed fun
    - Stress-test working-capital requirements under reimbursement delays.
    - Make assumptions visible; never describe unallocated award funds as profit.
 2. **Compliance Burden Engine**
-   - Convert each source-backed obligation into a task, owner, due date, evidence requirement, and cost estimate.
-   - Support US federal award concepts such as 2 CFR Part 200 as a versioned jurisdictional ruleset.
-   - Support UK GovS 015 proportionality, due diligence, governance, recordkeeping, and assurance as a separate versioned ruleset.
+   - Initial deterministic engine implemented with versioned US federal and UK GovS 015 rule catalogues.
+   - Converts catalogue obligations into evidence tasks with owner, due date, effort hours, and optional cost estimate.
+   - Requires explicit US federal-award scope confirmation and preserves conditional applicability.
+   - Separates UK grant-maker duties from recipient agreement obligations; general-grant detailed guidance is not misapplied to formula grants or grant-in-aid.
+   - Persistent task workflow, regulator/agency deviations, complete change history, and legal validation remain future work.
 3. **Funder and Programme Change Intelligence**
    - Track official-source snapshots and changes to deadlines, eligibility, budgets, reporting, payment terms, and programme status.
    - Preserve source URL, captured timestamp, content hash, extraction version, and human-review decision.
