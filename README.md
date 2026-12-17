@@ -29,12 +29,14 @@ Open http://localhost:4173.
 
 ## API
 
-- `GET /api/health` — service health.
+- `GET /api/health` — service liveness.
+- `GET /api/ready` — readiness, including PostgreSQL runtime-role safety checks.
 - `GET /api/opportunities` — list opportunities with bounded `q` and `status` filters plus `limit` (1–100) and `offset` pagination.
 - `GET /api/opportunities/:id` — retrieve one opportunity.
 - `POST /api/match` — calculate explainable project fit.
 - `GET /api/projects` and `POST /api/projects` — tenant-scoped project management when PostgreSQL and OIDC are configured.
 - `GET /api/projects/:id`, `POST /api/projects/:id/evidence`, and `POST /api/projects/:id/matches` — tenant project, evidence, and persisted match history.
+- `GET /api/audit` — organization-scoped append-only audit timeline.
 
 The matching endpoint accepts JSON with `themes`, `applicantType`, `openSource`, `licenseSpdx`, and HTTPS evidence references. Unknown fields are discarded. Geography is always a manual review blocker until a trusted, server-side source verification workflow is implemented.
 
