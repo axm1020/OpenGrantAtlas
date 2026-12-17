@@ -116,7 +116,7 @@ export function validateNeedSubmission(input = {}) {
         sourceUrl: new URL(item.sourceUrl).toString(),
         contentHash: item.contentHash.toLowerCase(),
         sourceType: item.sourceType,
-        reviewStatus: item.reviewStatus,
+        reviewStatus: "pending",
         observedAt: item.observedAt ?? null
       })),
       evidenceReadiness: evidence.some(item => item.reviewStatus === "verified") ? "evidence_present" : "unverified",
