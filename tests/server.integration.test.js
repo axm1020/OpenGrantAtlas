@@ -67,7 +67,7 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     });
 
     const base = `http://127.0.0.1:${port}`;
-    const malformedHttp = await rawRequest(port, "GET / HTTP/1.1\\r\\nInvalid Header\\r\\n\\r\\n");
+    const malformedHttp = await rawRequest(port, "GET / HTTP/1.1\r\nInvalid Header\r\n\r\n");
     assert.match(malformedHttp, /^HTTP\\/1\\.1 400 Bad Request/);
 
     const health = await fetch(`${base}/api/health`);
