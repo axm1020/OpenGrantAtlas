@@ -109,3 +109,20 @@ test("date range excludes opportunities without a published deadline", () => {
   const records = [{ id: "dated", deadline: "2027-01-15T12:00:00Z" }, { id: "unknown", deadline: null }];
   assert.deepEqual(queryOpportunities(records, new URLSearchParams("deadlineFrom=2027-01-01")).data.map(item => item.id), ["dated"]);
 });
+
+
+test("searches summary and source notes consistently with the PostgreSQL catalogue", () => {
+  const records = [
+    { id: "summary", name: "Programme One", summary: "Climate adaptation research" },
+    { id: "source-note", name: "Programme Two", sourceNote: "Applications require a public report" },
+    { id: "unmatched", name: "Programme Three", summary: "Other work" }
+  ];
+  assert.deepEqual(
+    queryOpportunities(records, new URLSearchParams("q=climate")).data.map(item => item.id),
+    ["summary"]
+  );
+  assert.deepEqual(
+    queryOpportunities(records, new URLSearchParams("q=public report")).data.map(item => item.id),
+    ["source-note"]
+  );
+});
