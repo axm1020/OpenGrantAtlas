@@ -274,7 +274,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary") {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
@@ -309,6 +309,30 @@ const server = http.createServer(async (req, res) => {
             assessment
           }, requestId);
           return send(res, 201, { data, requestId });
+        }
+        const evidenceTaskMatch = url.pathname.match(/^\/api\/compliance\/assessments\/([0-9a-f-]{36})\/tasks\/([0-9a-f-]{36})\/evidence$/i);
+        if (evidenceTaskMatch && req.method === "GET") {
+          const data = await postgresStore.listComplianceTaskEvidence(principal.subject, organizationId, evidenceTaskMatch[1], evidenceTaskMatch[2]);
+          return send(res, 200, { data, requestId });
+        }
+        if (evidenceTaskMatch && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const body = await readJson(req, 4_096);
+          if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.evidenceId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.evidenceId)) {
+            return send(res, 422, { error: "valid_evidence_id_required", requestId });
+          }
+          const data = await postgresStore.linkComplianceTaskEvidence(principal.subject, organizationId, evidenceTaskMatch[1], evidenceTaskMatch[2], body.evidenceId, requestId);
+          return send(res, 201, { data, requestId });
+        }
+        const evidenceReviewMatch = url.pathname.match(/^\/api\/compliance\/evidence\/([0-9a-f-]{36})\/review$/i);
+        if (evidenceReviewMatch && req.method === "PATCH") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const body = await readJson(req, 4_096);
+          if (!body || typeof body !== "object" || Array.isArray(body) || !["accepted","rejected"].includes(body.reviewStatus) || (body.reviewNote !== undefined && body.reviewNote !== null && (typeof body.reviewNote !== "string" || body.reviewNote.length > 2000))) {
+            return send(res, 422, { error: "invalid_evidence_review", requestId });
+          }
+          const data = await postgresStore.reviewComplianceTaskEvidence(principal.subject, organizationId, evidenceReviewMatch[1], body, requestId);
+          return send(res, 200, { data, requestId });
         }
         const complianceParts = url.pathname.split("/").filter(Boolean);
         if (complianceParts.length === 4 && complianceParts[0] === "api" && complianceParts[1] === "compliance" && complianceParts[2] === "assessments" && req.method === "GET") {
@@ -459,6 +483,8 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
+    if (error.code === "COMPLIANCE_EVIDENCE_OR_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_evidence_or_task_not_found", requestId });
+    if (error.code === "COMPLIANCE_EVIDENCE_ALREADY_REVIEWED") return send(res, 409, { error: "compliance_evidence_already_reviewed", requestId });
     if (error.code === "COMPLIANCE_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_task_not_found", requestId });
     if (error.code === "COMPLIANCE_PROJECT_NOT_FOUND") return send(res, 404, { error: "project_not_found", requestId });
     if (error.code === "COMPLIANCE_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
