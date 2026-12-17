@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import { createHash } from "node:crypto";
+import { normalizeDateFilter } from "./query.js";
 
 
 function canonicalJson(value) {
@@ -223,7 +224,7 @@ export class PostgresStore {
     }
   }
 
-  async listOpportunities({ query = "", status = "", verification = "", sourceHealth = "", applicantType = "", sort = "deadline_asc", limit = 25, offset = 0 } = {}) {
+  async listOpportunities({ query = "", status = "", verification = "", sourceHealth = "", applicantType = "", deadlineFrom = null, deadlineTo = null, sort = "deadline_asc", limit = 25, offset = 0 } = {}) {
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 25;
     const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     const q = String(query).trim().slice(0, 120);
@@ -231,6 +232,9 @@ export class PostgresStore {
     const verified = String(verification).trim().slice(0, 40);
     const health = String(sourceHealth).trim().slice(0, 40);
     const applicant = String(applicantType).trim().slice(0, 40);
+    const from = normalizeDateFilter(deadlineFrom);
+    const to = normalizeDateFilter(deadlineTo);
+    if (from && to && from > to) throw new TypeError("deadlineFrom must not be after deadlineTo");
     const sortOrders = {
       deadline_asc: "opportunity.deadline_at ASC NULLS LAST, opportunity.updated_at DESC, opportunity.id ASC",
       deadline_desc: "opportunity.deadline_at DESC NULLS LAST, opportunity.updated_at DESC, opportunity.id ASC",
@@ -244,20 +248,22 @@ export class PostgresStore {
           AND ($2 = '' OR opportunity.status = $2 OR opportunity.source_status_label = $2)
           AND ($3 = '' OR opportunity.verification_status = $3)
           AND ($4 = '' OR opportunity.source_health_status = $4)
-          AND ($5 = '' OR opportunity.applicant_types @> ARRAY[$5]::text[])`;
+          AND ($5 = '' OR opportunity.applicant_types @> ARRAY[$5]::text[])
+          AND ($6::date IS NULL OR opportunity.deadline_at >= $6::date)
+          AND ($7::date IS NULL OR opportunity.deadline_at < ($7::date + INTERVAL '1 day'))`;
     const [page, total] = await Promise.all([
       this.pool.query(
         `${OPPORTUNITY_SELECT} ${filters}
           ORDER BY ${orderBy}
           LIMIT $6 OFFSET $7`,
-        [q, state, verified, health, applicant, safeLimit, safeOffset]
+        [q, state, verified, health, applicant, from, to, safeLimit, safeOffset]
       ),
       this.pool.query(
         `SELECT count(*)::int AS count
            FROM opportunities opportunity
            LEFT JOIN funders funder ON funder.id = opportunity.funder_id
            ${filters}`,
-        [q, state, verified, health, applicant]
+        [q, state, verified, health, applicant, from, to]
       )
     ]);
     const count = total.rows[0]?.count ?? 0;
