@@ -231,6 +231,11 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: UUID that makes retries safe; reusing the key with a different request conflicts.
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
