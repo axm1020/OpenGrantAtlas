@@ -71,25 +71,28 @@ export class PostgresStore {
     const safeOffset = Number.isSafeInteger(offset) ? Math.max(0, offset) : 0;
     const q = String(query).trim().slice(0, 120);
     const state = String(status).trim().slice(0, 40);
-    const result = await this.pool.query(
-      `SELECT id, name, summary, source_url, application_url, status,
-              verification_status, last_verified_at, next_review_at,
-              deadline_at, currency, amount_min, amount_max, themes,
-              applicant_types, created_at, updated_at,
-              count(*) OVER()::int AS total_count
-         FROM opportunities
-        WHERE ($1 = '' OR (name || ' ' || summary || ' ' || array_to_string(themes, ' ')) ILIKE '%' || $1 || '%')
-          AND ($2 = '' OR status = $2)
-        ORDER BY deadline_at ASC NULLS LAST, updated_at DESC, id ASC
-        LIMIT $3 OFFSET $4`,
-      [q, state, safeLimit, safeOffset]
-    );
+    const filters = `WHERE ($1 = '' OR (name || ' ' || summary || ' ' || array_to_string(themes, ' ')) ILIKE '%' || $1 || '%')
+          AND ($2 = '' OR status = $2)`;
+    const [page, total] = await Promise.all([
+      this.pool.query(
+        `SELECT id, name, summary, source_url, application_url, status,
+                verification_status, last_verified_at, next_review_at,
+                deadline_at, currency, amount_min, amount_max, themes,
+                applicant_types, created_at, updated_at
+           FROM opportunities ${filters}
+          ORDER BY deadline_at ASC NULLS LAST, updated_at DESC, id ASC
+          LIMIT $3 OFFSET $4`,
+        [q, state, safeLimit, safeOffset]
+      ),
+      this.pool.query(`SELECT count(*)::int AS count FROM opportunities ${filters}`, [q, state])
+    ]);
+    const count = total.rows[0]?.count ?? 0;
     return {
-      data: result.rows.map(({ total_count, ...row }) => row),
-      count: result.rows[0]?.total_count ?? 0,
+      data: page.rows,
+      count,
       limit: safeLimit,
       offset: safeOffset,
-      hasMore: safeOffset + result.rows.length < (result.rows[0]?.total_count ?? 0)
+      hasMore: safeOffset + page.rows.length < count
     };
   }
 
