@@ -63,6 +63,7 @@ CREATE POLICY need_sharing_consent_member_read ON need_sharing_consent_events
       SELECT 1 FROM organization_memberships m
        WHERE m.organization_id = need_sharing_consent_events.organization_id
          AND m.principal_id = current_setting('app.principal_id', true)
+         AND m.role IN ('owner', 'admin')
     )
   );
 
