@@ -108,3 +108,23 @@ test("unsafe application links are discarded without invalidating the official s
     assert.equal(result.value.applicationUrl, null, applicationUrl);
   }
 });
+
+
+test("deadline urgency is exposed separately from project-fit scoring", () => {
+  const project = validateProject({ themes: ["privacy"], applicantType: "company" }).value;
+  const now = new Date("2026-12-17T12:00:00.000Z");
+  const closing = scoreOpportunity(project, { ...opportunity, deadline: "2026-12-20" }, { now });
+  const expired = scoreOpportunity(project, { ...opportunity, deadline: "2026-12-16" }, { now });
+  assert.equal(closing.timing.urgency, "closing_soon");
+  assert.equal(closing.timing.daysRemaining, 3);
+  assert.equal(expired.timing.urgency, "expired");
+  assert.equal(expired.timing.daysRemaining, -1);
+  assert.equal(closing.score, expired.score);
+});
+
+test("deadline signal handles missing and malformed dates without inventing urgency", () => {
+  const noDeadline = scoreOpportunity({}, { ...opportunity, deadline: null });
+  const invalid = scoreOpportunity({}, { ...opportunity, deadline: "2026-02-30" });
+  assert.deepEqual(noDeadline.timing, { urgency: "no_deadline", deadlineDate: null, daysRemaining: null });
+  assert.deepEqual(invalid.timing, { urgency: "invalid_deadline", deadlineDate: null, daysRemaining: null });
+});
