@@ -232,6 +232,10 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
     "user-one", orgOne, created.id, invitation.invitation_id, "123e4567-e89b-42d3-a456-426614174079"
   );
   assert.equal(revokedInvitation.action, "revoked");
+  await assert.rejects(
+    () => runtime.query("UPDATE need_consortium_invitation_events SET action = 'accepted'"),
+    /permission denied/
+  );
   const revokedInvitations = await store.listNeedConsortiumInvitations("user-one", orgOne, created.id);
   assert.equal(revokedInvitations.find(item => item.invitation_id === invitation.invitation_id).access_granted, false);
   const consortiumRevoke = await store.revokeNeedSharingConsent(
