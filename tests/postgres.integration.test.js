@@ -662,6 +662,10 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
   );
   const evidenceLink = await store.linkComplianceTaskEvidence("user-one", orgOne, created.id, loaded.tasks[0].id, evidence.rows[0].id, "req-compliance-evidence-link");
   assert.equal(evidenceLink.review_status, "pending");
+  await assert.rejects(
+    () => store.reviewComplianceTaskEvidence("user-one-other", orgOne, evidenceLink.id, { reviewStatus: "accepted" }),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
   const evidenceReplay = await store.linkComplianceTaskEvidence("user-one", orgOne, created.id, loaded.tasks[0].id, evidence.rows[0].id, "req-compliance-evidence-retry");
   assert.equal(evidenceReplay.id, evidenceLink.id);
   assert.equal(evidenceReplay.replayed, true);
