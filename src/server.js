@@ -274,13 +274,61 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify") {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/")) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
         const organizationId = req.headers["x-organization-id"];
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
+        if (url.pathname === "/api/compliance/assessments" && req.method === "GET") {
+          const page = await postgresStore.listComplianceAssessments(principal.subject, organizationId, {
+            limit: queryInteger(url.searchParams.get("limit"), 25, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+          });
+          return send(res, 200, { ...page, requestId });
+        }
+        if (url.pathname === "/api/compliance/assessments" && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const body = await readJson(req, 16_384);
+          const assessment = assessGrantCompliance(body);
+          if (!assessment.ok) return send(res, 422, { error: "validation_failed", details: assessment.errors, requestId });
+          const data = await postgresStore.createComplianceAssessment(principal.subject, organizationId, {
+            projectId: body.projectId || null,
+            jurisdiction: body.jurisdiction,
+            actor: body.actor,
+            assessment
+          }, requestId);
+          return send(res, 201, { data, requestId });
+        }
+        const complianceParts = url.pathname.split("/").filter(Boolean);
+        if (complianceParts.length === 3 && complianceParts[0] === "api" && complianceParts[1] === "compliance" && complianceParts[2] !== "assessments" && req.method === "GET") {
+          return send(res, 404, { error: "not_found", requestId });
+        }
+        if (complianceParts.length === 4 && complianceParts[0] === "api" && complianceParts[1] === "compliance" && complianceParts[2] === "assessments" && req.method === "GET") {
+          const data = await postgresStore.getComplianceAssessment(principal.subject, organizationId, decodeURIComponent(complianceParts[3]));
+          return data ? send(res, 200, { data, requestId }) : send(res, 404, { error: "not_found", requestId });
+        }
+        if (complianceParts.length === 6 && complianceParts[0] === "api" && complianceParts[1] === "compliance" && complianceParts[2] === "assessments" && complianceParts[4] === "tasks" && complianceParts[5] === "status" && req.method === "PATCH") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const body = await readJson(req, 8_192);
+          const statuses = ["complete","in_progress","missing","not_applicable"];
+          const errors = [];
+          if (!statuses.includes(body.status)) errors.push("valid_task_status_required");
+          if (!Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1) errors.push("expected_version_required");
+          if (body.owner !== undefined && body.owner !== null && (typeof body.owner !== "string" || body.owner.trim().length > 120)) errors.push("invalid_owner");
+          if (body.dueDate !== undefined && body.dueDate !== null && (typeof body.dueDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(body.dueDate) || !Number.isFinite(Date.parse(body.dueDate + "T00:00:00Z")) || new Date(body.dueDate + "T00:00:00Z").toISOString().slice(0,10) !== body.dueDate)) errors.push("invalid_due_date");
+          for (const key of ["estimatedHours","estimatedEffortCost"]) if (body[key] !== undefined && body[key] !== null && (typeof body[key] !== "number" || !Number.isFinite(body[key]) || body[key] < 0 || body[key] > 1000000000)) errors.push("invalid_" + key);
+          if (body.currency !== undefined && body.currency !== null && (typeof body.currency !== "string" || !/^[A-Z]{3}$/.test(body.currency))) errors.push("invalid_currency");
+          if (body.status === "not_applicable" && body.reviewerApprovedNotApplicable !== true) errors.push("reviewer_approval_required");
+          if (errors.length) return send(res, 422, { error: "validation_failed", details: errors, requestId });
+          const data = await postgresStore.updateComplianceTask(
+            principal.subject, organizationId, decodeURIComponent(complianceParts[3]),
+            decodeURIComponent(complianceParts[4] === "tasks" ? complianceParts[5] : ""),
+            { ...body, owner: body.owner?.trim() || null }, requestId
+          );
+          return send(res, 200, { data, requestId });
+        }
         if (url.pathname === "/api/audit/verify" && req.method === "GET") {
           const result = await postgresStore.verifyAuditChain(principal.subject, organizationId, {
             maxEvents: queryInteger(url.searchParams.get("maxEvents"), 10_000, 1, 10_000)
@@ -403,6 +451,8 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
+    if (error.code === "COMPLIANCE_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_task_not_found", requestId });
+    if (error.code === "COMPLIANCE_TASK_VERSION_CONFLICT") return send(res, 409, { error: "compliance_task_version_conflict", requestId });
     if (error.code === "IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
     if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
