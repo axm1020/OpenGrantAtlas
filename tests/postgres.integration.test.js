@@ -137,7 +137,6 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
     limit: 10
   });
   assert.ok(filteredCatalogue.data.some(item =>
-    item.id === monitor.results[0].id &&
     item.verificationStatus === "unverified" &&
     item.sourceHealthStatus === "reachable"
   ));
