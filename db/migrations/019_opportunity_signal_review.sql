@@ -80,7 +80,7 @@ CREATE INDEX opportunity_signals_current_lookup_idx
   ON opportunity_signals(opportunity_id, field, verified_at DESC) WHERE is_current;
 
 CREATE FUNCTION guard_opportunity_signal_candidate_insert() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
+LANGUAGE plpgsql AS '
 DECLARE
   source_snapshot opportunity_snapshots%ROWTYPE;
 BEGIN
@@ -115,12 +115,15 @@ LANGUAGE plpgsql AS '
 DECLARE
   review_request_id uuid;
   review_actor text;
+  review_fingerprint text;
   candidate opportunity_signal_candidates%ROWTYPE;
 BEGIN
   review_request_id := nullif(current_setting(''app.opportunity_signal_review_request_id'', true), '''')::uuid;
   review_actor := nullif(current_setting(''app.opportunity_signal_review_actor'', true), '''');
-  IF review_request_id IS NULL OR review_actor IS NULL
-     OR review_request_id <> NEW.idempotency_key OR review_actor <> NEW.reviewer THEN
+  review_fingerprint := nullif(current_setting(''app.opportunity_signal_review_fingerprint'', true), '''');
+  IF review_request_id IS NULL OR review_actor IS NULL OR review_fingerprint IS NULL
+     OR review_request_id <> NEW.idempotency_key OR review_actor <> NEW.reviewer
+     OR review_fingerprint <> NEW.request_fingerprint THEN
     RAISE EXCEPTION ''opportunity_signal_review_context_required'' USING ERRCODE = ''42501'';
   END IF;
   SELECT * INTO candidate FROM opportunity_signal_candidates WHERE id = NEW.candidate_id FOR UPDATE;
@@ -141,7 +144,7 @@ CREATE TRIGGER opportunity_signal_review_event_guard
   FOR EACH ROW EXECUTE FUNCTION guard_opportunity_signal_review_event_insert();
 
 CREATE FUNCTION guard_opportunity_signal_insert() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
+LANGUAGE plpgsql AS '
 DECLARE
   candidate opportunity_signal_candidates%ROWTYPE;
   review_event opportunity_signal_review_events%ROWTYPE;
@@ -153,7 +156,7 @@ BEGIN
    ORDER BY created_at DESC, id DESC LIMIT 1;
   SELECT * INTO source_snapshot FROM opportunity_snapshots
    WHERE id = NEW.source_snapshot_id AND opportunity_id = NEW.opportunity_id;
-  IF NOT FOUND OR candidate.review_status <> ''verified''
+  IF NOT FOUND OR candidate.id IS NULL OR candidate.review_status <> ''verified''
      OR review_event.id IS NULL OR review_event.normalized_value <> NEW.normalized_value
      OR review_event.reviewer <> NEW.verified_by
      OR candidate.opportunity_id <> NEW.opportunity_id
