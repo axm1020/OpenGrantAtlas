@@ -157,6 +157,34 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     assert.ok(compliancePayload.data.tasks.some(task => task.id === "us-procurement" && task.applicability === "not_applicable"));
     assert.ok(compliancePayload.data.tasks.every(task => task.humanReviewRequired));
 
+    const ukCompliance = await fetch(`${base}/api/compliance/assess`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jurisdiction: "UK_GOVERNMENT", actor: "grant_maker", context: { awardType: "general_grant" } })
+    });
+    const ukCompliancePayload = await ukCompliance.json();
+    assert.equal(ukCompliance.status, 200);
+    assert.equal(ukCompliancePayload.data.tasks.length, 7);
+    assert.ok(ukCompliancePayload.data.tasks.every(task => task.actor === "grant_maker"));
+
+    const ukRecipientCompliance = await fetch(`${base}/api/compliance/assess`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jurisdiction: "UK_GOVERNMENT", actor: "recipient", context: { awardType: "general_grant" } })
+    });
+    const ukRecipientPayload = await ukRecipientCompliance.json();
+    assert.equal(ukRecipientCompliance.status, 200);
+    assert.deepEqual(ukRecipientPayload.data.tasks.map(task => task.id), ["uk-recipient-agreement"]);
+
+    const excludedUkScheme = await fetch(`${base}/api/compliance/assess`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jurisdiction: "UK_GOVERNMENT", actor: "grant_maker", context: { awardType: "grant_in_aid" } })
+    });
+    const excludedUkPayload = await excludedUkScheme.json();
+    assert.equal(excludedUkScheme.status, 200);
+    assert.equal(excludedUkPayload.data.scopeStatus, "outside_general_grants_minimum_requirements_scope");
+
     const invalidCompliance = await fetch(`${base}/api/compliance/assess`, {
       method: "POST",
       headers: { "content-type": "application/json" },
