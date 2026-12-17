@@ -500,7 +500,7 @@ export class PostgresStore {
         resourceType: "need_sharing_consent", resourceId: event.id, requestId,
         payload: {
           needId, sharingScope, audienceCount: uniqueAudience.length,
-          expiresAt: event.expires_at,
+          expiresAt: new Date(event.expires_at).toISOString(),
           purposeHash: createHash("sha256").update(purpose).digest("hex")
         }
       });
