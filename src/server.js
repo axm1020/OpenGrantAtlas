@@ -1,4 +1,5 @@
 import http from "node:http";
+import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,8 @@ import { OpportunityStore } from "./store.js";
 import { queryOpportunities } from "./query.js";
 import { createPostgresPool, PostgresStore } from "./postgres-store.js";
 import { createOidcVerifier, authenticateBearer } from "./oidc.js";
+import { listSourceReviewQueue, decideSourceReview } from "./review-queue.js";
+import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
@@ -19,7 +22,17 @@ const store = new OpportunityStore(dataPath);
 const storageDriver = process.env.STORAGE_DRIVER || "json";
 if (!["json", "postgres"].includes(storageDriver)) throw new Error("STORAGE_DRIVER must be json or postgres");
 const postgresStore = storageDriver === "postgres" ? new PostgresStore(createPostgresPool()) : null;
+const sourceReviewPool = storageDriver === "postgres" && process.env.DATABASE_REVIEW_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_REVIEW_URL,
+      max: 3,
+      connectionTimeoutMillis: 5_000,
+      statement_timeout: 15_000,
+      application_name: "opengrant-atlas-curator-api"
+    })
+  : null;
 const verifyAccessToken = postgresStore ? createOidcVerifier() : null;
+const sourceReviewerSubjects = parseSourceReviewerSubjects(process.env.SOURCE_REVIEWER_SUBJECTS);
 if (storageDriver === "json") {
   await store.init();
   const seed = JSON.parse(await readFile(seedPath, "utf8"));
@@ -152,6 +165,48 @@ const server = http.createServer(async (req, res) => {
           }
         }
         return send(res, 200, { status: "ready", storage: storageDriver, requestId });
+      }
+      if (url.pathname === "/api/source-reviews" || url.pathname.startsWith("/api/source-reviews/")) {
+        if (!postgresStore || !sourceReviewPool || !verifyAccessToken) {
+          return send(res, 503, { error: "source_review_storage_not_configured", requestId });
+        }
+        if (sourceReviewerSubjects.size === 0) {
+          return send(res, 503, { error: "source_review_access_not_configured", requestId });
+        }
+        const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
+        if (!principal) {
+          return send(res, 401, { error: "authentication_required", requestId },
+            { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
+        }
+        if (!isSourceReviewer(principal.subject, sourceReviewerSubjects)) {
+          return send(res, 403, { error: "source_reviewer_access_denied", requestId });
+        }
+        if (req.method === "GET" && url.pathname === "/api/source-reviews") {
+          const limit = queryInteger(url.searchParams.get("limit"), 50, 1, 100);
+          const offset = queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000);
+          const [data, total] = await Promise.all([
+            listSourceReviewQueue(sourceReviewPool, { limit, offset }),
+            sourceReviewPool.query("SELECT count(*)::int AS count FROM opportunities WHERE source_review_status = 'pending'")
+          ]);
+          return send(res, 200, { data, count: total.rows[0]?.count ?? 0, limit, offset, hasMore: offset + data.length < (total.rows[0]?.count ?? 0), requestId });
+        }
+        const reviewParts = url.pathname.split("/").filter(Boolean);
+        if (req.method === "POST" && reviewParts.length === 4 &&
+            reviewParts[0] === "api" && reviewParts[1] === "source-reviews" && reviewParts[3] === "decision") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
+            return send(res, 415, { error: "application_json_required", requestId });
+          }
+          const opportunityId = decodeURIComponent(reviewParts[2]);
+          const body = await readJson(req, 8_192);
+          const result = await decideSourceReview(sourceReviewPool, {
+            opportunityId,
+            reviewer: principal.subject,
+            decision: body.decision,
+            notes: body.notes
+          });
+          return send(res, 200, { data: result, requestId });
+        }
+        return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
       }
       if (req.method === "GET" && url.pathname === "/api/opportunities") {
         if (storageDriver === "postgres") {
@@ -316,6 +371,8 @@ const server = http.createServer(async (req, res) => {
     if (error instanceof URIError) return send(res, 400, { error: "malformed_path_encoding", requestId });
     if (error.code === "ENOENT") return send(res, 404, { error: "not_found", requestId });
     if (error.code === "ORGANIZATION_ACCESS_DENIED") return send(res, 403, { error: "organization_access_denied", requestId });
+    if (error.code === "OPPORTUNITY_NOT_FOUND") return send(res, 404, { error: "opportunity_not_found", requestId });
+    if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
     if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
     if (error.code === "23505") return send(res, 409, { error: "resource_conflict", requestId });
@@ -344,6 +401,7 @@ server.listen(port, "0.0.0.0", () => process.stdout.write(`OpenGrant Atlas liste
 
 async function shutdown() {
   await new Promise(resolve => server.close(resolve));
+  await sourceReviewPool?.end();
   await postgresStore?.close();
 }
 process.once("SIGTERM", () => { void shutdown().catch(error => {

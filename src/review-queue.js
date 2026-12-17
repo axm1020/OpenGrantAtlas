@@ -112,12 +112,12 @@ export async function decideSourceReview(pool, input) {
 }
 
 async function main() {
-  if (!process.env.DATABASE_ADMIN_URL) {
-    throw new Error("DATABASE_ADMIN_URL is required for the privileged human review workflow");
+  if (!process.env.DATABASE_REVIEW_URL) {
+    throw new Error("DATABASE_REVIEW_URL is required for the least-privilege human review workflow");
   }
   const [command, ...args] = process.argv.slice(2);
   const pool = new Pool({
-    connectionString: process.env.DATABASE_ADMIN_URL,
+    connectionString: process.env.DATABASE_REVIEW_URL,
     max: 1,
     connectionTimeoutMillis: 5_000,
     statement_timeout: 15_000,

@@ -1,0 +1,23 @@
+-- Dedicated least-privilege connection for the OIDC-protected curator API and CLI.
+DO $bootstrap$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_reviewer') THEN
+    CREATE ROLE opengrant_reviewer
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  ELSE
+    ALTER ROLE opengrant_reviewer
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+END
+$bootstrap$;
+
+GRANT USAGE ON SCHEMA public TO opengrant_reviewer;
+GRANT SELECT ON opportunities, opportunity_snapshots TO opengrant_reviewer;
+GRANT UPDATE (
+  source_review_status,
+  source_review_reason,
+  source_reviewed_by,
+  source_reviewed_at,
+  source_review_notes
+) ON opportunities TO opengrant_reviewer;
+GRANT SELECT, INSERT ON opportunity_review_events TO opengrant_reviewer;
