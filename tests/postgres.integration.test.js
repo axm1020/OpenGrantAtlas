@@ -139,6 +139,8 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
     "UPDATE opportunities SET verification_status = 'verified', last_verified_at = now(), next_review_at = now() WHERE id = $1",
     [monitor.results[0].id]
   );
+  await admin.query("UPDATE opportunities SET next_review_at = now() + interval '30 days'");
+  await admin.query("UPDATE opportunities SET next_review_at = now() WHERE id = $1", [monitor.results[0].id]);
   const changedCheck = await verifyDueSources(monitorPool, {
     limit: 1,
     fetcher: async sourceUrl => ({
@@ -158,6 +160,10 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   );
   assert.equal(staleRecord.rows[0].verification_status, "stale");
   assert.equal(staleRecord.rows[0].last_verified_at, null);
+  await admin.query(
+    "UPDATE opportunities SET verification_status = 'unverified', last_verified_at = NULL WHERE id = $1",
+    [monitor.results[0].id]
+  );
   await assert.rejects(
     () => admin.query("UPDATE opportunity_snapshots SET extraction_version = 'tampered' WHERE opportunity_id = (SELECT id FROM opportunities LIMIT 1)"),
     /opportunity_snapshots_are_append_only/
@@ -280,7 +286,7 @@ test("project, evidence, and matching mutations append ordered tenant audit even
     results: []
   }, "req-match");
   const events = (await store.listAuditEvents("user-two", orgTwo, { limit: 10 }))
-    .filter(event => event.resource_id === project.id);
+    .filter(event => ["req-match", "req-evidence", "req-project"].includes(event.request_id));
   assert.deepEqual(events.map(event => event.action), [
     "project.match_completed",
     "project.evidence_added",
