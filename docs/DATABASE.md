@@ -26,6 +26,14 @@ The importer validates HTTPS sources, bounds record sizes and grant amounts, map
 
 With `STORAGE_DRIVER=postgres`, public listing, detail, and matching routes read from PostgreSQL; JSON seed data is not silently treated as the production catalogue. PostgreSQL catalogue matching is deliberately bounded to 5,000 records until a versioned database-side scoring strategy is introduced.
 
+## Official source reachability monitoring
+
+The source monitor is a separate privileged maintenance job. It checks at most 50 due HTTPS sources per run, pins DNS resolution to validated public IPv4 addresses, rejects private/reserved destinations, blocks cross-host redirects, enforces TLS certificate verification, limits response size and request time, and stores content hashes plus immutable response snapshots.
+
+Reachability is not factual verification: a successful HTTP response never changes `verification_status` to `verified`, and the monitor never changes grant amounts, deadlines, eligibility, or programme status. A reachable source is scheduled for a seven-day recheck; failed or unsupported sources are reviewed sooner.
+
+To enable the scheduled GitHub Actions workflow, configure the repository secret `DATABASE_ADMIN_URL` and repository variable `ENABLE_SOURCE_MONITOR=true`. The monitor is intentionally disabled until those privileged credentials and an explicit activation flag are configured.
+
 ## Tenant transaction boundary
 
 Every tenant operation runs in one checked-out connection and one transaction. The adapter sets both identity values with transaction-local `set_config(..., true)`, checks the principal's membership and role, performs the operation, and commits or rolls back before releasing the connection. SQL statements are parameterized.
