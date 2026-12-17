@@ -328,6 +328,14 @@ server.headersTimeout = 10_000;
 server.keepAliveTimeout = 5_000;
 server.maxHeadersCount = 50;
 server.maxRequestsPerSocket = 1_000;
+server.setTimeout(30_000, socket => socket.destroy());
+server.on("clientError", (_error, socket) => {
+  if (!socket.writable) {
+    socket.destroy();
+    return;
+  }
+  socket.end("HTTP/1.1 400 Bad Request\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n");
+});
 server.listen(port, "0.0.0.0", () => process.stdout.write(`OpenGrant Atlas listening on ${port}\n`));
 
 async function shutdown() {
