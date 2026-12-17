@@ -10,7 +10,7 @@ OpenGrant Atlas helps teams discover funding programmes, assess project fit, ret
 - Explainable matching across themes, applicant type, open-source commitment, and documentary readiness.
 - Strict input validation and HTTPS-only evidence references.
 - Server-owned opportunity data; client payloads cannot assert verified geography.
-- JSON-backed atomic persistence for the curated catalogue, with an optional PostgreSQL tenant store.
+- JSON-backed atomic persistence for the curated catalogue, with PostgreSQL as the catalogue and tenant data source when configured.
 - HTTP API with request IDs, bounded request bodies, basic IP rate limiting, secure response headers, and path traversal protections.
 - Automated tests for validation, anti-spoofing, filtering/pagination, and serialized JSON-store writes.
 
@@ -40,7 +40,7 @@ Open http://localhost:4173.
 
 The matching endpoint accepts JSON with `themes`, `applicantType`, `openSource`, `licenseSpdx`, and HTTPS evidence references. Unknown fields are discarded. Geography is always a manual review blocker until a trusted, server-side source verification workflow is implemented.
 
-Global opportunity write endpoints remain disabled until maintainer authentication and audit logging are implemented. Tenant project endpoints require `STORAGE_DRIVER=postgres`, `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `OIDC_JWKS_URL`; they use a verified bearer token and `x-organization-id` membership checks.
+Global opportunity write endpoints remain disabled until maintainer authentication and audit logging are implemented. PostgreSQL mode requires running migrations and importing the catalogue with a privileged administrative connection before setting `STORAGE_DRIVER=postgres`. Tenant project endpoints additionally require `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `OIDC_JWKS_URL`; they use a verified bearer token and `x-organization-id` membership checks.
 
 ## Architecture and roadmap
 
