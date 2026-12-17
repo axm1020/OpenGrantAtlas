@@ -20,7 +20,7 @@ function boundedInteger(value, fallback, min, max) {
   return Number.isSafeInteger(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
-function normalizeSignalValue(field, value) {
+export function normalizeSignalValue(field, value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError("A normalized signal value object is required");
   }
@@ -269,7 +269,7 @@ export async function listOpportunitySignals(pool, opportunityId) {
   }
   const result = await pool.query(
     `SELECT signal.id, signal.field, signal.normalized_value,
-            signal.source_content_hash, signal.verified_by, signal.verified_at,
+            signal.source_content_hash, signal.verified_at,
             snapshot.source_url, snapshot.captured_at
        FROM opportunities opportunity
        JOIN opportunity_signals signal ON signal.opportunity_id = opportunity.id
