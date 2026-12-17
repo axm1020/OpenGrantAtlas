@@ -84,6 +84,26 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "GET" && url.pathname === "/api/health") {
         return send(res, 200, { status: "ok", service: "opengrant-atlas", version: "1.0.0", requestId });
       }
+      if (req.method === "GET" && url.pathname === "/api/ready") {
+        if (postgresStore) {
+          const roleCheck = await postgresStore.pool.query(
+            `SELECT current_user AS role_name, r.rolsuper, r.rolbypassrls,
+                    EXISTS (
+                      SELECT 1 FROM pg_class c
+                      JOIN pg_namespace n ON n.oid = c.relnamespace
+                      WHERE n.nspname = 'public'
+                        AND c.relname IN ('organizations','organization_memberships','projects','project_evidence','match_runs','audit_events')
+                        AND pg_get_userbyid(c.relowner) = current_user
+                    ) AS owns_protected_table
+               FROM pg_roles r WHERE r.rolname = current_user`
+          );
+          const role = roleCheck.rows[0];
+          if (!role || role.rolsuper || role.rolbypassrls || role.owns_protected_table) {
+            return send(res, 503, { status: "not_ready", reason: "unsafe_database_runtime_role", requestId });
+          }
+        }
+        return send(res, 200, { status: "ready", storage: storageDriver, requestId });
+      }
       if (req.method === "GET" && url.pathname === "/api/opportunities") {
         const items = await store.list();
         return send(res, 200, { ...queryOpportunities(items, url.searchParams), requestId });
