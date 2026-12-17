@@ -14,6 +14,7 @@ import { createOidcVerifier, authenticateBearer } from "./oidc.js";
 import { listSourceReviewQueue, countSourceReviewQueue, decideSourceReview } from "./review-queue.js";
 import { listSourceReviewHistory } from "./source-review-history.js";
 import { getSourceReviewSummary } from "./source-review-summary.js";
+import { getSourceReviewSnapshot } from "./source-review-snapshot.js";
 import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -186,6 +187,14 @@ const server = http.createServer(async (req, res) => {
         if (req.method === "GET" && url.pathname === "/api/source-reviews/summary") {
           const summary = await getSourceReviewSummary(sourceReviewPool);
           return send(res, 200, { data: summary, requestId });
+        }
+        const snapshotParts = url.pathname.split("/").filter(Boolean);
+        if (req.method === "GET" && snapshotParts.length === 5 &&
+            snapshotParts[0] === "api" && snapshotParts[1] === "source-reviews" && snapshotParts[3] === "snapshots") {
+          const opportunityId = decodeURIComponent(snapshotParts[2]);
+          const snapshotId = decodeURIComponent(snapshotParts[4]);
+          const snapshot = await getSourceReviewSnapshot(sourceReviewPool, opportunityId, snapshotId);
+          return send(res, 200, { data: snapshot, requestId });
         }
         const historyParts = url.pathname.split("/").filter(Boolean);
         if (req.method === "GET" && historyParts.length === 4 &&
