@@ -236,12 +236,17 @@ const server = http.createServer(async (req, res) => {
           if (typeof body.expectedSnapshotId !== "string") {
             return send(res, 400, { error: "expected_source_snapshot_required", requestId });
           }
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string") {
+            return send(res, 400, { error: "idempotency_key_required", requestId });
+          }
           const result = await decideSourceReview(sourceReviewPool, {
             opportunityId,
             reviewer: principal.subject,
             decision: body.decision,
             notes: body.notes,
-            expectedSnapshotId: body.expectedSnapshotId
+            expectedSnapshotId: body.expectedSnapshotId,
+            idempotencyKey
           });
           return send(res, 200, { data: result, requestId });
         }
@@ -414,6 +419,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
+    if (error.code === "IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
     if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
     if (error.code === "23505") return send(res, 409, { error: "resource_conflict", requestId });

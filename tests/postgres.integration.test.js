@@ -491,16 +491,28 @@ test("human source review queue is auditable and never silently verifies catalog
     reviewer: "integration-curator",
     decision: "reviewed",
     notes: "Compared the official source snapshot and recorded the review outcome.",
-    expectedSnapshotId: queuedOpportunity.latest_snapshot_id
+    expectedSnapshotId: queuedOpportunity.latest_snapshot_id,
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174099"
   });
   assert.equal(decision.status, "reviewed");
+  const replayedDecision = await decideSourceReview(reviewerPool, {
+    opportunityId: opportunity.id,
+    reviewer: "integration-curator",
+    decision: "reviewed",
+    notes: "Compared the official source snapshot and recorded the review outcome.",
+    expectedSnapshotId: queuedOpportunity.latest_snapshot_id,
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174099"
+  });
+  assert.equal(replayedDecision.replayed, true);
+  assert.equal(replayedDecision.snapshotId, queuedOpportunity.latest_snapshot_id);
   await assert.rejects(
     () => decideSourceReview(reviewerPool, {
       opportunityId: opportunity.id,
       reviewer: "stale-curator",
       decision: "reopened",
       notes: "Attempted decision against an outdated evidence version.",
-      expectedSnapshotId: "123e4567-e89b-42d3-a456-426614174000"
+      expectedSnapshotId: "123e4567-e89b-42d3-a456-426614174000",
+      idempotencyKey: "123e4567-e89b-42d3-a456-426614174098"
     }),
     error => error.code === "SOURCE_SNAPSHOT_CHANGED"
   );
