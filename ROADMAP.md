@@ -1,0 +1,47 @@
+# Product roadmap
+
+This roadmap describes implementation status in the repository, not a promise of production readiness.
+
+## Foundation — implemented in code
+
+- [x] Curated opportunity catalogue with official HTTPS source links.
+- [x] Explainable project-fit scoring with explicit legal/geographic blockers.
+- [x] Bounded search, status filtering, and pagination.
+- [x] Atomic JSON persistence for the default catalogue.
+- [x] PostgreSQL schema and tenant-aware persistence adapter.
+- [x] OIDC RS256 token verification and tenant project API routes.
+- [x] Database row-level security policies and least-privilege runtime role bootstrap.
+- [x] Checksummed, advisory-locked, transactional migration runner.
+- [x] Project and catalogue fingerprints for persisted match runs.
+- [x] Unit, contract, and HTTP process-level tests added to CI.
+
+## Next release gate — required before production tenant data
+
+1. Run the GitHub Actions matrix to completion and resolve any failures.
+2. Apply migrations to a disposable PostgreSQL instance and run real cross-tenant isolation tests.
+3. Provision OIDC issuer/audience/JWKS and a first organization owner through a controlled bootstrap procedure.
+4. Verify runtime grants with a non-owner, non-superuser, non-BYPASSRLS database login.
+5. Add append-only audit events for project, evidence, and match operations.
+6. Add backup/restore drills and database connection/timeout monitoring.
+7. Move the opportunity catalogue from JSON into PostgreSQL and validate migration parity.
+
+## Funding intelligence
+
+- Source adapters for funders and official programme pages.
+- Scheduled refresh jobs with conditional requests, content fingerprints, and immutable snapshots.
+- Human review queue for changed, ambiguous, or conflicting source content.
+- Explicit verification expiry and stale-record transitions.
+- Deadline and programme-change notifications.
+- Source health, freshness, and extraction-quality dashboards.
+
+## Enterprise capabilities
+
+- Organization onboarding and owner/member administration.
+- Fine-grained roles, audit export, retention controls, and data export/deletion workflows.
+- Distributed rate limiting, centralized logs, traces, and service-level metrics.
+- Multi-region backup strategy, restore testing, and operational runbooks.
+- Public API keys, quotas, usage metering, billing, and subscription entitlements.
+
+## Release principle
+
+Do not market a roadmap item as shipped until code, automated tests, operational configuration, and deployment evidence all exist.
