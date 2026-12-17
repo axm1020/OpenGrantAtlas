@@ -117,6 +117,7 @@ function mapOpportunity(row) {
   return {
     id: row.external_id || row.id,
     name: row.name,
+    summary: row.summary || "",
     funder: row.funder_name || "Unspecified funder",
     themes: row.themes || [],
     minGrantEur: row.currency === "EUR" && row.amount_min !== null ? Number(row.amount_min) : null,
