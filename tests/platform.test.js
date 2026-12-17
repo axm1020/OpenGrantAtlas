@@ -128,3 +128,16 @@ test("deadline signal handles missing and malformed dates without inventing urge
   assert.deepEqual(noDeadline.timing, { urgency: "no_deadline", deadlineDate: null, daysRemaining: null });
   assert.deepEqual(invalid.timing, { urgency: "invalid_deadline", deadlineDate: null, daysRemaining: null });
 });
+
+
+test("absence of an explicit open-source requirement is neutral, not a scoring penalty", () => {
+  const project = validateProject({ themes: ["privacy"], applicantType: "company" }).value;
+  const result = scoreOpportunity(project, {
+    themes: ["privacy"],
+    applicantTypes: ["company"],
+    requirements: []
+  });
+  const reason = result.reasons.find(item => item.criterion === "open_source_alignment");
+  assert.equal(reason.points, 20);
+  assert.deepEqual(reason.evidence, ["no explicit open-source requirement recorded"]);
+});
