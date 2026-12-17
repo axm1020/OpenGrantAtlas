@@ -68,7 +68,7 @@ before(async () => {
     [orgOne, orgTwo]
   );
   await admin.query(
-    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor')",
+    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor'),($2,'user-two-admin','admin')",
     [orgOne, orgTwo]
   );
 
@@ -192,8 +192,50 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   );
   assert.equal(consortiumGrant.sharing_scope, "consortium");
   assert.deepEqual(consortiumGrant.audience_organization_ids, [orgTwo]);
+  const invitationKey = "123e4567-e89b-42d3-a456-426614174085";
+  const invitation = await store.inviteNeedConsortiumPartner(
+    "user-one", orgOne, created.id, consortiumGrant.id, orgTwo, invitationKey, "123e4567-e89b-42d3-a456-426614174084"
+  );
+  assert.equal(invitation.action, "invited");
+  const invitationReplay = await store.inviteNeedConsortiumPartner(
+    "user-one", orgOne, created.id, consortiumGrant.id, orgTwo, invitationKey
+  );
+  assert.equal(invitationReplay.invitation_id, invitation.invitation_id);
+  assert.equal(invitationReplay.replayed, true);
+  await assert.rejects(
+    () => store.inviteNeedConsortiumPartner(
+      "user-one", orgOne, created.id, consortiumGrant.id, orgTwo, "123e4567-e89b-42d3-a456-426614174083"
+    ),
+    error => error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_ACTIVE"
+  );
+  const incomingInvitations = await store.listIncomingNeedConsortiumInvitations("user-two-admin", orgTwo);
+  assert.equal(incomingInvitations.find(item => item.invitation_id === invitation.invitation_id).pending, true);
+  await assert.rejects(
+    () => store.respondToNeedConsortiumInvitation(
+      "user-two", orgTwo, invitation.invitation_id, "accepted", "123e4567-e89b-42d3-a456-426614174082"
+    ),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  const acceptedInvitation = await store.respondToNeedConsortiumInvitation(
+    "user-two-admin", orgTwo, invitation.invitation_id, "accepted",
+    "123e4567-e89b-42d3-a456-426614174081", "123e4567-e89b-42d3-a456-426614174080"
+  );
+  assert.equal(acceptedInvitation.action, "accepted");
+  const acceptedReplay = await store.respondToNeedConsortiumInvitation(
+    "user-two-admin", orgTwo, invitation.invitation_id, "accepted",
+    "123e4567-e89b-42d3-a456-426614174081"
+  );
+  assert.equal(acceptedReplay.replayed, true);
+  const outgoingInvitations = await store.listNeedConsortiumInvitations("user-one", orgOne, created.id);
+  assert.equal(outgoingInvitations.find(item => item.invitation_id === invitation.invitation_id).access_granted, true);
+  const revokedInvitation = await store.revokeNeedConsortiumInvitation(
+    "user-one", orgOne, created.id, invitation.invitation_id, "123e4567-e89b-42d3-a456-426614174079"
+  );
+  assert.equal(revokedInvitation.action, "revoked");
+  const revokedInvitations = await store.listNeedConsortiumInvitations("user-one", orgOne, created.id);
+  assert.equal(revokedInvitations.find(item => item.invitation_id === invitation.invitation_id).access_granted, false);
   const consortiumRevoke = await store.revokeNeedSharingConsent(
-    "user-one", orgOne, created.id, "consortium", "123e4567-e89b-42d3-a456-426614174086"
+    "user-one", orgOne, created.id, "consortium", "123e4567-e89b-42d3-a456-426614174078"
   );
   assert.equal(consortiumRevoke.action, "revoked");
   await assert.rejects(
