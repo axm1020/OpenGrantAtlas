@@ -20,6 +20,7 @@ import { parseTrustedProxyIps, resolveClientIp } from "./client-ip.js";
 import { createFixedWindowRateLimiter } from "./rate-limit.js";
 import { validateNeedSubmission } from "./need-intelligence.js";
 import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "./need-evidence-review.js";
+import { listOpportunitySignalReviewQueue, decideOpportunitySignal, listOpportunitySignals } from "./signal-review.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
@@ -147,7 +148,7 @@ const server = http.createServer(async (req, res) => {
         }
         return send(res, 200, { status: "ready", storage: storageDriver, requestId });
       }
-      if (url.pathname === "/api/source-reviews" || url.pathname.startsWith("/api/source-reviews/")) {
+      if (url.pathname === "/api/source-reviews" || url.pathname.startsWith("/api/source-reviews/") || url.pathname === "/api/signal-review-queue" || url.pathname.startsWith("/api/signal-candidates/")) {
         if (!postgresStore || !sourceReviewPool || !verifyAccessToken) {
           return send(res, 503, { error: "source_review_storage_not_configured", requestId });
         }
@@ -203,6 +204,45 @@ const server = http.createServer(async (req, res) => {
             throw error;
           }
         }
+        if (req.method === "GET" && url.pathname === "/api/signal-review-queue") {
+          const field = url.searchParams.get("field");
+          try {
+            const page = await listOpportunitySignalReviewQueue(sourceReviewPool, {
+              limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+              offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000),
+              field: field || null
+            });
+            return send(res, 200, { ...page, requestId });
+          } catch (error) {
+            if (error instanceof TypeError) return send(res, 400, { error: "invalid_signal_review_filter", requestId });
+            throw error;
+          }
+        }
+        const signalReviewMatch = url.pathname.match(/^\/api\/signal-candidates\/([0-9a-f-]{36})\/review$/i);
+        if (req.method === "POST" && signalReviewMatch) {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
+            return send(res, 415, { error: "application_json_required", requestId });
+          }
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const body = await readJson(req, 8_192);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || !["verified", "disputed", "rejected"].includes(body.decision)
+            || typeof body.note !== "string" || !body.note.trim() || body.note.length > 2000) {
+            return send(res, 422, { error: "invalid_signal_review", requestId });
+          }
+          const result = await decideOpportunitySignal(sourceReviewPool, {
+            candidateId: signalReviewMatch[1],
+            reviewer: principal.subject,
+            decision: body.decision,
+            normalizedValue: body.normalizedValue,
+            note: body.note,
+            idempotencyKey
+          });
+          return send(res, 200, { data: result, requestId });
+        }
         const reviewParts = url.pathname.split("/").filter(Boolean);
         if (req.method === "POST" && reviewParts.length === 4 &&
             reviewParts[0] === "api" && reviewParts[1] === "source-reviews" && reviewParts[3] === "decision") {
@@ -249,7 +289,13 @@ const server = http.createServer(async (req, res) => {
         const items = await store.list();
         return send(res, 200, { ...queryOpportunities(items, url.searchParams), requestId });
       }
-      if (req.method === "GET" && url.pathname.startsWith("/api/opportunities/")) {
+      const opportunitySignalsMatch = url.pathname.match(/^\/api\/opportunities\/([^/]+)\/signals$/);
+       if (req.method === "GET" && opportunitySignalsMatch) {
+         if (!postgresStore) return send(res, 503, { error: "signal_storage_not_configured", requestId });
+         const signals = await listOpportunitySignals(postgresStore.pool, decodeURIComponent(opportunitySignalsMatch[1]));
+         return send(res, 200, { ...signals, requestId });
+       }
+       if (req.method === "GET" && url.pathname.startsWith("/api/opportunities/")) {
         const id = decodeURIComponent(url.pathname.slice("/api/opportunities/".length));
         const item = storageDriver === "postgres"
           ? await postgresStore.getOpportunity(id)
