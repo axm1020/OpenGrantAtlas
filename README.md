@@ -16,9 +16,10 @@ OpenGrant Atlas helps teams discover funding programmes, assess project fit, ret
 
 ## Requirements
 
-Node.js 20 or newer.
+Node.js 20 or newer. Install dependencies before running the service.
 
 ```bash
+npm install
 npm test
 npm run check
 npm start
