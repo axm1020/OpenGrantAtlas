@@ -3,18 +3,13 @@ import { stringArray } from "./validation.js";
 const WEIGHTS = Object.freeze({ theme: 40, applicant: 20, openSource: 20, evidence: 20 });
 const clean = value => typeof value === "string" ? value.trim().toLowerCase() : "";
 
-/**
- * Scores thematic and documentary fit only.
- * Eligibility is never inferred from client-supplied verification flags.
- * Geography is surfaced as a manual verification requirement.
- */
 function deadlineSignal(value, now = new Date()) {
   if (value === null || value === undefined || value === "") {
     return { urgency: "no_deadline", deadlineDate: null, daysRemaining: null };
   }
   const raw = String(value);
   const datePart = raw.slice(0, 10);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(datePart)) {
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(datePart)) {
     return { urgency: "invalid_deadline", deadlineDate: null, daysRemaining: null };
   }
   const deadline = new Date(datePart + "T00:00:00.000Z");
