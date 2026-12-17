@@ -119,3 +119,9 @@ test("persists immutable match history with both project and catalogue fingerpri
   assert.equal(insert.values[3], "a".repeat(64));
   assert.equal(insert.values[4], "b".repeat(64));
 });
+
+test("migration runner records a migration only inside its transaction", async () => {
+  const source = await readFile(resolve("src/migrate.js"), "utf8");
+  assert.match(source, /await client\.query\("BEGIN"\)[\s\S]*await client\.query\(sql\)[\s\S]*INSERT INTO schema_migrations[\s\S]*await client\.query\("COMMIT"\)/);
+  assert.match(source, /await client\.query\("ROLLBACK"\)/);
+});
