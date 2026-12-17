@@ -633,6 +633,11 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
   const replay = await store.createComplianceAssessment("user-one", orgOne, { ...assessmentInput, idempotencyKey: idempotencyKeyOne }, "req-compliance-retry");
   assert.equal(replay.id, created.id);
   assert.equal(replay.replayed, true);
+  await admin.query("INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one-other','editor')", [orgOne]);
+  await assert.rejects(
+    () => store.createComplianceAssessment("user-one-other", orgOne, { ...assessmentInput, idempotencyKey: idempotencyKeyOne }, "req-compliance-cross-principal"),
+    error => error.code === "COMPLIANCE_IDEMPOTENCY_KEY_REUSED"
+  );
   await assert.rejects(
     () => store.createComplianceAssessment("user-one", orgOne, {
       ...assessmentInput, idempotencyKey: idempotencyKeyOne, actor: "grant_maker"
