@@ -70,10 +70,14 @@ async function loadOpportunities(query = search.value, offset = 0) {
   const sourceHealth = document.querySelector("#sourceHealthFilter").value;
   const applicantType = document.querySelector("#applicantFilter").value;
   const sort = document.querySelector("#sortFilter").value;
+  const deadlineFrom = document.querySelector("#deadlineFromFilter").value;
+  const deadlineTo = document.querySelector("#deadlineToFilter").value;
   if (verification) params.set("verification", verification);
   if (sourceHealth) params.set("sourceHealth", sourceHealth);
   if (applicantType) params.set("applicantType", applicantType);
   if (sort) params.set("sort", sort);
+  if (deadlineFrom) params.set("deadlineFrom", deadlineFrom);
+  if (deadlineTo) params.set("deadlineTo", deadlineTo);
 
   try {
     const response = await fetch(`/api/opportunities?${params}`, {
@@ -101,7 +105,7 @@ search.addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => loadOpportunities(search.value, 0), 250);
 });
-for (const filter of ["#verificationFilter", "#sourceHealthFilter", "#applicantFilter", "#sortFilter"]) {
+for (const filter of ["#verificationFilter", "#sourceHealthFilter", "#applicantFilter", "#sortFilter", "#deadlineFromFilter", "#deadlineToFilter"]) {
   document.querySelector(filter).addEventListener("change", () => loadOpportunities(search.value, 0));
 }
 document.querySelector("#previousPage").addEventListener("click", () =>
