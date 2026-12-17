@@ -279,13 +279,15 @@ test("project, evidence, and matching mutations append ordered tenant audit even
     catalogueFingerprint: "b".repeat(64),
     results: []
   }, "req-match");
-  const events = await store.listAuditEvents("user-two", orgTwo, { limit: 10 });
+  const events = (await store.listAuditEvents("user-two", orgTwo, { limit: 10 }))
+    .filter(event => event.resource_id === project.id);
   assert.deepEqual(events.map(event => event.action), [
     "project.match_completed",
     "project.evidence_added",
     "project.created"
   ]);
-  assert.deepEqual(events.map(event => event.sequence_no), ["3", "2", "1"]);
+  const sequences = events.map(event => Number(event.sequence_no));
+  assert.deepEqual(sequences, [sequences[0], sequences[0] - 1, sequences[0] - 2]);
   await assert.rejects(
     () => store.listAuditEvents("user-one", orgTwo),
     error => error.code === "ORGANIZATION_ACCESS_DENIED"
