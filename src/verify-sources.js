@@ -4,6 +4,7 @@ import https from "node:https";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
+import { extractSourceCandidates } from "./source-extraction.js";
 
 const MAX_BODY_BYTES = 1_000_000;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -144,6 +145,29 @@ function sourceFailureClass(error) {
   return "unreachable";
 }
 
+function buildCandidateExtraction(sourceText, fetched) {
+  if (!fetched.reachable || fetched.unsupportedContent) {
+    return {
+      schemaVersion: "source-candidates-v1",
+      candidateCount: 0,
+      candidates: [],
+      skippedReason: fetched.unsupportedContent ? "unsupported_content" : "source_not_reachable"
+    };
+  }
+  try {
+    return extractSourceCandidates(sourceText);
+  } catch {
+    // Candidate extraction is advisory and must never turn a successful source
+    // reachability check into a failed monitor run.
+    return {
+      schemaVersion: "source-candidates-v1",
+      candidateCount: 0,
+      candidates: [],
+      skippedReason: "extraction_failed"
+    };
+  }
+}
+
 export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOfficialSource } = {}) {
   const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
   const due = await pool.query(
@@ -176,7 +200,8 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
       const contentHash = fetched.unchanged
         ? previousSnapshot.content_hash
         : createHash("sha256").update(fetched.body).digest("hex");
-      const preview = fetched.body.toString("utf8").slice(0, 20_000);
+      const sourceText = fetched.body.toString("utf8");
+      const preview = sourceText.slice(0, 20_000);
       const snapshot = {
         requestedUrl: opportunity.source_url,
         finalUrl: fetched.finalUrl,
@@ -185,6 +210,7 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         etag: fetched.headers?.etag || validators.etag,
         lastModified: fetched.headers?.["last-modified"] || validators.lastModified,
         bodyPreview: preview,
+        candidateExtraction: buildCandidateExtraction(sourceText, fetched),
         checkedAt: new Date().toISOString()
       };
       const sourceChanged = Boolean(previousSnapshot && previousSnapshot.content_hash !== contentHash);

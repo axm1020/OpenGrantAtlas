@@ -33,7 +33,7 @@ This roadmap describes implementation status in the repository, not a promise of
 ## Funding intelligence
 
 - Source adapters for funders and official programme pages.
-- Reachability monitor is implemented; semantic extraction and human verification remain separate release gates.
+- Reachability monitoring and deterministic evidence-backed candidate extraction are implemented; semantic interpretation and human factual verification remain separate release gates.
 - Scheduled refresh jobs with conditional requests, content fingerprints, and immutable snapshots.
 - Human review queue for changed, ambiguous, or conflicting source content.
 - Curator operational summary for review workload, overdue items, source health, and verification freshness.
