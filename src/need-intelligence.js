@@ -9,15 +9,58 @@ const ISO_COUNTRY = /^[A-Z]{2}$/;
 const SHA256 = /^[a-f0-9]{64}$/i;
 const MAX_TAGS = 30;
 const MAX_GEOGRAPHIES = 30;
+const CATEGORY_ALIASES = Object.freeze({
+  agriculture: ["زراعة", "الزراعة", "tarım", "tarim"],
+  climate: ["مناخ", "المناخ", "iklim"],
+  digital_inclusion: ["الشمول الرقمي", "شمول رقمي", "dijital kapsayıcılık"],
+  education: ["تعليم", "التعليم", "eğitim"],
+  energy: ["طاقة", "الطاقة", "enerji"],
+  governance: ["حوكمة", "الحوكمة", "yönetişim"],
+  health: ["صحة", "الصحة", "sağlık"],
+  housing: ["إسكان", "الاسكان", "konut"],
+  humanitarian: ["إنساني", "إنسانية", "insani"],
+  mobility: ["تنقل", "التنقل", "hareketlilik"],
+  research: ["بحث", "البحث", "araştırma"],
+  water: ["مياه", "المياه", "su"],
+  other: ["أخرى", "diğer"]
+});
+const CONCEPT_ALIASES = Object.freeze({
+  "water treatment": ["معالجة المياه", "تنقية المياه", "su arıtma", "su arıtımı"],
+  "rural health": ["الصحة الريفية", "صحة الريف", "kırsal sağlık"],
+  "digital inclusion": ["الشمول الرقمي", "شمول رقمي", "dijital kapsayıcılık"],
+  "renewable energy": ["الطاقة المتجددة", "yenilenebilir enerji"],
+  "climate resilience": ["القدرة على التكيف مع المناخ", "iklim dayanıklılığı"],
+  "food security": ["الأمن الغذائي", "gıda güvenliği"],
+  "rural education": ["التعليم الريفي", "kırsal eğitim"]
+});
 
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const cleanText = value => typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/g, " ") : "";
-const uniqueStrings = values => [...new Set(values.map(value => cleanText(value).toLowerCase()).filter(Boolean))].sort();
+function canonicalizeConceptText(value) {
+  let normalized = cleanText(value).toLowerCase();
+  const aliases = Object.entries(CONCEPT_ALIASES)
+    .flatMap(([canonical, values]) => values.map(alias => [alias.toLowerCase(), canonical]))
+    .sort((a, b) => b[0].length - a[0].length);
+  for (const [alias, canonical] of aliases) {
+    const pattern = new RegExp("(^|[^\\p{L}\\p{N}])" + alias.replace(/ /g, "\\s+") + "(?=$|[^\\p{L}\\p{N}])", "giu");
+    normalized = normalized.replace(pattern, "$1" + canonical);
+  }
+  return normalized;
+}
+function canonicalCategory(value) {
+  const normalized = cleanText(value).toLowerCase();
+  if (NEED_CATEGORIES.includes(normalized)) return normalized;
+  for (const [canonical, aliases] of Object.entries(CATEGORY_ALIASES)) {
+    if (aliases.some(alias => cleanText(alias).toLowerCase() === normalized)) return canonical;
+  }
+  return null;
+}
+const uniqueStrings = values => [...new Set(values.map(canonicalizeConceptText).filter(Boolean))].sort();
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const round = value => Math.round((value + Number.EPSILON) * 1000) / 1000;
 
 function tokenize(value) {
-  return new Set(cleanText(value).toLowerCase()
+  return new Set(canonicalizeConceptText(value)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .split(" ")
     .filter(token => token.length > 2));
@@ -62,7 +105,7 @@ export function validateNeedSubmission(input = {}) {
   const errors = [];
   const title = cleanText(input.title);
   const problemStatement = typeof input.problemStatement === "string" ? input.problemStatement.trim() : "";
-  const category = cleanText(input.category).toLowerCase();
+  const category = canonicalCategory(input.category);
   const geographies = Array.isArray(input.geographies) ? [...new Set(input.geographies.map(x => cleanText(x).toUpperCase()))] : [];
   const requestedCapabilities = Array.isArray(input.requestedCapabilities)
     ? uniqueStrings(input.requestedCapabilities) : [];
@@ -132,7 +175,7 @@ export function validateNeedSubmission(input = {}) {
 
 function isShareable(need, audience) {
   if (!isRecord(need) || typeof need.id !== "string" || typeof need.organizationId !== "string"
-    || !need.organizationId || !NEED_CATEGORIES.includes(need.category)
+    || !need.organizationId || !canonicalCategory(need.category)
     || !Array.isArray(need.geographies) || !Array.isArray(need.requestedCapabilities)) return false;
   const allowed = audience === "network" ? ["public", "consortium"] : ["public"];
   return allowed.includes(need.sharingScope)
@@ -142,7 +185,7 @@ function isShareable(need, audience) {
 }
 
 function compareNeeds(left, right) {
-  if (left.category !== right.category) return 0;
+  if (canonicalCategory(left.category) !== canonicalCategory(right.category)) return 0;
   const geography = overlapRatio(left.geographies, right.geographies);
   if (geography === 0 && !left.geographies.includes("GLOBAL") && !right.geographies.includes("GLOBAL")) return 0;
   const capability = overlapRatio(left.requestedCapabilities, right.requestedCapabilities);
@@ -205,9 +248,9 @@ export function clusterUnfundedNeeds(needs, { audience = "public", threshold = 0
   const clusters = [...groups.values()]
     .filter(group => new Set(group.map(need => need.organizationId)).size >= 2)
     .map(group => {
-      const categories = [...new Set(group.map(need => need.category))];
+      const categories = [...new Set(group.map(need => canonicalCategory(need.category)))];
       const geographies = [...new Set(group.flatMap(need => need.geographies))].sort();
-      const capabilities = [...new Set(group.flatMap(need => need.requestedCapabilities))].sort();
+      const capabilities = uniqueStrings(group.flatMap(need => need.requestedCapabilities));
       const knownBudgets = group.map(need => need.budget).filter(Boolean);
       const currencies = [...new Set(knownBudgets.map(budget => budget.currency))];
       const budgetEnvelope = knownBudgets.length === group.length && currencies.length === 1
@@ -262,7 +305,8 @@ export function rankFundingSignals(need, signals) {
   if (!isRecord(need) || !Array.isArray(signals)) return { ok: false, errors: ["need_and_signals_required"] };
   const ranked = signals.filter(signalEvidenceIsVerified).map(signal => {
     const themeFit = overlapRatio(need.requestedCapabilities || [], signal.priorityTags || []);
-    const categoryFit = (signal.sectors || []).map(x => cleanText(x).toLowerCase()).includes(need.category) ? 1 : 0;
+    const needCategory = canonicalCategory(need.category);
+    const categoryFit = needCategory && (signal.sectors || []).some(sector => canonicalCategory(sector) === needCategory) ? 1 : 0;
     const geographyFit = overlapRatio(need.geographies || [], signal.geographies || []);
     const globalFit = (signal.geographies || []).includes("GLOBAL") ? 1 : 0;
     const evidenceAgeDays = Number.isFinite(signal.evidenceAgeDays) ? Math.max(0, signal.evidenceAgeDays) : null;
@@ -299,7 +343,7 @@ export function createFundingProgramConcept(cluster, { objective, proposedDurati
     || !Array.isArray(cluster.participatingOrganizations) || cluster.participatingOrganizations.length < 2
     || !Array.isArray(cluster.memberNeedIds) || cluster.memberNeedIds.length < 2
     || !Array.isArray(cluster.geographies) || !Array.isArray(cluster.requestedCapabilities)
-    || !NEED_CATEGORIES.includes(cluster.category) || !isRecord(cluster.budgetEnvelope)) {
+    || !canonicalCategory(cluster.category) || !isRecord(cluster.budgetEnvelope)) {
     return { ok: false, errors: ["multi_organization_candidate_cluster_required"] };
   }
   const cleanObjective = cleanText(objective);
@@ -312,7 +356,7 @@ export function createFundingProgramConcept(cluster, { objective, proposedDurati
     concept: {
       title: `Collaborative ${cluster.category} response across ${cluster.geographies.slice(0, 3).join(", ")}`,
       objective: cleanObjective,
-      category: cluster.category,
+      category: canonicalCategory(cluster.category),
       participatingOrganizationCount: cluster.participatingOrganizations.length,
       participatingOrganizationIds: [...cluster.participatingOrganizations],
       sourceNeedIds: [...cluster.memberNeedIds],
@@ -337,5 +381,6 @@ export const needIntelligenceLimits = Object.freeze({
   sharingScopes: [...SHARING_SCOPES],
   maxTags: MAX_TAGS,
   maxGeographies: MAX_GEOGRAPHIES,
-  algorithmVersion: "need-cluster-v1"
+  algorithmVersion: "need-cluster-v2-multilingual-aliases",
+  supportedAliasLanguages: ["ar", "en", "tr"]
 });

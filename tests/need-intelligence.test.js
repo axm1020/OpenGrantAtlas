@@ -54,6 +54,37 @@ test("rejects malformed, insecure, and unverifiable evidence references", () => 
   assert.ok(result.errors.includes("evidence_records_invalid"));
 });
 
+test("normalizes Arabic and Turkish categories and capability phrases to shared concepts", () => {
+  const submitted = validateNeedSubmission({
+    title: "الوصول إلى مياه نظيفة",
+    problemStatement: "تحتاج العيادات الريفية إلى أنظمة موثوقة لمعالجة المياه لحماية المرضى وتحسين الوقاية من العدوى.",
+    category: "صحة",
+    geographies: ["KE"],
+    requestedCapabilities: ["معالجة المياه", "الصحة الريفية"],
+    evidence
+  });
+  assert.equal(submitted.ok, true);
+  assert.equal(submitted.value.category, "health");
+  assert.deepEqual(submitted.value.requestedCapabilities, ["rural health", "water treatment"]);
+
+  const arabic = need("ar-need", "org-ar", {
+    category: "الصحة",
+    title: "الوصول إلى مياه نظيفة للعيادات الريفية",
+    problemStatement: "تحتاج العيادات الريفية إلى أنظمة موثوقة لمعالجة المياه لحماية المرضى.",
+    requestedCapabilities: ["معالجة المياه", "الصحة الريفية"]
+  });
+  const turkish = need("tr-need", "org-tr", {
+    category: "sağlık",
+    title: "Kırsal klinikler için temiz su erişimi",
+    problemStatement: "Kırsal klinikler hastaları korumak için güvenilir su arıtma sistemlerine ihtiyaç duyuyor.",
+    requestedCapabilities: ["su arıtma", "kırsal sağlık"]
+  });
+  const result = clusterUnfundedNeeds([arabic, turkish]);
+  assert.equal(result.clusters.length, 1);
+  assert.equal(result.clusters[0].category, "health");
+  assert.deepEqual(result.clusters[0].requestedCapabilities, ["rural health", "water treatment"]);
+});
+
 test("clusters verified shareable needs across distinct organizations", () => {
   const result = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]);
   assert.equal(result.ok, true);
@@ -111,6 +142,29 @@ test("ranks only verified funder signals and labels the score as alignment, not 
   assert.equal(result.ranked[0].signalId, "s1");
   assert.ok(result.ranked[0].alignmentScore <= 100);
   assert.ok(result.ranked[0].notEvidenceOf.includes("award_probability"));
+});
+
+test("normalizes Arabic and Turkish funder sectors and priority tags", () => {
+  const result = rankFundingSignals({
+    category: "صحة",
+    geographies: ["KE"],
+    requestedCapabilities: ["معالجة المياه"]
+  }, [{
+    id: "signal-ar-tr",
+    funderId: "funder-1",
+    funderName: "Public Health Funder",
+    priorityTags: ["su arıtma"],
+    sectors: ["sağlık"],
+    geographies: ["KE"],
+    sourceType: "official",
+    sourceUrl: "https://funder.example.org/priorities",
+    contentHash: hash,
+    verificationStatus: "verified",
+    evidenceAgeDays: 0
+  }]);
+  assert.equal(result.ranked.length, 1);
+  assert.equal(result.ranked[0].components.priorityAlignment, 35);
+  assert.equal(result.ranked[0].components.sectorAlignment, 20);
 });
 
 test("creates a non-binding draft program concept from a cross-organization cluster", () => {
