@@ -1,5 +1,6 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { isPublicIpv4, validateSourceUrl, resolvePublicIpv4, fetchOfficialSource, verifyDueSources } from "../src/verify-sources.js";
 
@@ -85,4 +86,64 @@ test("unsupported source content expires prior factual verification", async () =
   assert.equal(updateParams[1], "unsupported_content");
   assert.equal(updateParams[3], false);
   assert.equal(updateParams[4], true);
+});
+
+
+test("accepts a conditional 304 response as reachable and unchanged", async () => {
+  let receivedValidators;
+  const result = await fetchOfficialSource("https://funding.example.org/path", {
+    lookup: async () => [{ address: "1.1.1.1", family: 4 }],
+    validators: { etag: '"catalogue-v3"', lastModified: "Wed, 17 Dec 2026 10:00:00 GMT" },
+    request: async (_url, _address, validators) => {
+      receivedValidators = validators;
+      return { status: 304, headers: { etag: '"catalogue-v3"' }, body: Buffer.from("") };
+    }
+  });
+  assert.equal(receivedValidators.etag, '"catalogue-v3"');
+  assert.equal(receivedValidators.lastModified, "Wed, 17 Dec 2026 10:00:00 GMT");
+  assert.equal(result.status, 304);
+  assert.equal(result.reachable, true);
+  assert.equal(result.unchanged, true);
+  assert.equal(result.unsupportedContent, false);
+});
+
+test("reuses prior immutable snapshot on 304 without creating duplicate snapshot", async () => {
+  const prior = {
+    content_hash: "a".repeat(64),
+    extracted_content: { etag: '"v1"', lastModified: "Wed, 17 Dec 2026 10:00:00 GMT" }
+  };
+  let passedValidators;
+  let insertedSnapshot = false;
+  let updateParams;
+  const client = {
+    async query(sql, params = []) {
+      if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
+      if (sql.includes("INSERT INTO opportunity_snapshots")) { insertedSnapshot = true; return { rows: [] }; }
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-304", source_url: "https://funding.example.org" }] };
+      if (sql.includes("SELECT content_hash, extracted_content")) return { rows: [prior] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
+  };
+  const result = await verifyDueSources(pool, {
+    fetcher: async (_url, options) => {
+      passedValidators = options.validators;
+      return { status: 304, contentType: "", body: Buffer.from(""), finalUrl: "https://funding.example.org",
+        reachable: true, unchanged: true, unsupportedContent: false, headers: { etag: '"v1"' } };
+    }
+  });
+  assert.deepEqual(passedValidators, { etag: '"v1"', lastModified: "Wed, 17 Dec 2026 10:00:00 GMT" });
+  assert.equal(result.results[0].unchanged, true);
+  assert.equal(result.results[0].sourceChanged, false);
+  assert.equal(updateParams[1], "reachable");
+  assert.equal(updateParams[2], 304);
+  assert.equal(updateParams[3], false);
+  assert.equal(updateParams[4], false);
+  assert.equal(insertedSnapshot, false);
 });
