@@ -33,7 +33,7 @@ export function prepareCatalogueRecord(input) {
   if (amountMin !== null && amountMax !== null && amountMax < amountMin) {
     throw new Error("grant_amount_range_invalid");
   }
-  const sourceLastChecked = item.lastChecked && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.lastChecked) &&
+  const sourceLastChecked = item.lastChecked && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(item.lastChecked) &&
     !Number.isNaN(Date.parse(`${item.lastChecked}T00:00:00Z`)) &&
     new Date(`${item.lastChecked}T00:00:00Z`).toISOString().slice(0, 10) === item.lastChecked
     ? item.lastChecked
@@ -175,7 +175,7 @@ async function main() {
   });
   try {
     const result = await importCatalogue(pool, records);
-    process.stdout.write(JSON.stringify(result) + "\\n");
+    process.stdout.write(JSON.stringify(result) + "\n");
   } finally {
     await pool.end();
   }
@@ -183,7 +183,7 @@ async function main() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   main().catch(error => {
-    process.stderr.write(`catalogue_import_failed: ${error.message}\\n`);
+    process.stderr.write(`catalogue_import_failed: ${error.message}\n`);
     process.exitCode = 1;
   });
 }
