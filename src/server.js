@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { scoreOpportunity } from "./matching.js";
 import { validateProject, validateOpportunity } from "./validation.js";
 import { OpportunityStore } from "./store.js";
+import { queryOpportunities } from "./query.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
@@ -79,18 +80,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === "GET" && url.pathname === "/api/opportunities") {
         const items = await store.list();
-        const q = (url.searchParams.get("q") || "").trim().toLowerCase().slice(0, 120);
-        const status = (url.searchParams.get("status") || "").trim().toLowerCase();
-        const filtered = items.filter(x => {
-          const matchesQuery = !q || [x.name, x.funder, ...(x.themes || [])].join(" ").toLowerCase().includes(q);
-          const matchesStatus = !status || String(x.status || "").toLowerCase() === status;
-          return matchesQuery && matchesStatus;
-        });
-        const parsedLimit = Number.parseInt(url.searchParams.get("limit") || "25", 10);
-        const parsedOffset = Number.parseInt(url.searchParams.get("offset") || "0", 10);
-        const limit = Number.isFinite(parsedLimit) ? Math.min(100, Math.max(1, parsedLimit)) : 25;
-        const offset = Number.isFinite(parsedOffset) ? Math.max(0, parsedOffset) : 0;
-        return send(res, 200, { data: filtered.slice(offset, offset + limit), count: filtered.length, limit, offset, hasMore: offset + limit < filtered.length, requestId });
+        return send(res, 200, { ...queryOpportunities(items, url.searchParams), requestId });
       }
       if (req.method === "GET" && url.pathname.startsWith("/api/opportunities/")) {
         const id = decodeURIComponent(url.pathname.slice("/api/opportunities/".length));
