@@ -76,6 +76,7 @@ function mapOpportunity(row) {
     geography: rules.geography || "Review official programme rules",
     requirements: Array.isArray(rules.requirements) ? rules.requirements : [],
     sourceUrl: row.source_url,
+    applicationUrl: row.application_url || null,
     sourceNote: row.source_note || "",
     lastChecked: row.source_last_checked || null,
     sourceHealthStatus: row.source_health_status || "unknown",
