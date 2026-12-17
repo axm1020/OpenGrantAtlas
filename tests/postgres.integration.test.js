@@ -1,0 +1,131 @@
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { Pool } from "pg";
+import { spawnSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { PostgresStore } from "../src/postgres-store.js";
+
+const databaseUrl = process.env.DATABASE_URL_TEST;
+const enabled = Boolean(databaseUrl);
+let admin;
+let runtime;
+let store;
+const orgOne = "123e4567-e89b-42d3-a456-426614174000";
+const orgTwo = "123e4567-e89b-42d3-a456-426614174001";
+
+before({ skip: !enabled }, async () => {
+  const migrated = spawnSync(process.execPath, ["src/migrate.js"], {
+    cwd: process.cwd(),
+    env: { ...process.env, DATABASE_URL: databaseUrl },
+    encoding: "utf8"
+  });
+  assert.equal(migrated.status, 0, `migration failed: ${migrated.stderr || migrated.stdout}`);
+
+  admin = new Pool({ connectionString: databaseUrl, max: 2 });
+  await admin.query("CREATE ROLE opengrant_app LOGIN PASSWORD 'integration-only-secret'");
+  const bootstrap = await readFile("db/bootstrap/runtime-role.sql", "utf8");
+  await admin.query(bootstrap);
+  await admin.query("GRANT opengrant_runtime TO opengrant_app");
+
+  await admin.query(
+    "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two')",
+    [orgOne, orgTwo]
+  );
+  await admin.query(
+    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor')",
+    [orgOne, orgTwo]
+  );
+
+  const runtimeUrl = new URL(databaseUrl);
+  runtimeUrl.username = "opengrant_app";
+  runtimeUrl.password = "integration-only-secret";
+  runtime = new Pool({ connectionString: runtimeUrl.toString(), max: 1 });
+  store = new PostgresStore(runtime);
+});
+
+after(async () => {
+  await runtime?.end();
+  await admin?.end();
+});
+
+test("real PostgreSQL RLS isolates tenants over a reused pooled connection", { skip: !enabled }, async () => {
+  const createdOne = await store.createProject("user-one", orgOne, { name: "Tenant One Project" }, "req-one");
+  const createdTwo = await store.createProject("user-two", orgTwo, { name: "Tenant Two Project" }, "req-two");
+
+  const one = await store.listProjects("user-one", orgOne);
+  const two = await store.listProjects("user-two", orgTwo);
+  assert.deepEqual(one.map(row => row.id), [createdOne.id]);
+  assert.deepEqual(two.map(row => row.id), [createdTwo.id]);
+
+  await assert.rejects(
+    () => store.listProjects("user-two", orgOne),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+
+  const role = await runtime.query(
+    "SELECT current_user, r.rolsuper, r.rolbypassrls FROM pg_roles r WHERE r.rolname = current_user"
+  );
+  assert.equal(role.rows[0].rolsuper, false);
+  assert.equal(role.rows[0].rolbypassrls, false);
+});
+
+test("audit records are hash-linked, readable only in tenant context, and immutable", { skip: !enabled }, async () => {
+  const events = await store.listAuditEvents("user-one", orgOne);
+  assert.equal(events.length, 1);
+  const event = events[0];
+  const canonical = value => {
+    if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+    if (value && typeof value === "object") {
+      return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
+    }
+    return JSON.stringify(value);
+  };
+  const expected = createHash("sha256").update(canonical({
+    organizationId: orgOne,
+    sequence: String(event.sequence_no),
+    principalId: event.actor_principal_id,
+    action: event.action,
+    resourceType: event.resource_type,
+    resourceId: event.resource_id,
+    requestId: event.request_id,
+    payload: event.payload,
+    previousHash: event.previous_hash,
+    occurredAt: event.occurred_at.toISOString()
+  })).digest("hex");
+  assert.equal(event.event_hash, expected);
+  assert.equal(event.sequence_no, "1");
+
+  await assert.rejects(
+    () => runtime.query("UPDATE audit_events SET action = 'tampered' WHERE id = $1", [event.id]),
+    error => error.code === "42501"
+  );
+  await assert.rejects(
+    () => runtime.query("DELETE FROM audit_events WHERE id = $1", [event.id]),
+    error => error.code === "42501"
+  );
+});
+
+test("database trigger rejects a broken audit sequence or previous hash", { skip: !enabled }, async () => {
+  const client = await runtime.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "SELECT set_config('app.principal_id',$1,true), set_config('app.organization_id',$2,true)",
+      ["user-one", orgOne]
+    );
+    await assert.rejects(
+      () => client.query(
+        `INSERT INTO audit_events
+          (organization_id, sequence_no, actor_principal_id, action, resource_type,
+           resource_id, payload, previous_hash, event_hash, occurred_at)
+         VALUES ($1,99,$2,'invalid.event','project','fake','{}',NULL,$3,now())`,
+        [orgOne, "user-one", "a".repeat(64)]
+      ),
+      /audit_event_sequence_mismatch/
+    );
+    await client.query("ROLLBACK");
+  } finally {
+    client.release();
+  }
+});
