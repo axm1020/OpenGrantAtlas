@@ -1,8 +1,8 @@
 -- Invitation acceptance is a separate, auditable step after explicit consortium consent.
 CREATE FUNCTION is_current_consortium_consent(
-  source_org uuid, target_need uuid, target_consent uuid, recipient_org uuid
+  source_org uuid, target_need uuid, target_consent uuid
 ) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS '
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
   SELECT EXISTS (
     SELECT 1
       FROM need_sharing_consent_events c
@@ -12,7 +12,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS '
        AND c.action = ''granted''
        AND c.sharing_scope = ''consortium''
        AND c.expires_at > now()
-       AND recipient_org = ANY(c.audience_organization_ids)
+       AND nullif(current_setting(''app.organization_id'', true), '''')::uuid = ANY(c.audience_organization_ids)
+       AND EXISTS (
+         SELECT 1 FROM organization_memberships m
+          WHERE m.organization_id = nullif(current_setting(''app.organization_id'', true), '''')::uuid
+            AND m.principal_id = current_setting(''app.principal_id'', true)
+            AND m.role IN (''owner'', ''admin'')
+       )
        AND NOT EXISTS (
          SELECT 1
            FROM need_sharing_consent_events later
@@ -23,8 +29,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS '
        )
   );
 ';
-REVOKE ALL ON FUNCTION is_current_consortium_consent(uuid, uuid, uuid, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION is_current_consortium_consent(uuid, uuid, uuid, uuid) TO opengrant_runtime;
+REVOKE ALL ON FUNCTION is_current_consortium_consent(uuid, uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION is_current_consortium_consent(uuid, uuid, uuid) TO opengrant_runtime;
 
 CREATE TABLE need_consortium_invitation_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
