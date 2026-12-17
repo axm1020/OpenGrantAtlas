@@ -47,7 +47,8 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Initial Compliance Burden Engine: versioned US federal recipient obligations and UK GovS 015 grant-maker/general-grants checklist, with source references, applicability gates, evidence requirements, owner, due date, and optional effort-cost estimates.
 - [ ] Expand US agency-specific deviations and award-term ingestion; maintain effective dates and regulatory change history.
 - [ ] Expand UK local guidance, grant agreement clauses, and recipient-side obligation extraction without misattributing grant-maker duties to recipients.
-- [ ] Add persistent task ownership, reminders, evidence uploads, approval workflow, and audit history.
+- [x] Persist compliance workspaces and task ownership, due dates, effort/cost estimates, versioned status updates, tenant isolation, and audit events.
+- [ ] Add scheduled reminders, evidence attachment/version management, and configurable multi-step approval workflow.
 - [ ] Validate rulesets with grant administrators, auditors, and recipient organisations before production compliance use.
 
 ## Enterprise capabilities

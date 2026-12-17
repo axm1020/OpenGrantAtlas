@@ -42,6 +42,12 @@ The curator API is available only in PostgreSQL mode with the dedicated reviewer
 
 Curators can retrieve a stored source snapshot only through the authenticated reviewer API and only when the snapshot belongs to the requested opportunity. The response includes the immutable hash, source URL, capture time, extraction version, and stored extracted content. Snapshot content is returned as data, not rendered as trusted HTML; it remains untrusted source material.
 
+## Persistent compliance workspaces
+
+The authenticated compliance workspace API persists the versioned assessment, task evidence requirements, owner, due date, effort/cost estimate, and task state in PostgreSQL. Assessments and tasks are organization-scoped with forced row-level security and membership-based policies. Workspace creation requires a UUID `Idempotency-Key`; an identical retry replays the original assessment, while reuse with a different payload returns HTTP 409. Task updates use optimistic version checks to reject stale writes and preserve omitted PATCH fields; status transitions append hash-chained tenant audit events in the same transaction. Marking a task not applicable requires owner/admin approval. The runtime role receives only select/insert/update access to these tables. The migration and runtime-role bootstrap must both be applied before the endpoints are available.
+
+The current workflow does not yet store uploaded evidence files, send reminders, or implement configurable multi-stage approvals. Task completion is a recorded user assertion and does not establish legal compliance.
+
 ## Tenant request flow
 
 1. The client presents a bearer access token and selects an organization using `x-organization-id`.
@@ -89,7 +95,7 @@ The UK checklist deliberately separates grant-maker responsibilities under GovS 
 - The default JSON catalogue is not suitable for multi-instance concurrent writes; production deployments should use PostgreSQL.
 - Staging deployment against the intended managed PostgreSQL service, real OIDC identity-provider validation, owner provisioning, backup/restore drills, and operational monitoring remain deployment gates.
 - Semantic extraction and factual interpretation of changed programme content are not implemented. The new curator workflow records who reviewed a source snapshot and the workflow outcome, but a `reviewed` decision alone does not assert factual verification or update grant facts.
-- The source-review API is a secured operational interface; a dedicated browser curator console and full identity-provider login UX remain future work. Deadline/programme-change notifications, organization self-service administration, retention/export/deletion controls, billing, usage metering, and distributed rate limiting remain future work.
+- The source-review API is a secured operational interface; a dedicated browser curator console and full identity-provider login UX remain future work. Deadline/programme-change notifications, compliance reminders and evidence attachment/version management, organization self-service administration, retention/export/deletion controls, billing, usage metering, and distributed rate limiting remain future work.
 - CI and PostgreSQL integration tests do not replace an independent security review, production load test, or restore exercise.
 
 

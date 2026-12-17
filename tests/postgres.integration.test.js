@@ -293,6 +293,17 @@ test("PostgreSQL-backed HTTP catalogue and matching routes use database records"
 
     const audit = await fetch(`${base}/api/audit`);
     assert.equal(audit.status, 401);
+
+    const complianceWorkspace = await fetch(`${base}/api/compliance/assessments`, {
+      headers: { "x-organization-id": orgOne }
+    });
+    assert.equal(complianceWorkspace.status, 401, "compliance workspace routes require OIDC authentication");
+    const complianceTaskUpdate = await fetch(`${base}/api/compliance/assessments/${orgOne}/tasks/${orgTwo}/status`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "x-organization-id": orgOne },
+      body: JSON.stringify({ status: "complete", expectedVersion: 1 })
+    });
+    assert.equal(complianceTaskUpdate.status, 401, "task mutations require OIDC authentication");
   } finally {
     child.kill("SIGTERM");
     await new Promise(resolve => {
@@ -595,4 +606,107 @@ test("human source review queue is auditable and never silently verifies catalog
     () => admin.query("DELETE FROM opportunity_review_events WHERE opportunity_id = $1", [opportunity.id]),
     /opportunity_review_events_are_append_only/
   );
+});
+
+
+test("compliance workspaces persist tenant-isolated tasks with optimistic concurrency and audited updates", { skip: !enabled }, async () => {
+  const assessmentInput = {
+    jurisdiction: "US_FEDERAL",
+    actor: "recipient",
+    assessment: {
+      rulesetVersion: "us-federal-test-v1",
+      scopeStatus: "in_scope_candidate",
+      tasks: [{
+        id: "us-financial-management",
+        title: "Maintain award-level financial management records",
+        actor: "recipient",
+        citation: "2 CFR § 200.302",
+        applicability: "applicable",
+        status: "not_assessed",
+        requiredEvidence: ["Award-level ledger", "Reconciliation records"]
+      }]
+    }
+  };
+  const idempotencyKeyOne = "123e4567-e89b-42d3-a456-426614174010";
+  const created = await store.createComplianceAssessment("user-one", orgOne, { ...assessmentInput, idempotencyKey: idempotencyKeyOne }, "req-compliance-create");
+  assert.equal(created.task_count, 1);
+  const replay = await store.createComplianceAssessment("user-one", orgOne, { ...assessmentInput, idempotencyKey: idempotencyKeyOne }, "req-compliance-retry");
+  assert.equal(replay.id, created.id);
+  assert.equal(replay.replayed, true);
+  await admin.query("INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one-other','editor')", [orgOne]);
+  await assert.rejects(
+    () => store.createComplianceAssessment("user-one-other", orgOne, { ...assessmentInput, idempotencyKey: idempotencyKeyOne }, "req-compliance-cross-principal"),
+    error => error.code === "COMPLIANCE_IDEMPOTENCY_KEY_REUSED"
+  );
+  await assert.rejects(
+    () => store.createComplianceAssessment("user-one", orgOne, {
+      ...assessmentInput, idempotencyKey: idempotencyKeyOne, actor: "grant_maker"
+    }, "req-compliance-conflict"),
+    error => error.code === "COMPLIANCE_IDEMPOTENCY_KEY_REUSED"
+  );
+  const loaded = await store.getComplianceAssessment("user-one", orgOne, created.id);
+  assert.equal(loaded.tasks.length, 1);
+  assert.equal(loaded.tasks[0].status, "not_assessed");
+  assert.equal(loaded.tasks[0].version, 1);
+  await assert.rejects(
+    () => runtime.query("UPDATE compliance_assessments SET scope_status = 'tampered' WHERE id = $1", [created.id]),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("UPDATE compliance_tasks SET title = 'tampered' WHERE id = $1", [loaded.tasks[0].id]),
+    /permission denied/
+  );
+
+  const updated = await store.updateComplianceTask("user-one", orgOne, created.id, loaded.tasks[0].id, {
+    status: "in_progress",
+    expectedVersion: 1,
+    owner: "Finance Lead",
+    dueDate: "2027-03-15",
+    estimatedHours: 8,
+    estimatedEffortCost: 360,
+    currency: "USD"
+  }, "req-compliance-task-update");
+  assert.equal(updated.status, "in_progress");
+  assert.equal(updated.version, 2);
+  assert.equal(updated.owner, "Finance Lead");
+  assert.equal(Number(updated.estimated_effort_cost), 360);
+
+  const completed = await store.updateComplianceTask("user-one", orgOne, created.id, loaded.tasks[0].id, {
+    status: "complete", expectedVersion: 2
+  }, "req-compliance-task-complete");
+  assert.equal(completed.version, 3);
+  assert.equal(completed.owner, "Finance Lead", "omitted PATCH fields must preserve existing task metadata");
+  assert.equal(new Date(completed.due_date).toISOString().slice(0, 10), "2027-03-15");
+  await assert.rejects(
+    () => store.updateComplianceTask("user-one", orgOne, created.id, loaded.tasks[0].id, {
+      status: "in_progress", expectedVersion: 1
+    }),
+    error => error.code === "COMPLIANCE_TASK_VERSION_CONFLICT"
+  );
+  assert.equal(await store.getComplianceAssessment("user-two", orgTwo, created.id), null);
+
+  const editorAssessment = await store.createComplianceAssessment("user-two", orgTwo, {
+    ...assessmentInput, idempotencyKey: "123e4567-e89b-42d3-a456-426614174011"
+  }, "req-compliance-editor-create");
+  const editorLoaded = await store.getComplianceAssessment("user-two", orgTwo, editorAssessment.id);
+  await assert.rejects(
+    () => store.updateComplianceTask("user-two", orgTwo, editorAssessment.id, editorLoaded.tasks[0].id, {
+      status: "not_applicable",
+      reviewerApprovedNotApplicable: true,
+      expectedVersion: 1
+    }),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  await assert.rejects(
+    () => store.updateComplianceTask("user-two", orgTwo, editorAssessment.id, editorLoaded.tasks[0].id, {
+      status: "not_applicable", expectedVersion: 1
+    }),
+    /Reviewer approval is required/
+  );
+
+  const listing = await store.listComplianceAssessments("user-one", orgOne);
+  assert.ok(listing.data.some(item => item.id === created.id && item.task_count === 1 && item.completed_count === 1));
+  const audit = (await store.listAuditEvents("user-one", orgOne, { limit: 100 }))
+    .filter(item => ["req-compliance-create", "req-compliance-task-update", "req-compliance-task-complete"].includes(item.request_id));
+  assert.deepEqual(audit.map(item => item.action), ["compliance.task_updated", "compliance.task_updated", "compliance.assessment_created"]);
 });

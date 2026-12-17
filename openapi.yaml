@@ -209,6 +209,113 @@ paths:
           $ref: '#/components/responses/UnsupportedMedia'
         '422':
           description: Project input validation failed.
+  /api/compliance/assessments:
+    get:
+      tags: [Compliance]
+      operationId: listComplianceAssessments
+      summary: List the authenticated organization's saved compliance workspaces
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: Tenant-scoped assessment page. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Compliance]
+      operationId: createComplianceAssessment
+      summary: Create and persist a compliance workspace from a versioned ruleset
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: UUID that makes retries safe; reusing the key with a different request conflicts.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jurisdiction, actor]
+              properties:
+                jurisdiction: { type: string, enum: [US_FEDERAL, UK_GOVERNMENT] }
+                actor: { type: string, enum: [recipient, grant_maker] }
+                projectId: { type: string, format: uuid }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                context: { type: object, additionalProperties: true }
+                taskStatuses: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Persisted tenant compliance workspace and initial task records. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Idempotency key was reused with a different payload. }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '422': { description: Ruleset scope or assessment input validation failed. }
+  /api/compliance/assessments/{assessmentId}:
+    get:
+      tags: [Compliance]
+      operationId: getComplianceAssessment
+      summary: Retrieve a saved assessment and its current task state
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: assessmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Saved assessment and tenant-scoped task records. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/compliance/assessments/{assessmentId}/tasks/{taskId}/status:
+    patch:
+      tags: [Compliance]
+      operationId: updateComplianceTask
+      summary: Update task status using optimistic concurrency
+      description: Marking a task not applicable requires owner/admin reviewer approval. Every update appends a tenant audit event.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: assessmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, expectedVersion]
+              properties:
+                status: { type: string, enum: [complete, in_progress, missing, not_applicable] }
+                expectedVersion: { type: integer, minimum: 1 }
+                reviewerApprovedNotApplicable: { type: boolean }
+                owner: { type: string, maxLength: 120, nullable: true }
+                dueDate: { type: string, format: date, nullable: true }
+                estimatedHours: { type: number, minimum: 0, nullable: true }
+                estimatedEffortCost: { type: number, minimum: 0, nullable: true }
+                currency: { type: string, pattern: '^[A-Z]{3}$', nullable: true }
+      responses:
+        '200': { description: Updated task and incremented version. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Optimistic concurrency conflict. }
+        '422': { description: 'Invalid task status, metadata, or reviewer approval.' }
   /api/projects:
     get:
       tags: [Tenant]
