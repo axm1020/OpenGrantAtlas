@@ -57,7 +57,7 @@ The versioned HTTP interface is described in [`openapi.yaml`](openapi.yaml) usin
 
 ## Architecture and roadmap
 
-See [docs/DATABASE.md](docs/DATABASE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), and [SECURITY.md](SECURITY.md).
+See [docs/DATABASE.md](docs/DATABASE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) for the production operations runbook, [ROADMAP.md](ROADMAP.md), [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), and [SECURITY.md](SECURITY.md).
 
 ## Data integrity
 
