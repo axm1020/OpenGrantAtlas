@@ -56,6 +56,47 @@ function assertUuid(value, label) {
   }
 }
 
+function mapOpportunity(row) {
+  if (!row) return null;
+  const rules = row.eligibility_rules && typeof row.eligibility_rules === "object"
+    ? row.eligibility_rules
+    : {};
+  return {
+    id: row.external_id || row.id,
+    name: row.name,
+    funder: row.funder_name || "Unspecified funder",
+    themes: row.themes || [],
+    minGrantEur: row.currency === "EUR" && row.amount_min !== null ? Number(row.amount_min) : null,
+    maxGrantEur: row.currency === "EUR" && row.amount_max !== null ? Number(row.amount_max) : null,
+    deadline: row.deadline_at ? new Date(row.deadline_at).toISOString() : null,
+    status: row.source_status_label || row.status,
+    verificationStatus: row.verification_status,
+    lastVerifiedAt: row.last_verified_at,
+    applicantTypes: row.applicant_types || [],
+    geography: rules.geography || "Review official programme rules",
+    requirements: Array.isArray(rules.requirements) ? rules.requirements : [],
+    sourceUrl: row.source_url,
+    sourceNote: row.source_note || "",
+    lastChecked: row.source_last_checked || null,
+    updatedAt: row.updated_at
+  };
+}
+
+const OPPORTUNITY_SELECT = `
+  SELECT opportunity.id, opportunity.external_id, opportunity.name,
+         funder.name AS funder_name, opportunity.summary,
+         opportunity.source_url, opportunity.application_url,
+         opportunity.status, opportunity.source_status_label,
+         opportunity.verification_status, opportunity.last_verified_at,
+         opportunity.next_review_at, opportunity.deadline_at,
+         opportunity.currency, opportunity.amount_min, opportunity.amount_max,
+         opportunity.themes, opportunity.applicant_types,
+         opportunity.eligibility_rules, opportunity.source_note,
+         opportunity.source_last_checked, opportunity.created_at, opportunity.updated_at
+    FROM opportunities opportunity
+    LEFT JOIN funders funder ON funder.id = opportunity.funder_id
+`;
+
 const REQUIRED_ROLE = Object.freeze({
   read: new Set(["owner", "admin", "editor", "viewer"]),
   write: new Set(["owner", "admin", "editor"]),
@@ -129,24 +170,28 @@ export class PostgresStore {
     const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     const q = String(query).trim().slice(0, 120);
     const state = String(status).trim().slice(0, 40);
-    const filters = `WHERE ($1 = '' OR (name || ' ' || summary || ' ' || array_to_string(themes, ' ')) ILIKE '%' || $1 || '%')
-          AND ($2 = '' OR status = $2)`;
+    const filters = `WHERE ($1 = '' OR (opportunity.name || ' ' || opportunity.summary || ' ' ||
+            coalesce(funder.name, '') || ' ' || opportunity.source_note || ' ' ||
+            array_to_string(opportunity.themes, ' ')) ILIKE '%' || $1 || '%')
+          AND ($2 = '' OR opportunity.status = $2 OR opportunity.source_status_label = $2)`;
     const [page, total] = await Promise.all([
       this.pool.query(
-        `SELECT id, name, summary, source_url, application_url, status,
-                verification_status, last_verified_at, next_review_at,
-                deadline_at, currency, amount_min, amount_max, themes,
-                applicant_types, created_at, updated_at
-           FROM opportunities ${filters}
-          ORDER BY deadline_at ASC NULLS LAST, updated_at DESC, id ASC
+        `${OPPORTUNITY_SELECT} ${filters}
+          ORDER BY opportunity.deadline_at ASC NULLS LAST, opportunity.updated_at DESC, opportunity.id ASC
           LIMIT $3 OFFSET $4`,
         [q, state, safeLimit, safeOffset]
       ),
-      this.pool.query(`SELECT count(*)::int AS count FROM opportunities ${filters}`, [q, state])
+      this.pool.query(
+        `SELECT count(*)::int AS count
+           FROM opportunities opportunity
+           LEFT JOIN funders funder ON funder.id = opportunity.funder_id
+           ${filters}`,
+        [q, state]
+      )
     ]);
     const count = total.rows[0]?.count ?? 0;
     return {
-      data: page.rows,
+      data: page.rows.map(mapOpportunity),
       count,
       limit: safeLimit,
       offset: safeOffset,
@@ -156,10 +201,26 @@ export class PostgresStore {
 
   async getOpportunity(id) {
     const result = await this.pool.query(
-      "SELECT * FROM opportunities WHERE id = $1",
-      [id]
+      `${OPPORTUNITY_SELECT}
+        WHERE opportunity.id::text = $1 OR opportunity.external_id = $1
+        LIMIT 1`,
+      [String(id).slice(0, 100)]
     );
-    return result.rows[0] ?? null;
+    return mapOpportunity(result.rows[0] ?? null);
+  }
+
+  async listAllOpportunities() {
+    const result = await this.pool.query(
+      `${OPPORTUNITY_SELECT}
+        ORDER BY opportunity.id ASC
+        LIMIT 5001`
+    );
+    if (result.rows.length > 5000) {
+      const error = new Error("catalogue_exceeds_matching_capacity");
+      error.code = "CATALOGUE_CAPACITY_EXCEEDED";
+      throw error;
+    }
+    return result.rows.map(mapOpportunity);
   }
 
   async createProject(principalId, organizationId, input, requestId = null) {
