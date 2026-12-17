@@ -334,7 +334,8 @@ const server = http.createServer(async (req, res) => {
             || typeof body.purpose !== "string" || body.purpose.trim().length < 20 || body.purpose.length > 1000
             || typeof body.expiresAt !== "string" || !Number.isFinite(Date.parse(body.expiresAt))
             || (body.sharingScope === "consortium" && !Array.isArray(body.audienceOrganizationIds))
-            || (body.sharingScope === "public" && body.audienceOrganizationIds !== undefined && !Array.isArray(body.audienceOrganizationIds))) {
+            || (body.sharingScope === "public" && body.audienceOrganizationIds !== undefined
+              && (!Array.isArray(body.audienceOrganizationIds) || body.audienceOrganizationIds.length !== 0))) {
             return send(res, 422, { error: "invalid_need_sharing_consent", requestId });
           }
           const data = await postgresStore.grantNeedSharingConsent(
