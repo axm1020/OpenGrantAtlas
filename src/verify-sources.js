@@ -144,7 +144,7 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
   for (const opportunity of due.rows) {
     try {
       const previousResult = await pool.query(
-        `SELECT content_hash, extracted_content FROM opportunity_snapshots
+        `SELECT content_hash, source_url, extracted_content FROM opportunity_snapshots
           WHERE opportunity_id = $1 AND extraction_version = 'http-check-v1'
           ORDER BY captured_at DESC, id DESC LIMIT 1`,
         [opportunity.id]
@@ -152,10 +152,11 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
       const previousSnapshot = previousResult.rows[0] ?? null;
       const previousContent = previousSnapshot?.extracted_content && typeof previousSnapshot.extracted_content === "object"
         ? previousSnapshot.extracted_content : {};
-      const validators = {
+      const sameRequestedResource = previousContent.requestedUrl === opportunity.source_url;
+      const validators = sameRequestedResource ? {
         etag: typeof previousContent.etag === "string" ? previousContent.etag : null,
         lastModified: typeof previousContent.lastModified === "string" ? previousContent.lastModified : null
-      };
+      } : {};
       const fetched = await fetcher(opportunity.source_url, { validators });
       if (fetched.unchanged && !previousSnapshot) throw new Error("source_304_without_snapshot");
       const contentHash = fetched.unchanged
@@ -163,6 +164,7 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         : createHash("sha256").update(fetched.body).digest("hex");
       const preview = fetched.body.toString("utf8").slice(0, 20_000);
       const snapshot = {
+        requestedUrl: opportunity.source_url,
         finalUrl: fetched.finalUrl,
         httpStatus: fetched.status,
         contentType: fetched.contentType,
