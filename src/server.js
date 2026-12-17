@@ -173,8 +173,11 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { data, count: data.length, requestId });
         }
         if (url.pathname === "/api/projects" && req.method === "GET") {
-          const data = await postgresStore.listProjects(principal.subject, organizationId);
-          return send(res, 200, { data, count: data.length, requestId });
+          const page = await postgresStore.listProjects(principal.subject, organizationId, {
+            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+          });
+          return send(res, 200, { ...page, requestId });
         }
         if (url.pathname === "/api/projects" && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
