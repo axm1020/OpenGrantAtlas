@@ -67,6 +67,16 @@ CREATE TRIGGER need_sharing_consent_projection_refresh
   AFTER INSERT ON need_sharing_consent_events
   FOR EACH ROW EXECUTE FUNCTION refresh_need_consortium_consent_projection();
 
+INSERT INTO need_consortium_consent_current
+  (source_organization_id, need_id, sharing_scope, consent_event_id,
+   action, audience_organization_ids, expires_at, event_created_at, updated_at)
+SELECT DISTINCT ON (organization_id, need_id, sharing_scope)
+       organization_id, need_id, sharing_scope, id, action,
+       audience_organization_ids, expires_at, created_at, now()
+  FROM need_sharing_consent_events
+ WHERE sharing_scope = 'consortium'
+ ORDER BY organization_id, need_id, sharing_scope, created_at DESC, id DESC;
+
 CREATE FUNCTION is_current_consortium_consent(
   source_org uuid, target_need uuid, target_consent uuid
 ) RETURNS boolean
