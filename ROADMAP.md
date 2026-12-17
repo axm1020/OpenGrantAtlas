@@ -14,6 +14,7 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Checksummed, advisory-locked, transactional migration runner.
 - [x] Project and catalogue fingerprints for persisted match runs.
 - [x] Tenant audit timeline with transactional, hash-chained append-only events.
+- [x] PostgreSQL readiness guard for superuser, BYPASSRLS, and protected-table ownership.
 - [x] Unit, contract, and HTTP process-level tests added to CI.
 
 ## Next release gate — required before production tenant data
