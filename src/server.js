@@ -233,15 +233,20 @@ const server = http.createServer(async (req, res) => {
             || typeof body.note !== "string" || !body.note.trim() || body.note.length > 2000) {
             return send(res, 422, { error: "invalid_signal_review", requestId });
           }
-          const result = await decideOpportunitySignal(sourceReviewPool, {
-            candidateId: signalReviewMatch[1],
-            reviewer: principal.subject,
-            decision: body.decision,
-            normalizedValue: body.normalizedValue,
-            note: body.note,
-            idempotencyKey
-          });
-          return send(res, 200, { data: result, requestId });
+          try {
+            const result = await decideOpportunitySignal(sourceReviewPool, {
+              candidateId: signalReviewMatch[1],
+              reviewer: principal.subject,
+              decision: body.decision,
+              normalizedValue: body.normalizedValue,
+              note: body.note,
+              idempotencyKey
+            });
+            return send(res, 200, { data: result, requestId });
+          } catch (error) {
+            if (error instanceof TypeError) return send(res, 422, { error: "invalid_signal_normalization", requestId });
+            throw error;
+          }
         }
         const reviewParts = url.pathname.split("/").filter(Boolean);
         if (req.method === "POST" && reviewParts.length === 4 &&
