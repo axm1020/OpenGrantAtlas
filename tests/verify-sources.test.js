@@ -57,6 +57,7 @@ test("unsupported source content expires prior factual verification", async () =
   const client = {
     async query(sql, params = []) {
       if (sql.includes("SELECT content_hash")) return { rows: [{ content_hash: contentHash }] };
+      if (sql.includes("INSERT INTO opportunity_snapshots")) return { rows: [{ id: "snapshot-unsupported" }] };
       if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
       return { rows: [] };
     },
@@ -117,7 +118,7 @@ test("reuses prior immutable snapshot on 304 without creating duplicate snapshot
   const client = {
     async query(sql, params = []) {
       if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
-      if (sql.includes("INSERT INTO opportunity_snapshots")) { insertedSnapshot = true; return { rows: [] }; }
+      if (sql.includes("INSERT INTO opportunity_snapshots")) { insertedSnapshot = true; return { rows: [{ id: "snapshot-304" }] }; }
       return { rows: [] };
     },
     release() {}
@@ -242,7 +243,7 @@ test("stores bounded evidence-first extraction candidates in immutable source sn
       if (sql.includes("UPDATE opportunities")) { opportunityUpdate = params; return { rows: [] }; }
       if (sql.includes("INSERT INTO opportunity_snapshots")) {
         storedSnapshot = JSON.parse(params[3]);
-        return { rows: [] };
+        return { rows: [{ id: "snapshot-1" }] };
       }
       return { rows: [] };
     },
@@ -287,7 +288,7 @@ test("does not extract programme facts from unreachable HTTP error responses", a
     async query(sql, params = []) {
       if (sql.includes("INSERT INTO opportunity_snapshots")) {
         storedSnapshot = JSON.parse(params[3]);
-        return { rows: [] };
+        return { rows: [{ id: "snapshot-1" }] };
       }
       return { rows: [] };
     },
