@@ -139,3 +139,6 @@ GitHub Actions provisions PostgreSQL 16 and executes the migration, catalogue, R
 The allowlisted curator API uses `DATABASE_REVIEW_URL` and the non-login `opengrant_reviewer` role. `GET /api/source-reviews` supports bounded `limit` / `offset` pagination and exact `reason`, `sourceHealth`, and `verification` filters, plus a 2–120 character search over opportunity names and source URLs. Unsupported filter values return HTTP 400. Page rows and total count share the same parameterized predicates.
 
 `GET /api/source-reviews/:id/history` is read-only and paginated. It returns append-only review events and the linked immutable source snapshot identifier, URL, SHA-256 content hash, and capture timestamp. The reviewer role receives SELECT access only for the history tables; no grant facts or factual-verification fields are changed by queue filtering or history retrieval.
+
+
+`GET /api/source-reviews/summary` performs read-only aggregate queries through `DATABASE_REVIEW_URL`. It returns overall review totals, due-review count, earliest pending review time, grouped pending reasons, source-health counts, and verification-state counts. It requires the same verified OIDC subject allowlist and reviewer role as the queue/history endpoints.

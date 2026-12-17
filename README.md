@@ -42,6 +42,7 @@ Open http://localhost:4173.
 - `GET /api/audit/verify` — recompute and verify the tenant audit hash chain (up to 10,000 events per request).
 - `GET /api/source-reviews` — list pending source-review items for allowlisted OIDC curators.
 - `GET /api/source-reviews/:id/history` — read paginated, append-only curator decisions with immutable source snapshot provenance.
+- `GET /api/source-reviews/summary` — curator-only operational totals for pending reviews, overdue work, source health, verification freshness, and review reasons.
 - Curator queue filters: `reason`, `sourceHealth`, `verification`, and `q` (2–120 characters); the response count uses the same filters as the result page.\n- `POST /api/source-reviews/:id/decision` — record a `reviewed`, `dismissed`, or `reopened` decision with notes and verified OIDC subject.
 
 The matching endpoint accepts JSON with `themes`, `applicantType`, `openSource`, `licenseSpdx`, and HTTPS evidence references. Unknown fields are discarded. Geography is always a manual review blocker until a trusted, server-side source verification workflow is implemented.

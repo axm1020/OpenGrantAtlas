@@ -36,6 +36,7 @@ This roadmap describes implementation status in the repository, not a promise of
 - Reachability monitor is implemented; semantic extraction and human verification remain separate release gates.
 - Scheduled refresh jobs with conditional requests, content fingerprints, and immutable snapshots.
 - Human review queue for changed, ambiguous, or conflicting source content.
+- Curator operational summary for review workload, overdue items, source health, and verification freshness.
 - Explicit verification expiry and stale-record transitions.
 - Deadline and programme-change notifications.
 - Source health, freshness, and extraction-quality dashboards.
