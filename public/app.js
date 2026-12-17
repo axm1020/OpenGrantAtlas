@@ -49,7 +49,8 @@ function render(list) {
       </div>
       <h3>${escapeHtml(opportunity.name)}</h3>
       <div class="funder">${escapeHtml(opportunity.funder)}</div>
-      <p>${escapeHtml(opportunity.sourceNote)}</p>
+      <p class="summary">${escapeHtml(opportunity.summary || opportunity.sourceNote || "Programme summary not yet available.")}</p>
+      ${opportunity.summary && opportunity.sourceNote ? `<p class="source-note">${escapeHtml(opportunity.sourceNote)}</p>` : ""}
       <div class="meta">
         <span>${money(opportunity.minGrantEur)} – ${money(opportunity.maxGrantEur)}</span>
         <span>${escapeHtml(date)}</span>
