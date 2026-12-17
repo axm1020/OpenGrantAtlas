@@ -255,10 +255,31 @@ test("real PostgreSQL RLS isolates tenants over a reused pooled connection", { s
   const createdOne = await store.createProject("user-one", orgOne, { name: "Tenant One Project" }, "req-one");
   const createdTwo = await store.createProject("user-two", orgTwo, { name: "Tenant Two Project" }, "req-two");
 
-  const one = await store.listProjects("user-one", orgOne);
-  const two = await store.listProjects("user-two", orgTwo);
-  assert.deepEqual(one.map(row => row.id), [createdOne.id]);
-  assert.deepEqual(two.map(row => row.id), [createdTwo.id]);
+  const one = await store.listProjects("user-one", orgOne, { limit: 1 });
+  const two = await store.listProjects("user-two", orgTwo, { limit: 1 });
+  assert.deepEqual(one.data.map(row => row.id), [createdOne.id]);
+  assert.deepEqual(two.data.map(row => row.id), [createdTwo.id]);
+  assert.equal(one.count, 1);
+  assert.equal(one.hasMore, false);
+
+  const rawClient = await runtime.connect();
+  try {
+    await rawClient.query("BEGIN");
+    await rawClient.query(
+      "SELECT set_config('app.principal_id', $1, true), set_config('app.organization_id', $2, true)",
+      ["user-two", orgTwo]
+    );
+    const visible = await rawClient.query("SELECT id, organization_id FROM projects ORDER BY id");
+    assert.ok(visible.rows.some(row => row.id === createdTwo.id));
+    assert.ok(visible.rows.every(row => row.organization_id === orgTwo));
+    assert.ok(!visible.rows.some(row => row.id === createdOne.id));
+    await rawClient.query("COMMIT");
+  } catch (error) {
+    try { await rawClient.query("ROLLBACK"); } catch {}
+    throw error;
+  } finally {
+    rawClient.release();
+  }
 
   await assert.rejects(
     () => store.listProjects("user-two", orgOne),
