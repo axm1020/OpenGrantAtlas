@@ -1,9 +1,25 @@
+export function normalizeDateFilter(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const normalized = String(value).trim();
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(normalized) || normalized.startsWith("0000")) {
+    throw new TypeError("Deadline filters must use valid YYYY-MM-DD dates");
+  }
+  const parsed = new Date(normalized + "T00:00:00.000Z");
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== normalized) {
+    throw new TypeError("Deadline filters must use valid YYYY-MM-DD dates");
+  }
+  return normalized;
+}
+
 export function queryOpportunities(items, params) {
   const q = String(params.get("q") || "").trim().toLocaleLowerCase().slice(0, 120);
   const status = String(params.get("status") || "").trim().toLocaleLowerCase().slice(0, 40);
   const verification = String(params.get("verification") || "").trim().toLocaleLowerCase().slice(0, 40);
   const sourceHealth = String(params.get("sourceHealth") || "").trim().toLocaleLowerCase().slice(0, 40);
   const applicantType = String(params.get("applicantType") || "").trim().toLocaleLowerCase().slice(0, 40);
+  const deadlineFrom = normalizeDateFilter(params.get("deadlineFrom"));
+  const deadlineTo = normalizeDateFilter(params.get("deadlineTo"));
+  if (deadlineFrom && deadlineTo && deadlineFrom > deadlineTo) throw new TypeError("deadlineFrom must not be after deadlineTo");
   const requestedSort = String(params.get("sort") || "deadline_asc").trim().toLocaleLowerCase();
   const sort = ["deadline_asc", "deadline_desc", "updated_desc", "name_asc"].includes(requestedSort)
     ? requestedSort
@@ -18,7 +34,9 @@ export function queryOpportunities(items, params) {
       (!status || String(item.status || "").toLocaleLowerCase() === status) &&
       (!verification || String(item.verificationStatus || "unverified").toLocaleLowerCase() === verification) &&
       (!sourceHealth || String(item.sourceHealthStatus || "unknown").toLocaleLowerCase() === sourceHealth) &&
-      (!applicantType || applicants.some(value => String(value).toLocaleLowerCase() === applicantType));
+      (!applicantType || applicants.some(value => String(value).toLocaleLowerCase() === applicantType)) &&
+      (!deadlineFrom || (item.deadline && String(item.deadline).slice(0, 10) >= deadlineFrom)) &&
+      (!deadlineTo || (item.deadline && String(item.deadline).slice(0, 10) <= deadlineTo));
   });
   const integerParam = (key, fallback, min, max) => {
     const raw = params.get(key);
