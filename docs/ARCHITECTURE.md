@@ -23,7 +23,12 @@ PostgreSQL tenant routes additionally require a configured OIDC issuer, audience
 - `src/verify-sources.js`: guarded official-source reachability checks with DNS/IP validation, pinned IPv4 requests, redirect restrictions, conditional HTTP validators, explicit transient-versus-policy failure classification, bounded responses, content hashes, immutable snapshots, and review-queue triggers.
 - `src/review-queue.js`: transactional curator queue with reviewer identity, notes, immutable snapshot references, and append-only decision history.
 - `src/source-review-auth.js`: fail-closed exact-subject allowlist for OIDC curator access.
+- `src/source-review-history.js`: read-only, paginated append-only review history joined to immutable source snapshot provenance.
 - `public/`: responsive opportunity catalogue, filters, pagination, and project-fit interface.
+
+## Curator source-review operations
+
+The curator API is available only in PostgreSQL mode with the dedicated reviewer connection and an exact OIDC subject allowlist. Queue reads support bounded filters for review reason, source health, factual-verification state, and opportunity/source URL text. The filtered count and page use the same predicates. Review history is read-only and exposes append-only events with their linked source snapshot URL, content hash, and capture time. These endpoints do not change grant facts or promote factual verification.
 
 ## Tenant request flow
 
