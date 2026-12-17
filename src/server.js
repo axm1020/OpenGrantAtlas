@@ -286,7 +286,7 @@ const server = http.createServer(async (req, res) => {
           const body = await readJson(req, 8_192);
           if (!body || typeof body !== "object" || Array.isArray(body)
             || !["verified","disputed","rejected"].includes(body.decision)
-            || typeof body.note !== "string" || !body.note.trim() || body.note.length > 4000) {
+            || typeof body.note !== "string" || !body.note.trim() || body.note.length > 2000) {
             return send(res, 422, { error: "invalid_need_evidence_review", requestId });
           }
           const data = await decideNeedEvidence(sourceReviewPool, {
