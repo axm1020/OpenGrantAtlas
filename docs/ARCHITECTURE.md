@@ -20,7 +20,7 @@ PostgreSQL tenant routes additionally require a configured OIDC issuer, audience
 - `src/oidc.js`: RS256 JWT verification against an HTTPS JWKS endpoint with exact issuer/audience checks.
 - `src/migrate.js`: advisory-locked, checksummed, transactional schema migration runner.
 - `src/import-catalogue.js`: privileged, transactional import of curated catalogue records and immutable source snapshots.
-- `src/verify-sources.js`: guarded official-source reachability checks with DNS/IP validation, pinned IPv4 requests, redirect restrictions, bounded responses, content hashes, and immutable snapshots.
+- `src/verify-sources.js`: guarded official-source reachability checks with DNS/IP validation, pinned IPv4 requests, redirect restrictions, conditional HTTP validators, explicit transient-versus-policy failure classification, bounded responses, content hashes, and immutable snapshots.
 - `public/`: responsive opportunity catalogue, filters, pagination, and project-fit interface.
 
 ## Tenant request flow

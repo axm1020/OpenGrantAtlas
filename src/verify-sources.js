@@ -130,6 +130,20 @@ export async function fetchOfficialSource(value, {
   throw new Error("source_redirect_limit");
 }
 
+function sourceFailureClass(error) {
+  const code = String(error?.message || "");
+  const policyFailures = new Set([
+    "invalid_source_url",
+    "source_url_not_allowed",
+    "source_host_resolves_to_non_public_address",
+    "cross_host_redirect_blocked",
+    "source_redirect_limit",
+    "source_response_too_large"
+  ]);
+  if (policyFailures.has(code)) return "blocked";
+  return "unreachable";
+}
+
 export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOfficialSource } = {}) {
   const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
   const due = await pool.query(
@@ -219,18 +233,19 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
       results.push({ id: opportunity.id, status: fetched.status, reachable: fetched.reachable,
         unchanged: fetched.unchanged === true, sourceChanged });
     } catch (error) {
+      const failureClass = sourceFailureClass(error);
       await pool.query(
         `UPDATE opportunities
-            SET source_health_status = 'blocked',
+            SET source_health_status = $2,
                 last_source_check_at = now(),
                 last_source_http_status = NULL,
                 verification_status = CASE WHEN verification_status = 'verified' THEN 'stale' ELSE verification_status END,
                 last_verified_at = CASE WHEN verification_status = 'verified' THEN NULL ELSE last_verified_at END,
                 next_review_at = now() + interval '1 day'
           WHERE id = $1`,
-        [opportunity.id]
+        [opportunity.id, failureClass]
       );
-      results.push({ id: opportunity.id, error: error.message, reachable: false });
+      results.push({ id: opportunity.id, error: error.message, failureClass, reachable: false });
     }
   }
   return { checked: results.length, results };
