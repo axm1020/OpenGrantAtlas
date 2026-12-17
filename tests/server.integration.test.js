@@ -86,6 +86,12 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     assert.equal(filtered.status, 200);
     assert.ok(filteredPage.count > 0);
     assert.ok(filteredPage.data.every(item => item.applicantTypes.includes("company")));
+    const deadlineFiltered = await fetch(`${base}/api/opportunities?deadlineFrom=2027-01-01&deadlineTo=2027-12-31`);
+    const deadlinePage = await deadlineFiltered.json();
+    assert.equal(deadlineFiltered.status, 200);
+    assert.ok(deadlinePage.data.every(item => item.deadline && item.deadline.slice(0, 10) >= "2027-01-01" && item.deadline.slice(0, 10) <= "2027-12-31"));
+    const invalidDeadline = await fetch(`${base}/api/opportunities?deadlineFrom=2027-02-30`);
+    assert.equal(invalidDeadline.status, 400);
     const sorted = await fetch(`${base}/api/opportunities?sort=name_asc`);
     const sortedPage = await sorted.json();
     assert.equal(sorted.status, 200);
