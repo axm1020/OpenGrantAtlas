@@ -469,13 +469,15 @@ test("human source review queue is auditable and never silently verifies catalog
   assert.equal(persisted.rows[0].verification_status, opportunity.verification_status,
     "a workflow review decision must not promote factual verification");
   const events = await admin.query(
-    "SELECT decision, reviewer, source_snapshot_id FROM opportunity_review_events WHERE opportunity_id = $1",
+    "SELECT decision, reviewer, source_snapshot_id FROM opportunity_review_events WHERE opportunity_id = $1 ORDER BY created_at, id",
     [opportunity.id]
   );
-  assert.equal(events.rows.length, 1);
-  assert.equal(events.rows[0].decision, "reviewed");
-  assert.equal(events.rows[0].reviewer, "integration-curator");
-  assert.ok(events.rows[0].source_snapshot_id);
+  assert.equal(events.rows.length, 2);
+  assert.equal(events.rows[0].decision, "queued");
+  assert.equal(events.rows[0].reviewer, "system");
+  assert.equal(events.rows[1].decision, "reviewed");
+  assert.equal(events.rows[1].reviewer, "integration-curator");
+  assert.ok(events.rows.every(event => event.source_snapshot_id));
   await assert.rejects(
     () => admin.query("UPDATE opportunity_review_events SET notes = 'tampered' WHERE opportunity_id = $1", [opportunity.id]),
     /opportunity_review_events_are_append_only/
