@@ -36,7 +36,7 @@ Open http://localhost:4173.
 - `POST /api/match` — calculate explainable project fit.
 - `GET /api/projects` and `POST /api/projects` — tenant-scoped project management when PostgreSQL and OIDC are configured.
 - `GET /api/projects/:id`, `POST /api/projects/:id/evidence`, and `POST /api/projects/:id/matches` — tenant project, evidence, and persisted match history.
-- `GET /api/audit` — organization-scoped append-only audit timeline.
+- `GET /api/audit` — organization-scoped append-only audit timeline (PostgreSQL/OIDC mode).
 
 The matching endpoint accepts JSON with `themes`, `applicantType`, `openSource`, `licenseSpdx`, and HTTPS evidence references. Unknown fields are discarded. Geography is always a manual review blocker until a trusted, server-side source verification workflow is implemented.
 
