@@ -32,7 +32,7 @@ Matching v2 returns a deterministic deadline signal (`expired`, `closing_soon`, 
 
 ## Official source reachability monitoring
 
-The source monitor is a separate privileged maintenance job. It checks at most 50 due HTTPS sources per run, pins DNS resolution to validated public IPv4 addresses, rejects private/reserved destinations, blocks cross-host redirects, enforces TLS certificate verification, limits response size and request time, and stores content hashes plus immutable response snapshots.
+The source monitor is a separate privileged maintenance job. The monitor uses stored ETag and Last-Modified validators for conditional requests. A valid HTTP 304 is recorded as a successful unchanged check and reuses the prior immutable content snapshot instead of writing an empty or duplicate snapshot. Validators are not forwarded across redirects, even when the redirect remains on the same host. Unsupported response formats expire factual verification rather than preserving a stale `verified` label. It checks at most 50 due HTTPS sources per run, pins DNS resolution to validated public IPv4 addresses, rejects private/reserved destinations, blocks cross-host redirects, enforces TLS certificate verification, limits response size and request time, and stores content hashes plus immutable response snapshots.
 
 Reachability is not factual verification: a successful HTTP response never changes `verification_status` to `verified`, and the monitor never changes grant amounts, deadlines, eligibility, or programme status. A reachable source is scheduled for a seven-day recheck; failed or unsupported sources are reviewed sooner.
 
