@@ -21,21 +21,13 @@ CREATE INDEX need_consortium_consent_current_audience_idx
 ALTER TABLE need_consortium_consent_current ENABLE ROW LEVEL SECURITY;
 CREATE POLICY need_consortium_consent_current_owner_read ON need_consortium_consent_current
   FOR SELECT USING (
-    (source_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-      AND EXISTS (
-        SELECT 1 FROM organization_memberships m
-         WHERE m.organization_id = need_consortium_consent_current.source_organization_id
-           AND m.principal_id = current_setting('app.principal_id', true)
-           AND m.role IN ('owner', 'admin')
-      ))
-    OR
-    (nullif(current_setting('app.organization_id', true), '')::uuid = ANY(audience_organization_ids)
-      AND EXISTS (
-        SELECT 1 FROM organization_memberships m
-         WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-           AND m.principal_id = current_setting('app.principal_id', true)
-           AND m.role IN ('owner', 'admin')
-      ))
+    source_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships m
+       WHERE m.organization_id = need_consortium_consent_current.source_organization_id
+         AND m.principal_id = current_setting('app.principal_id', true)
+         AND m.role IN ('owner', 'admin')
+    )
   );
 
 CREATE FUNCTION refresh_need_consortium_consent_projection() RETURNS trigger
@@ -80,7 +72,7 @@ SELECT DISTINCT ON (organization_id, need_id, sharing_scope)
 CREATE FUNCTION is_current_consortium_consent(
   source_org uuid, target_need uuid, target_consent uuid
 ) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS '
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
   SELECT EXISTS (
     SELECT 1 FROM need_consortium_consent_current c
      WHERE c.source_organization_id = source_org
@@ -89,9 +81,38 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS '
        AND c.action = ''granted''
        AND c.expires_at > now()
        AND nullif(current_setting(''app.organization_id'', true), '''')::uuid = ANY(c.audience_organization_ids)
+       AND EXISTS (
+         SELECT 1 FROM organization_memberships m
+          WHERE m.organization_id = nullif(current_setting(''app.organization_id'', true), '''')::uuid
+            AND m.principal_id = current_setting(''app.principal_id'', true)
+            AND m.role IN (''owner'', ''admin'')
+       )
   );
 ';
 REVOKE ALL ON FUNCTION is_current_consortium_consent(uuid, uuid, uuid) FROM PUBLIC;
+
+CREATE FUNCTION is_current_consortium_consent_for_source(
+  source_org uuid, target_need uuid, target_consent uuid, recipient_org uuid
+) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
+  SELECT EXISTS (
+    SELECT 1 FROM need_consortium_consent_current c
+     WHERE c.source_organization_id = source_org
+       AND c.need_id = target_need
+       AND c.consent_event_id = target_consent
+       AND c.action = ''granted''
+       AND c.expires_at > now()
+       AND recipient_org = ANY(c.audience_organization_ids)
+       AND nullif(current_setting(''app.organization_id'', true), '''')::uuid = source_org
+       AND EXISTS (
+         SELECT 1 FROM organization_memberships m
+          WHERE m.organization_id = source_org
+            AND m.principal_id = current_setting(''app.principal_id'', true)
+            AND m.role IN (''owner'', ''admin'')
+       )
+  );
+';
+REVOKE ALL ON FUNCTION is_current_consortium_consent_for_source(uuid, uuid, uuid, uuid) FROM PUBLIC;
 
 CREATE TABLE need_consortium_invitation_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
