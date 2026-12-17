@@ -62,7 +62,6 @@ if (!curatorDecision) throw new Error("Curator decision operation is required");
 const idempotencyParameter = (curatorDecision.operation.parameters ?? [])
   .find(parameter => parameter.in === "header" && parameter.name.toLowerCase() === "idempotency-key");
 const decisionSchema = curatorDecision.operation.requestBody?.content?.["application/json"]?.schema;
-const decisionProperties = decisionSchema?.properties ?? {};
 
 if (!idempotencyParameter?.required || decisionSchema?.required?.includes("expectedSnapshotId") !== true) {
   throw new Error("Curator decisions must require Idempotency-Key and expectedSnapshotId");
