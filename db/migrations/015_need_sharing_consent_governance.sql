@@ -23,7 +23,7 @@ CREATE TABLE need_sharing_consent_events (
   request_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (organization_id, need_id)
-    REFERENCES unfunded_needs(organization_id, id) ON DELETE CASCADE,
+    REFERENCES unfunded_needs(organization_id, id) ON DELETE RESTRICT,
   UNIQUE (organization_id, id),
   UNIQUE (organization_id, idempotency_key),
   CHECK (action = 'revoked' OR expires_at > created_at),
