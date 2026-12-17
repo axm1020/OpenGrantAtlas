@@ -165,6 +165,8 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   );
   const queue = await listNeedEvidenceReviewQueue(reviewerPool, { limit: 10, offset: 0 });
   assert.ok(queue.data.some(item => item.id === created.evidence[0].id));
+  const curatorMembershipView = await reviewerPool.query("SELECT organization_id, principal_id FROM organization_memberships");
+  assert.equal(curatorMembershipView.rowCount, 0, "curators must not inherit tenant membership visibility");
   const reviewKey = "123e4567-e89b-42d3-a456-426614174097";
   const decision = await decideNeedEvidence(reviewerPool, {
     evidenceId: created.evidence[0].id,
