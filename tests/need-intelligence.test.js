@@ -144,6 +144,29 @@ test("ranks only verified funder signals and labels the score as alignment, not 
   assert.ok(result.ranked[0].notEvidenceOf.includes("award_probability"));
 });
 
+test("normalizes Arabic and Turkish funder sectors and priority tags", () => {
+  const result = rankFundingSignals({
+    category: "صحة",
+    geographies: ["KE"],
+    requestedCapabilities: ["معالجة المياه"]
+  }, [{
+    id: "signal-ar-tr",
+    funderId: "funder-1",
+    funderName: "Public Health Funder",
+    priorityTags: ["su arıtma"],
+    sectors: ["sağlık"],
+    geographies: ["KE"],
+    sourceType: "official",
+    sourceUrl: "https://funder.example.org/priorities",
+    contentHash: hash,
+    verificationStatus: "verified",
+    evidenceAgeDays: 0
+  }]);
+  assert.equal(result.ranked.length, 1);
+  assert.equal(result.ranked[0].components.priorityAlignment, 35);
+  assert.equal(result.ranked[0].components.sectorAlignment, 20);
+});
+
 test("creates a non-binding draft program concept from a cross-organization cluster", () => {
   const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
   const result = createFundingProgramConcept(cluster, { objective: "Deploy resilient water treatment across participating rural health facilities.", proposedDurationMonths: 24 });
