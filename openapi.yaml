@@ -15,6 +15,7 @@ tags:
   - name: System
   - name: Catalogue
   - name: Matching
+  - name: Compliance
   - name: Tenant
   - name: Audit
   - name: Curator
@@ -111,6 +112,67 @@ paths:
                 $ref: '#/components/schemas/OpportunityEnvelope'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/compliance/assess:
+    post:
+      tags: [Compliance]
+      operationId: assessGrantCompliance
+      summary: Build a jurisdiction-scoped, evidence-based grant compliance checklist
+      description: |
+        Returns operational tasks and evidence requirements, not a legal compliance determination.
+        US federal scope must be explicitly confirmed. UK grant-maker duties are separate
+        from recipient agreement obligations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jurisdiction, actor]
+              properties:
+                jurisdiction:
+                  type: string
+                  enum: [US_FEDERAL, UK_GOVERNMENT]
+                actor:
+                  type: string
+                  enum: [recipient, grant_maker]
+                currency:
+                  type: string
+                  pattern: '^[A-Z]{3}'
+                context:
+                  type: object
+                  additionalProperties: true
+                taskStatuses:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum: [complete, in_progress, missing, not_applicable]
+                      reviewerApprovedNotApplicable: { type: boolean }
+                      owner: { type: string, maxLength: 120 }
+                      dueDate: { type: string, format: date }
+                      estimatedHours: { type: number, minimum: 0 }
+                      hourlyRate: { type: number, minimum: 0 }
+      responses:
+        '200':
+          description: Evidence checklist and readiness triage.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, requestId]
+                properties:
+                  data: { type: object, description: Jurisdiction-specific tasks and readiness result. }
+                  requestId: { type: string, format: uuid }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: Request body exceeds the 16 KiB assessment limit.
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '422':
+          description: Unsupported jurisdiction, actor, or task metadata.
   /api/match:
     post:
       tags: [Matching]

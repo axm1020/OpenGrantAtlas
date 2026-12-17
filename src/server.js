@@ -5,6 +5,7 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
 import { scoreOpportunity } from "./matching.js";
+import { assessGrantCompliance } from "./compliance-engine.js";
 import { validateProject, validateOpportunity } from "./validation.js";
 import { OpportunityStore } from "./store.js";
 import { queryOpportunities } from "./query.js";
@@ -252,6 +253,14 @@ const server = http.createServer(async (req, res) => {
           ? await postgresStore.getOpportunity(id)
           : await store.get(id);
         return item ? send(res, 200, { data: item, requestId }) : send(res, 404, { error: "not_found", requestId });
+      }
+      if (req.method === "POST" && url.pathname === "/api/compliance/assess") {
+        if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
+          return send(res, 415, { error: "application_json_required", requestId });
+        }
+        const assessment = assessGrantCompliance(await readJson(req, 16_384));
+        if (!assessment.ok) return send(res, 422, { error: "validation_failed", details: assessment.errors, requestId });
+        return send(res, 200, { data: assessment, requestId });
       }
       if (req.method === "POST" && url.pathname === "/api/match") {
         if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });

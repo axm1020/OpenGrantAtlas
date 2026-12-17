@@ -78,6 +78,12 @@ Tenant project creation, evidence registration, and match execution append audit
 6. The runtime database role must not own protected tables or bypass RLS.
 7. Public opportunity write endpoints remain disabled; the curator source-review API does not grant catalogue editing or maintainer publishing privileges.
 
+## Compliance engine scope and controls
+
+The initial US recipient checklist is gated on an explicit federal-award confirmation and references 2 CFR Part 200 sections for financial management, internal controls, cost allowability, record retention, performance reporting, subrecipient monitoring, procurement, audit assessment, and closeout. Conditional subaward, procurement, and closeout facts remain unresolved until confirmed. Audit requirements are assessed against current thresholds and award-specific rules; the engine does not hard-code a universal audit threshold.
+
+The UK checklist deliberately separates grant-maker responsibilities under GovS 015 from recipient obligations in the executed grant agreement. The detailed minimum-requirements guidance represented here is scoped to general grants; formula grants and grant-in-aid are routed to separate framework/local guidance rather than silently treated as covered. Task completion is self-reported evidence status, not proof of legal compliance. A not-applicable claim requires reviewer approval.
+
 ## Known architecture gaps and release gates
 
 - The default JSON catalogue is not suitable for multi-instance concurrent writes; production deployments should use PostgreSQL.
