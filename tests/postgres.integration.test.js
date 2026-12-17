@@ -652,6 +652,34 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
   assert.equal(loaded.tasks.length, 1);
   assert.equal(loaded.tasks[0].status, "not_assessed");
   assert.equal(loaded.tasks[0].version, 1);
+  const project = await admin.query(
+    "INSERT INTO projects (organization_id, created_by, name) VALUES ($1,'user-one','Evidence Registry Test') RETURNING id",
+    [orgOne]
+  );
+  const evidence = await admin.query(
+    "INSERT INTO project_evidence (organization_id, project_id, evidence_type, title, reference_url, content_hash) VALUES ($1,$2,'financial_statement','Audited financial statement','https://example.org/evidence/annual-report.pdf',$3) RETURNING id",
+    [orgOne, project.rows[0].id, createHash("sha256").update("audited-report").digest("hex")]
+  );
+  const evidenceLink = await store.linkComplianceTaskEvidence("user-one", orgOne, created.id, loaded.tasks[0].id, evidence.rows[0].id, "req-compliance-evidence-link");
+  assert.equal(evidenceLink.review_status, "pending");
+  await assert.rejects(
+    () => store.reviewComplianceTaskEvidence("user-one-other", orgOne, evidenceLink.id, { reviewStatus: "accepted" }),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  const evidenceReplay = await store.linkComplianceTaskEvidence("user-one", orgOne, created.id, loaded.tasks[0].id, evidence.rows[0].id, "req-compliance-evidence-retry");
+  assert.equal(evidenceReplay.id, evidenceLink.id);
+  assert.equal(evidenceReplay.replayed, true);
+  const linkedEvidence = await store.listComplianceTaskEvidence("user-one", orgOne, created.id, loaded.tasks[0].id);
+  assert.equal(linkedEvidence.length, 1);
+  assert.equal(linkedEvidence[0].content_hash, createHash("sha256").update("audited-report").digest("hex"));
+  const evidenceDecision = await store.reviewComplianceTaskEvidence("user-one", orgOne, evidenceLink.id, {
+    reviewStatus: "accepted", reviewNote: "Source and hash checked against the approved record."
+  }, "req-compliance-evidence-review");
+  assert.equal(evidenceDecision.review_status, "accepted");
+  await assert.rejects(
+    () => store.reviewComplianceTaskEvidence("user-one", orgOne, evidenceLink.id, { reviewStatus: "rejected" }),
+    error => error.code === "COMPLIANCE_EVIDENCE_ALREADY_REVIEWED"
+  );
   await assert.rejects(
     () => runtime.query("UPDATE compliance_assessments SET scope_status = 'tampered' WHERE id = $1", [created.id]),
     /permission denied/

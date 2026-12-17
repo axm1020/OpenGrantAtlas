@@ -49,7 +49,8 @@ This roadmap describes implementation status in the repository, not a promise of
 - [ ] Expand UK local guidance, grant agreement clauses, and recipient-side obligation extraction without misattributing grant-maker duties to recipients.
 - [x] Persist compliance workspaces and task ownership, due dates, effort/cost estimates, versioned status updates, tenant isolation, and audit events.
 - [x] Provide tenant-scoped compliance operations metrics, upcoming deadline counts, overdue work queue, and task-status breakdown.
-- [ ] Add scheduled reminders, evidence attachment/version management, and configurable multi-step approval workflow.
+- [x] Link organization-owned project evidence to compliance tasks with tenant isolation, source hashes, review provenance, and owner/admin decisions.
+- [ ] Add secure object-storage uploads, evidence version lifecycle, scheduled reminders, and configurable multi-stage approval workflow.
 - [ ] Validate rulesets with grant administrators, auditors, and recipient organisations before production compliance use.
 
 ## Enterprise capabilities

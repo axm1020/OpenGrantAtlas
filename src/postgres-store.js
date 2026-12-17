@@ -612,6 +612,105 @@ export class PostgresStore {
     });
   }
 
+  async linkComplianceTaskEvidence(principalId, organizationId, assessmentId, taskId, evidenceId, requestId = null) {
+    return this.withTenant(principalId, organizationId, "write", async client => {
+      const result = await client.query(
+        `INSERT INTO compliance_task_evidence
+          (organization_id, assessment_id, task_id, project_evidence_id, linked_by)
+         SELECT $1, t.assessment_id, t.id, e.id, $2
+           FROM compliance_tasks t
+           JOIN project_evidence e ON e.id = $5 AND e.organization_id = t.organization_id
+          WHERE t.organization_id = $1 AND t.assessment_id = $3 AND t.id = $4
+         ON CONFLICT (organization_id, task_id, project_evidence_id) DO NOTHING
+         RETURNING id, organization_id, assessment_id, task_id, project_evidence_id,
+                   linked_by, review_status, reviewed_by, reviewed_at, review_note, created_at`,
+        [organizationId, principalId, assessmentId, taskId, evidenceId]
+      );
+      if (!result.rows[0]) {
+        const existing = await client.query(
+          `SELECT l.id, l.organization_id, l.assessment_id, l.task_id, l.project_evidence_id,
+                  l.linked_by, l.review_status, l.reviewed_by, l.reviewed_at, l.review_note, l.created_at
+             FROM compliance_task_evidence l
+            WHERE l.organization_id = $1 AND l.assessment_id = $2 AND l.task_id = $3 AND l.project_evidence_id = $4`,
+          [organizationId, assessmentId, taskId, evidenceId]
+        );
+        if (existing.rows[0]) return { ...existing.rows[0], replayed: true };
+        const error = new Error("compliance_evidence_or_task_not_found");
+        error.code = "COMPLIANCE_EVIDENCE_OR_TASK_NOT_FOUND";
+        throw error;
+      }
+      const linked = result.rows[0];
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "compliance.evidence_linked",
+        resourceType: "compliance_task_evidence", resourceId: linked.id, requestId,
+        payload: { assessmentId, taskId, evidenceId, reviewStatus: "pending" }
+      });
+      return linked;
+    });
+  }
+
+  async listComplianceTaskEvidence(principalId, organizationId, assessmentId, taskId) {
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT l.id, l.assessment_id, l.task_id, l.project_evidence_id,
+                l.linked_by, l.review_status, l.reviewed_by, l.reviewed_at,
+                l.review_note, l.created_at, e.evidence_type, e.title,
+                e.reference_url, e.content_hash, e.reviewed_by AS source_reviewed_by,
+                e.reviewed_at AS source_reviewed_at
+           FROM compliance_task_evidence l
+           JOIN project_evidence e ON e.id = l.project_evidence_id
+             AND e.organization_id = l.organization_id
+          WHERE l.organization_id = $1 AND l.assessment_id = $2 AND l.task_id = $3
+          ORDER BY l.created_at DESC, l.id`,
+        [organizationId, assessmentId, taskId]
+      );
+      return result.rows;
+    });
+  }
+
+  async reviewComplianceTaskEvidence(principalId, organizationId, linkId, input, requestId = null) {
+    return this.withTenant(principalId, organizationId, "write", async client => {
+      const membership = await client.query(
+        `SELECT role FROM organization_memberships
+          WHERE organization_id = $1 AND principal_id = $2`,
+        [organizationId, principalId]
+      );
+      if (!["owner","admin"].includes(membership.rows[0]?.role)) {
+        const error = new Error("organization_access_denied");
+        error.code = "ORGANIZATION_ACCESS_DENIED";
+        throw error;
+      }
+      const result = await client.query(
+        `UPDATE compliance_task_evidence
+            SET review_status = $3, reviewed_by = $2, reviewed_at = now(), review_note = $4
+          WHERE organization_id = $1 AND id = $5 AND review_status = 'pending'
+          RETURNING id, assessment_id, task_id, project_evidence_id, review_status,
+                    reviewed_by, reviewed_at, review_note`,
+        [organizationId, principalId, input.reviewStatus, input.reviewNote ?? null, linkId]
+      );
+      if (!result.rows[0]) {
+        const existing = await client.query(
+          "SELECT id, review_status FROM compliance_task_evidence WHERE organization_id = $1 AND id = $2",
+          [organizationId, linkId]
+        );
+        if (!existing.rows[0]) {
+          const error = new Error("COMPLIANCE_EVIDENCE_OR_TASK_NOT_FOUND");
+          error.code = "COMPLIANCE_EVIDENCE_OR_TASK_NOT_FOUND";
+          throw error;
+        }
+        const error = new Error("compliance_evidence_already_reviewed");
+        error.code = "COMPLIANCE_EVIDENCE_ALREADY_REVIEWED";
+        throw error;
+      }
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "compliance.evidence_reviewed",
+        resourceType: "compliance_task_evidence", resourceId: linkId, requestId,
+        payload: { reviewStatus: input.reviewStatus }
+      });
+      return result.rows[0];
+    });
+  }
+
   async getComplianceOperationsSummary(principalId, organizationId) {
     return this.withTenant(principalId, organizationId, "read", async client => {
       const [totals, statuses, overdue] = await Promise.all([
