@@ -1,17 +1,33 @@
 # Security
 
-Report vulnerabilities privately to the repository owner before public disclosure.
+Report vulnerabilities privately to the repository owner before public disclosure. Do not include live credentials, access tokens, or customer data in reports.
 
-## Current controls
+## Implemented controls
 
-- Bounded JSON request bodies.
-- Basic per-IP rate limiting.
-- Strict project input allowlisting.
+- Bounded JSON request bodies and strict project input allowlisting.
 - HTTPS-only evidence references.
-- Browser-supplied geography verification is ignored.
+- Browser-supplied geography verification is ignored; legal/geographic eligibility remains a manual review blocker.
 - Static path traversal and symlink escape checks.
-- Security response headers and request correlation IDs.
+- Security response headers, request correlation IDs, and bounded in-memory IP rate limiting.
+- Optional OIDC bearer-token verification using HTTPS JWKS, RS256 signatures, exact issuer/audience checks, expiry validation, and bounded subjects.
+- Optional PostgreSQL tenant persistence with transaction-local principal/organization context.
+- PostgreSQL row-level security checks organization membership and role for tenant reads and writes.
+- Separate least-privilege runtime database role bootstrap; runtime role is non-login, non-owner, and must not bypass RLS.
+- Checksummed, advisory-locked, transactionally applied database migrations.
+- Match history stores algorithm version, project-input fingerprint, and catalogue fingerprint.
+
+## Deployment requirements
+
+- The default deployment remains JSON-backed. Tenant API routes activate only with `STORAGE_DRIVER=postgres` and valid OIDC/PostgreSQL configuration.
+- Run database migrations with a privileged migration identity, then use a separate runtime login granted the `opengrant_runtime` role.
+- The runtime login must not own protected tables, be a superuser, or have `BYPASSRLS`.
+- Provision the first organization owner through a controlled administrative/bootstrap workflow. Membership administration is intentionally not exposed by the public API.
+- Keep secrets in a deployment secret manager and use TLS verification for managed PostgreSQL.
+- Configure managed backups, restore drills, and centralized rate limiting before production traffic.
 
 ## Known limitations
 
-This baseline is not yet a multi-tenant production service. It has no user authentication, tenant isolation, maintainer write API, CSRF-protected sessions, or PostgreSQL backend. Do not deploy it with sensitive customer data or expose administrative operations. Rate limiting is in-memory and must be replaced with a shared store for multi-instance deployments.
+- The JSON-backed opportunity catalogue remains the default and is not suitable for multi-instance concurrent writes.
+- No identity-provider tenant provisioning UI, maintainer catalogue write API, source crawler/scheduler, deadline notification pipeline, billing, or distributed rate limiter is included yet.
+- The optional PostgreSQL adapter and tenant routes have automated unit/contract tests, but no live database integration or production deployment has been exercised in this repository.
+- No production security certification or penetration test is claimed.
