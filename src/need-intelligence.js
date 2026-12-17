@@ -131,6 +131,9 @@ export function validateNeedSubmission(input = {}) {
 }
 
 function isShareable(need, audience) {
+  if (!isRecord(need) || typeof need.id !== "string" || typeof need.organizationId !== "string"
+    || !need.organizationId || !NEED_CATEGORIES.includes(need.category)
+    || !Array.isArray(need.geographies) || !Array.isArray(need.requestedCapabilities)) return false;
   const allowed = audience === "network" ? ["public", "consortium"] : ["public"];
   return allowed.includes(need.sharingScope)
     && need.status === "submitted"
@@ -162,6 +165,7 @@ export function clusterUnfundedNeeds(needs, { audience = "public", threshold = 0
 
   const eligible = needs.filter(need => isShareable(need, audience));
   const parent = eligible.map((_, index) => index);
+  const organizationsByRoot = eligible.map(need => new Set([need.organizationId]));
   const find = index => {
     while (parent[index] !== index) {
       parent[index] = parent[parent[index]];
@@ -171,7 +175,13 @@ export function clusterUnfundedNeeds(needs, { audience = "public", threshold = 0
   };
   const union = (a, b) => {
     const rootA = find(a), rootB = find(b);
-    if (rootA !== rootB) parent[rootB] = rootA;
+    if (rootA === rootB) return false;
+    for (const organizationId of organizationsByRoot[rootA]) {
+      if (organizationsByRoot[rootB].has(organizationId)) return false;
+    }
+    parent[rootB] = rootA;
+    for (const organizationId of organizationsByRoot[rootB]) organizationsByRoot[rootA].add(organizationId);
+    return true;
   };
   const pairScores = [];
   for (let i = 0; i < eligible.length; i += 1) {
@@ -179,8 +189,8 @@ export function clusterUnfundedNeeds(needs, { audience = "public", threshold = 0
       if (eligible[i].organizationId === eligible[j].organizationId) continue;
       const score = compareNeeds(eligible[i], eligible[j]);
       if (score >= threshold) {
-        union(i, j);
-        pairScores.push({ leftId: eligible[i].id, rightId: eligible[j].id, similarity: score });
+        const merged = union(i, j);
+        pairScores.push({ leftId: eligible[i].id, rightId: eligible[j].id, similarity: score, merged });
       }
     }
   }
@@ -282,7 +292,10 @@ export function rankFundingSignals(need, signals) {
  */
 export function createFundingProgramConcept(cluster, { objective, proposedDurationMonths = null } = {}) {
   if (!isRecord(cluster) || cluster.status !== "candidate_cluster" || cluster.needCount < 2
-    || !Array.isArray(cluster.participatingOrganizations) || cluster.participatingOrganizations.length < 2) {
+    || !Array.isArray(cluster.participatingOrganizations) || cluster.participatingOrganizations.length < 2
+    || !Array.isArray(cluster.memberNeedIds) || cluster.memberNeedIds.length < 2
+    || !Array.isArray(cluster.geographies) || !Array.isArray(cluster.requestedCapabilities)
+    || !isRecord(cluster.budgetEnvelope)) {
     return { ok: false, errors: ["multi_organization_candidate_cluster_required"] };
   }
   const cleanObjective = cleanText(objective);
