@@ -2,7 +2,7 @@
 
 ## Runtime adapter
 
-`src/postgres-store.js` provides a parameterized PostgreSQL adapter for the global opportunity catalogue and tenant-owned projects, evidence, and immutable match runs.
+`src/postgres-store.js` provides a parameterized PostgreSQL adapter for the global opportunity catalogue and tenant-owned projects, evidence, immutable match runs, and hash-chained audit events.
 
 Set `DATABASE_URL` and install dependencies before running migrations:
 
@@ -17,7 +17,7 @@ The migration runner uses a PostgreSQL advisory lock, applies each migration and
 
 Every tenant operation runs in one checked-out connection and one transaction. The adapter sets both identity values with transaction-local `set_config(..., true)`, checks the principal's membership and role, performs the operation, and commits or rolls back before releasing the connection. SQL statements are parameterized.
 
-Database row policies independently verify both the organization context and a matching membership for the current principal. Read access is available to members; project and evidence writes require owner/admin/editor; project deletion is restricted to owner/admin. Match runs are append-only through the adapter's contract.
+Database row policies independently verify both the organization context and a matching membership for the current principal. Read access is available to members; project and evidence writes require owner/admin/editor; project deletion is restricted to owner/admin. Match runs are append-only through the adapter's contract. Project creation, evidence registration, and match execution write an audit event in the same transaction. The database enforces tenant identity, per-organization sequence continuity, previous-hash linkage, and rejects event updates/deletes.
 
 ## Tenant API
 
@@ -29,7 +29,7 @@ When the server is started with `STORAGE_DRIVER=postgres`, it enables the tenant
 - `DATABASE_URL` — PostgreSQL connection string.
 - `x-organization-id` — selected organization UUID; this is only a selector, never proof of access.
 
-The API verifies the bearer token's signature, issuer, audience, expiry, and subject. PostgreSQL then independently checks the subject's organization membership and role. Routes include project listing/creation, project retrieval, HTTPS evidence registration, and persisted matching runs. Matching snapshots the project input fingerprint and algorithm version.
+The API verifies the bearer token's signature, issuer, audience, expiry, and subject. PostgreSQL then independently checks the subject's organization membership and role. Routes include project listing/creation, project retrieval, HTTPS evidence registration, and persisted matching runs, and a read-only audit timeline at `GET /api/audit`. Matching snapshots the project input fingerprint, catalogue fingerprint, and algorithm version.
 
 ## Runtime database role bootstrap
 
