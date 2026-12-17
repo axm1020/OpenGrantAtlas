@@ -17,6 +17,7 @@ Report vulnerabilities privately to the repository owner before public disclosur
 - Checksummed, advisory-locked, transactionally applied database migrations.
 - Match history stores algorithm version, project-input fingerprint, and catalogue fingerprint.
 - Tenant mutations append hash-chained audit events in the same transaction; database triggers enforce sequence continuity and reject update/delete operations.
+- CI provisions an ephemeral PostgreSQL 16 service and runs real database integration tests for RLS, pooled-connection tenant isolation, runtime-role restrictions, source-monitor permissions, and audit-chain integrity.
 
 ## Deployment requirements
 
@@ -25,11 +26,11 @@ Report vulnerabilities privately to the repository owner before public disclosur
 - The runtime login must not own protected tables, be a superuser, or have `BYPASSRLS`.
 - Provision the first organization owner through a controlled administrative/bootstrap workflow. Membership administration is intentionally not exposed by the public API.
 - Keep secrets in a deployment secret manager and use TLS verification for managed PostgreSQL.
-- Configure managed backups, restore drills, and centralized rate limiting before production traffic.
+- Configure managed backups, restore drills, production monitoring, and centralized rate limiting before production tenant traffic.
 
 ## Known limitations
 
 - The JSON-backed opportunity catalogue remains the default and is not suitable for multi-instance concurrent writes.
-- No identity-provider tenant provisioning UI, maintainer catalogue write API, source crawler/scheduler, deadline notification pipeline, billing, or distributed rate limiter is included yet.
-- The optional PostgreSQL adapter and tenant routes have automated unit/contract tests, but no live database integration or production deployment has been exercised in this repository.
-- No production security certification or penetration test is claimed. Audit hash chaining is tamper-evident for the configured runtime path; privileged database administrators remain within the trusted computing boundary.
+- No identity-provider tenant provisioning UI, maintainer catalogue write API, semantic source extraction/review pipeline, deadline notification pipeline, billing, or distributed rate limiter is included yet.
+- PostgreSQL integration tests run against an ephemeral CI database; no production database, identity provider, or deployment environment is claimed to be connected or validated.
+- No independent penetration test or security certification is claimed. Audit hash chaining is tamper-evident for the configured runtime path; privileged database administrators remain within the trusted computing boundary.
