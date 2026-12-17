@@ -109,6 +109,10 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   assert.equal(monitored.rows[0].source_health_status, "reachable");
   assert.equal(monitored.rows[0].verification_status, "unverified");
   assert.equal(monitored.rows[0].last_source_http_status, 200);
+  const publicRecord = await store.getOpportunity(monitor.results[0].id);
+  assert.equal(publicRecord.sourceHealthStatus, "reachable");
+  assert.equal(publicRecord.lastSourceHttpStatus, 200);
+  assert.ok(publicRecord.lastSourceCheckAt);
   await assert.rejects(
     () => admin.query("UPDATE opportunity_snapshots SET extraction_version = 'tampered' WHERE opportunity_id = (SELECT id FROM opportunities LIMIT 1)"),
     /opportunity_snapshots_are_append_only/
