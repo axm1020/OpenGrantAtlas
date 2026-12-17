@@ -167,6 +167,19 @@ export class PostgresStore {
     });
   }
 
+  async listProjectEvidence(principalId, organizationId, projectId) {
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT id, evidence_type, title, reference_url, content_hash, reviewed_by, reviewed_at, created_at
+           FROM project_evidence
+          WHERE organization_id = $1 AND project_id = $2
+          ORDER BY created_at ASC, id ASC`,
+        [organizationId, projectId]
+      );
+      return result.rows;
+    });
+  }
+
   async recordMatchRun(principalId, organizationId, projectId, record) {
     return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(
