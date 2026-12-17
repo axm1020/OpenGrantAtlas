@@ -25,6 +25,10 @@ let store;
 const orgOne = "123e4567-e89b-42d3-a456-426614174000";
 const orgTwo = "123e4567-e89b-42d3-a456-426614174001";
 const orgThree = "123e4567-e89b-42d3-a456-426614174002";
+const orgFour = "123e4567-e89b-42d3-a456-426614174003";
+const orgFive = "123e4567-e89b-42d3-a456-426614174004";
+const orgSix = "123e4567-e89b-42d3-a456-426614174005";
+const orgSeven = "123e4567-e89b-42d3-a456-426614174006";
 
 async function freePort() {
   const probe = createServer();
@@ -65,12 +69,12 @@ before(async () => {
   await admin.query("GRANT opengrant_reviewer TO opengrant_curator");
 
   await admin.query(
-    "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two'),($3,'Tenant Three','tenant-three')",
-    [orgOne, orgTwo, orgThree]
+    "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two'),($3,'Tenant Three','tenant-three'),($4,'Tenant Four','tenant-four'),($5,'Tenant Five','tenant-five'),($6,'Tenant Six','tenant-six'),($7,'Tenant Seven','tenant-seven')",
+    [orgOne, orgTwo, orgThree, orgFour, orgFive, orgSix, orgSeven]
   );
   await admin.query(
-    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor'),($2,'user-two-admin','admin'),($3,'user-three','owner')",
-    [orgOne, orgTwo, orgThree]
+    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor'),($2,'user-two-admin','admin'),($3,'user-three','owner'),($4,'user-four','owner'),($5,'user-five','owner'),($6,'user-six','owner'),($7,'user-seven','owner')",
+    [orgOne, orgTwo, orgThree, orgFour, orgFive, orgSix, orgSeven]
   );
 
   const runtimeUrl = new URL(databaseUrl);
