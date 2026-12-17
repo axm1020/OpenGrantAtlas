@@ -50,6 +50,28 @@ after(async () => {
   await admin?.end();
 });
 
+test("every organization-owned table has enabled and forced row-level security", { skip: !enabled }, async () => {
+  const result = await runtime.query(`
+    SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relkind = 'r'
+       AND EXISTS (
+         SELECT 1 FROM information_schema.columns column_info
+          WHERE column_info.table_schema = n.nspname
+            AND column_info.table_name = c.relname
+            AND column_info.column_name = 'organization_id'
+       )
+     ORDER BY c.relname
+  `);
+  assert.ok(result.rows.length >= 4, "expected tenant-owned tables to be discovered from the schema");
+  for (const table of result.rows) {
+    assert.equal(table.relrowsecurity, true, `${table.relname} must enable RLS`);
+    assert.equal(table.relforcerowsecurity, true, `${table.relname} must force RLS`);
+  }
+});
+
 test("real PostgreSQL RLS isolates tenants over a reused pooled connection", { skip: !enabled }, async () => {
   const createdOne = await store.createProject("user-one", orgOne, { name: "Tenant One Project" }, "req-one");
   const createdTwo = await store.createProject("user-two", orgTwo, { name: "Tenant Two Project" }, "req-two");
