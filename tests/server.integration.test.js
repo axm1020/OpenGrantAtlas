@@ -59,6 +59,10 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     assert.equal((await health.json()).status, "ok");
     assert.ok(health.headers.get("x-request-id"));
 
+    const readiness = await fetch(`${base}/api/ready`);
+    assert.equal(readiness.status, 200);
+    assert.equal((await readiness.json()).status, "ready");
+
     const listing = await fetch(`${base}/api/opportunities?limit=1&offset=0`);
     const page = await listing.json();
     assert.equal(listing.status, 200);
