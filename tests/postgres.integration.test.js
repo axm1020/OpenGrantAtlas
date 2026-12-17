@@ -323,6 +323,67 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
     }),
     error => error.code === "NEED_EVIDENCE_ALREADY_REVIEWED"
   );
+  await admin.query(
+    `INSERT INTO need_evidence
+      (organization_id, need_id, source_url, content_hash, source_type, review_status, submitted_by)
+     VALUES ($1,$2,'https://evidence.example/pending','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','research','pending','user-one')`,
+    [orgOne, created.id]
+  );
+
+  const publicConsentAfterReview = await store.grantNeedSharingConsent(
+    "user-one", orgOne, created.id, {
+      sharingScope: "public",
+      purpose: "Publish this verified need for discovery by organizations and funding partners.",
+      expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+      audienceOrganizationIds: []
+    }, "123e4567-e89b-42d3-a456-426614174077"
+  );
+  assert.equal(publicConsentAfterReview.action, "granted");
+  const publicSharedNeeds = await store.listSharedNeeds("user-three", orgThree);
+  const publicSharedNeed = publicSharedNeeds.data.find(item => item.id === created.id);
+  assert.ok(publicSharedNeed, "publicly consented need should be visible to an unrelated tenant");
+  assert.equal(publicSharedNeed.verified_evidence.length, 1, "pending evidence must never be exposed");
+  const publicRevocation = await store.revokeNeedSharingConsent(
+    "user-one", orgOne, created.id, "public", "123e4567-e89b-42d3-a456-426614174076"
+  );
+  assert.equal(publicRevocation.action, "revoked");
+  const publicAfterRevocation = await store.listSharedNeeds("user-three", orgThree);
+  assert.equal(publicAfterRevocation.data.some(item => item.id === created.id), false);
+
+  const consortiumConsentAfterReview = await store.grantNeedSharingConsent(
+    "user-one", orgOne, created.id, {
+      sharingScope: "consortium",
+      purpose: "Share this verified need only with the named implementation consortium.",
+      expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+      audienceOrganizationIds: [orgTwo]
+    }, "123e4567-e89b-42d3-a456-426614174075"
+  );
+  const consortiumInvitationAfterReview = await store.inviteNeedConsortiumPartner(
+    "user-one", orgOne, created.id, consortiumConsentAfterReview.id, orgTwo,
+    "123e4567-e89b-42d3-a456-426614174074"
+  );
+  const consortiumAcceptanceAfterReview = await store.respondToNeedConsortiumInvitation(
+    "user-two-admin", orgTwo, consortiumInvitationAfterReview.invitation_id, "accepted",
+    "123e4567-e89b-42d3-a456-426614174073"
+  );
+  assert.equal(consortiumAcceptanceAfterReview.action, "accepted");
+  const consortiumSharedNeeds = await store.listSharedNeeds("user-two", orgTwo);
+  const consortiumSharedNeed = consortiumSharedNeeds.data.find(item => item.id === created.id);
+  assert.ok(consortiumSharedNeed, "accepted consortium partner should see the need");
+  assert.equal(consortiumSharedNeed.verified_evidence.length, 1);
+  const unrelatedConsortiumNeeds = await store.listSharedNeeds("user-three", orgThree);
+  assert.equal(unrelatedConsortiumNeeds.data.some(item => item.id === created.id), false);
+  const invitationAccessRevocation = await store.revokeNeedConsortiumInvitation(
+    "user-one", orgOne, created.id, consortiumInvitationAfterReview.invitation_id,
+    "123e4567-e89b-42d3-a456-426614174072"
+  );
+  assert.equal(invitationAccessRevocation.action, "revoked");
+  const afterInvitationRevocation = await store.listSharedNeeds("user-two", orgTwo);
+  assert.equal(afterInvitationRevocation.data.some(item => item.id === created.id), false);
+  const consortiumConsentRevocation = await store.revokeNeedSharingConsent(
+    "user-one", orgOne, created.id, "consortium", "123e4567-e89b-42d3-a456-426614174071"
+  );
+  assert.equal(consortiumConsentRevocation.action, "revoked");
   const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100, offset: 0 });
   assert.ok(audit.some(event => event.action === "need.submitted" && event.resource_id === created.id));
   assert.ok(audit.some(event => event.action === "need.sharing_consent.granted"));
