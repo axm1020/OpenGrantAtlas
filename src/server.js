@@ -112,6 +112,12 @@ const server = http.createServer(async (req, res) => {
         const organizationId = req.headers["x-organization-id"];
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
+        if (url.pathname === "/api/audit" && req.method === "GET") {
+          const limit = Number(url.searchParams.get("limit") || 50);
+          const offset = Number(url.searchParams.get("offset") || 0);
+          const data = await postgresStore.listAuditEvents(principal.subject, organizationId, { limit, offset });
+          return send(res, 200, { data, count: data.length, requestId });
+        }
         if (url.pathname === "/api/projects" && req.method === "GET") {
           const data = await postgresStore.listProjects(principal.subject, organizationId);
           return send(res, 200, { data, count: data.length, requestId });
@@ -120,7 +126,7 @@ const server = http.createServer(async (req, res) => {
           if (!req.headers["content-type"]?.includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const parsed = validateProject(await readJson(req));
           if (!parsed.ok || !parsed.value.name) return send(res, 422, { error: "validation_failed", details: parsed.errors || ["project_name_required"], requestId });
-          const data = await postgresStore.createProject(principal.subject, organizationId, parsed.value);
+          const data = await postgresStore.createProject(principal.subject, organizationId, parsed.value, requestId);
           return send(res, 201, { data, requestId });
         }
 
@@ -138,7 +144,7 @@ const server = http.createServer(async (req, res) => {
           if (!parsed.ok || parsed.value.evidence.length !== 1) return send(res, 422, { error: "evidence_must_include_type_and_https_reference", requestId });
           const project = await postgresStore.getProject(principal.subject, organizationId, id);
           if (!project) return send(res, 404, { error: "not_found", requestId });
-          const data = await postgresStore.addProjectEvidence(principal.subject, organizationId, id, parsed.value.evidence[0]);
+          const data = await postgresStore.addProjectEvidence(principal.subject, organizationId, id, parsed.value.evidence[0], requestId);
           return data ? send(res, 201, { data, requestId }) : send(res, 409, { error: "evidence_already_exists", requestId });
         }
         if (parts.length === 4 && parts[3] === "matches" && req.method === "POST") {
@@ -180,7 +186,7 @@ const server = http.createServer(async (req, res) => {
             inputFingerprint,
             catalogueFingerprint,
             results: matches
-          });
+          }, requestId);
           return send(res, 201, { data: run, matches, requestId });
         }
         return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
