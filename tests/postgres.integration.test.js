@@ -132,8 +132,7 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   await assert.rejects(() => store.listOpportunities({ deadlineFrom: "2027-02-30" }), /valid YYYY-MM-DD/);
   const nlnet = await store.getOpportunity("nlnet-open-call-2027-01");
   assert.equal(nlnet.funder, "NLnet Foundation");
-  assert.equal(typeof nlnet.summary, "string");
-  assert.ok(nlnet.summary.length > 0, "PostgreSQL catalogue mapping must preserve source summary text");
+  assert.equal(nlnet.summary, "Funding for open-source internet infrastructure, privacy-enhancing technologies, security, and collaborative research. Applicants should verify the selected fund's current eligibility rules and call timetable.");
   assert.equal(nlnet.verificationStatus, "unverified");
   assert.equal(nlnet.minGrantEur, 5000);
   assert.equal(nlnet.sourceUrl, "https://nlnet.nl/propose/");
