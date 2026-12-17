@@ -14,6 +14,7 @@ import { createOidcVerifier, authenticateBearer } from "./oidc.js";
 import { listSourceReviewQueue, countSourceReviewQueue, decideSourceReview } from "./review-queue.js";
 import { listSourceReviewHistory } from "./source-review-history.js";
 import { getSourceReviewSummary } from "./source-review-summary.js";
+import { getSourceReviewSnapshot } from "./source-review-snapshot.js";
 import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -186,6 +187,14 @@ const server = http.createServer(async (req, res) => {
         if (req.method === "GET" && url.pathname === "/api/source-reviews/summary") {
           const summary = await getSourceReviewSummary(sourceReviewPool);
           return send(res, 200, { data: summary, requestId });
+        }
+        const snapshotParts = url.pathname.split("/").filter(Boolean);
+        if (req.method === "GET" && snapshotParts.length === 5 &&
+            snapshotParts[0] === "api" && snapshotParts[1] === "source-reviews" && snapshotParts[3] === "snapshots") {
+          const opportunityId = decodeURIComponent(snapshotParts[2]);
+          const snapshotId = decodeURIComponent(snapshotParts[4]);
+          const snapshot = await getSourceReviewSnapshot(sourceReviewPool, opportunityId, snapshotId);
+          return send(res, 200, { data: snapshot, requestId });
         }
         const historyParts = url.pathname.split("/").filter(Boolean);
         if (req.method === "GET" && historyParts.length === 4 &&
@@ -398,6 +407,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "ENOENT") return send(res, 404, { error: "not_found", requestId });
     if (error.code === "ORGANIZATION_ACCESS_DENIED") return send(res, 403, { error: "organization_access_denied", requestId });
     if (error.code === "OPPORTUNITY_NOT_FOUND") return send(res, 404, { error: "opportunity_not_found", requestId });
+    if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
     if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });

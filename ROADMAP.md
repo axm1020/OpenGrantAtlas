@@ -52,3 +52,6 @@ This roadmap describes implementation status in the repository, not a promise of
 ## Release principle
 
 Do not market a roadmap item as shipped until code, automated tests, operational configuration, and deployment evidence all exist.
+
+
+- Curator evidence inspection endpoint for retrieving the exact immutable source snapshot associated with a review event.

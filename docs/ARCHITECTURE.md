@@ -25,6 +25,7 @@ PostgreSQL tenant routes additionally require a configured OIDC issuer, audience
 - `src/source-review-auth.js`: fail-closed exact-subject allowlist for OIDC curator access.
 - `src/source-review-history.js`: read-only, paginated append-only review history joined to immutable source snapshot provenance.
 - `src/source-review-summary.js`: read-only curator operational aggregates for queue workload, source health, and verification freshness.
+- `src/source-review-snapshot.js`: opportunity-scoped read-only access to the exact immutable source snapshot used during curator review.
 - `public/`: responsive opportunity catalogue, filters, pagination, and project-fit interface.
 
 ## Curator source-review operations
@@ -34,6 +35,10 @@ The curator API is available only in PostgreSQL mode with the dedicated reviewer
 ## Curator operations summary
 
 `GET /api/source-reviews/summary` uses the dedicated reviewer connection to aggregate pending/reviewed/dismissed work, due reviews, source-health categories, factual-verification states, and pending counts by reason. It is OIDC allowlist protected and read-only; it does not change catalogue facts or verification state.
+
+## Curator source evidence inspection
+
+Curators can retrieve a stored source snapshot only through the authenticated reviewer API and only when the snapshot belongs to the requested opportunity. The response includes the immutable hash, source URL, capture time, extraction version, and stored extracted content. Snapshot content is returned as data, not rendered as trusted HTML; it remains untrusted source material.
 
 ## Tenant request flow
 

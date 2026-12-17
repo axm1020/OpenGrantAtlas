@@ -136,6 +136,9 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     const reviewHistory = await fetch(`${base}/api/source-reviews/sample/history`);
     assert.equal(reviewHistory.status, 503);
     assert.equal((await reviewHistory.json()).error, "source_review_storage_not_configured");
+    const reviewSnapshot = await fetch(`${base}/api/source-reviews/sample/snapshots/123e4567-e89b-42d3-a456-426614174000`);
+    assert.equal(reviewSnapshot.status, 503);
+    assert.equal((await reviewSnapshot.json()).error, "source_review_storage_not_configured");
     const reviewSummary = await fetch(`${base}/api/source-reviews/summary`);
     assert.equal(reviewSummary.status, 503);
     assert.equal((await reviewSummary.json()).error, "source_review_storage_not_configured");
