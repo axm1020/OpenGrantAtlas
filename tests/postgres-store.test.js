@@ -150,6 +150,7 @@ test("consortium invitation migration binds acceptance to current tenant consent
   assert.match(sql, /ALTER TABLE need_consortium_invitation_events FORCE ROW LEVEL SECURITY/);
   assert.match(sql, /SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp/);
   assert.match(sql, /REVOKE ALL ON FUNCTION is_current_consortium_consent\(uuid, uuid, uuid\) FROM PUBLIC/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION is_current_consortium_consent_for_source\(uuid, uuid, uuid, uuid\) FROM PUBLIC/);
   assert.match(sql, /nullif\(current_setting\('app\.organization_id', true\), ''\)::uuid = ANY\(c\.audience_organization_ids\)/);
   const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
   assert.match(grants, /GRANT SELECT, INSERT ON need_consortium_invitation_events TO opengrant_runtime/);
