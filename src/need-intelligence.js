@@ -36,7 +36,26 @@ const CONCEPT_ALIASES = Object.freeze({
 
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const cleanText = value => typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/g, " ") : "";
-const uniqueStrings = values => [...new Set(values.map(value => cleanText(value).toLowerCase()).filter(Boolean))].sort();
+function canonicalizeConceptText(value) {
+  let normalized = cleanText(value).toLowerCase();
+  const aliases = Object.entries(CONCEPT_ALIASES)
+    .flatMap(([canonical, values]) => values.map(alias => [alias.toLowerCase(), canonical]))
+    .sort((a, b) => b[0].length - a[0].length);
+  for (const [alias, canonical] of aliases) {
+    const pattern = new RegExp("(^|[^\\p{L}\\p{N}])" + alias.replace(/ /g, "\\s+") + "(?=$|[^\\p{L}\\p{N}])", "giu");
+    normalized = normalized.replace(pattern, "$1" + canonical);
+  }
+  return normalized;
+}
+function canonicalCategory(value) {
+  const normalized = cleanText(value).toLowerCase();
+  if (NEED_CATEGORIES.includes(normalized)) return normalized;
+  for (const [canonical, aliases] of Object.entries(CATEGORY_ALIASES)) {
+    if (aliases.some(alias => cleanText(alias).toLowerCase() === normalized)) return canonical;
+  }
+  return null;
+}
+const uniqueStrings = values => [...new Set(values.map(canonicalizeConceptText).filter(Boolean))].sort();
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const round = value => Math.round((value + Number.EPSILON) * 1000) / 1000;
 
