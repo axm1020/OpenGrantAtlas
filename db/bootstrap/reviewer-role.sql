@@ -30,3 +30,11 @@ GRANT EXECUTE ON FUNCTION can_access_shared_need(uuid, uuid) TO opengrant_review
 GRANT UPDATE (review_status, reviewed_by, reviewed_at, review_note)
   ON need_evidence TO opengrant_reviewer;
 GRANT INSERT ON need_evidence_review_events TO opengrant_reviewer;
+
+-- Curators independently review extracted funding signals and publish verified projections.
+GRANT SELECT ON opportunity_signal_candidates TO opengrant_reviewer;
+GRANT UPDATE (review_status, reviewed_by, reviewed_at, review_note)
+  ON opportunity_signal_candidates TO opengrant_reviewer;
+GRANT SELECT, INSERT ON opportunity_signal_review_events TO opengrant_reviewer;
+GRANT SELECT, INSERT ON opportunity_signals TO opengrant_reviewer;
+GRANT UPDATE (is_current) ON opportunity_signals TO opengrant_reviewer;
