@@ -567,7 +567,7 @@ export class PostgresStore {
 
   async listNeedSharingConsents(principalId, organizationId, needId) {
     assertUuid(needId, "need");
-    return this.withTenant(principalId, organizationId, "read", async client => {
+    return this.withTenant(principalId, organizationId, "administer", async client => {
       const need = await client.query(
         "SELECT id FROM unfunded_needs WHERE organization_id = $1 AND id = $2",
         [organizationId, needId]
