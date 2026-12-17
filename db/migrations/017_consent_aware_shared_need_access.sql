@@ -193,6 +193,7 @@ END;
 
 CREATE TABLE need_consortium_invitation_current (
   invitation_id uuid PRIMARY KEY,
+  event_id uuid NOT NULL UNIQUE REFERENCES need_consortium_invitation_events(id) ON DELETE RESTRICT,
   source_organization_id uuid NOT NULL,
   need_id uuid NOT NULL,
   consent_event_id uuid NOT NULL,
@@ -226,18 +227,19 @@ CREATE FUNCTION refresh_need_consortium_invitation_projection() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
 BEGIN
   INSERT INTO need_consortium_invitation_current
-    (invitation_id, source_organization_id, need_id, consent_event_id,
+    (invitation_id, event_id, source_organization_id, need_id, consent_event_id,
      recipient_organization_id, action, invitation_expires_at, event_created_at, updated_at)
   VALUES
-    (NEW.invitation_id, NEW.source_organization_id, NEW.need_id, NEW.consent_event_id,
+    (NEW.invitation_id, NEW.id, NEW.source_organization_id, NEW.need_id, NEW.consent_event_id,
      NEW.recipient_organization_id, NEW.action, NEW.invitation_expires_at, NEW.created_at, now())
   ON CONFLICT (invitation_id) DO UPDATE SET
+    event_id = EXCLUDED.event_id,
     action = EXCLUDED.action,
     event_created_at = EXCLUDED.event_created_at,
     updated_at = now()
   WHERE EXCLUDED.event_created_at > need_consortium_invitation_current.event_created_at
      OR (EXCLUDED.event_created_at = need_consortium_invitation_current.event_created_at
-         AND EXCLUDED.action > need_consortium_invitation_current.action);
+         AND EXCLUDED.event_id > need_consortium_invitation_current.event_id);
   RETURN NEW;
 END;
 ';
@@ -246,10 +248,10 @@ CREATE TRIGGER need_consortium_invitation_projection_refresh
   FOR EACH ROW EXECUTE FUNCTION refresh_need_consortium_invitation_projection();
 
 INSERT INTO need_consortium_invitation_current
-  (invitation_id, source_organization_id, need_id, consent_event_id,
+  (invitation_id, event_id, source_organization_id, need_id, consent_event_id,
    recipient_organization_id, action, invitation_expires_at, event_created_at, updated_at)
 SELECT DISTINCT ON (invitation_id)
-       invitation_id, source_organization_id, need_id, consent_event_id,
+       invitation_id, id, source_organization_id, need_id, consent_event_id,
        recipient_organization_id, action, invitation_expires_at, created_at, now()
   FROM need_consortium_invitation_events
  ORDER BY invitation_id, created_at DESC, id DESC;
