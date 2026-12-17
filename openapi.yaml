@@ -478,6 +478,20 @@ paths:
         '403': { description: Only the source organization owner or admin may revoke an invitation. }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Invitation is already resolved or idempotency key was reused. }
+  /api/network/insights:
+    get:
+      tags: [Needs]
+      operationId: listPublicNetworkInsights
+      summary: Return privacy-preserving aggregate demand insights
+      description: Aggregates only active public-consent needs with verified evidence. Buckets require at least five distinct source organizations. Results contain coarse bands, no exact counts, organization identifiers, need identifiers, or arbitrary filters.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: Fixed-scope aggregate insights with minimum cohort suppression and coarse bands. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/shared-needs:
     get:
       tags: [Needs]
