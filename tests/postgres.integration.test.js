@@ -131,6 +131,16 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   assert.equal(monitored.rows[0].source_health_status, "reachable");
   assert.equal(monitored.rows[0].verification_status, "unverified");
   assert.equal(monitored.rows[0].last_source_http_status, 200);
+  const filteredCatalogue = await store.listOpportunities({
+    verification: "unverified",
+    sourceHealth: "reachable",
+    limit: 10
+  });
+  assert.ok(filteredCatalogue.data.some(item =>
+    item.id === monitor.results[0].id &&
+    item.verificationStatus === "unverified" &&
+    item.sourceHealthStatus === "reachable"
+  ));
   const publicRecord = await store.getOpportunity(monitor.results[0].id);
   assert.equal(publicRecord.sourceHealthStatus, "reachable");
   assert.equal(publicRecord.lastSourceHttpStatus, 200);
