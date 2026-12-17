@@ -12,13 +12,18 @@ END
 $bootstrap$;
 
 GRANT USAGE ON SCHEMA public TO opengrant_maintenance;
-GRANT SELECT ON opportunities, opportunity_snapshots TO opengrant_maintenance;
+GRANT SELECT ON opportunities, opportunity_snapshots, opportunity_review_events TO opengrant_maintenance;
 GRANT UPDATE (
   source_health_status,
   last_source_check_at,
   last_source_http_status,
   verification_status,
   last_verified_at,
-  next_review_at
+  next_review_at,
+  source_review_status,
+  source_review_reason,
+  source_reviewed_by,
+  source_reviewed_at,
+  source_review_notes
 ) ON opportunities TO opengrant_maintenance;
-GRANT INSERT ON opportunity_snapshots TO opengrant_maintenance;
+GRANT INSERT ON opportunity_snapshots, opportunity_review_events TO opengrant_maintenance;
