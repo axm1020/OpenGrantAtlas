@@ -31,6 +31,16 @@ When the server is started with `STORAGE_DRIVER=postgres`, it enables the tenant
 
 The API verifies the bearer token's signature, issuer, audience, expiry, and subject. PostgreSQL then independently checks the subject's organization membership and role. Routes include project listing/creation, project retrieval, HTTPS evidence registration, and persisted matching runs. Matching snapshots the project input fingerprint and algorithm version.
 
+## Runtime database role bootstrap
+
+Run `db/bootstrap/runtime-role.sql` once with a privileged database administrator after migrations. Then grant the non-login role to the dedicated application login:
+
+```sql
+GRANT opengrant_runtime TO opengrant_app;
+```
+
+Replace `opengrant_app` with the actual login role. That login must not own protected tables, must not be a superuser, and must not have `BYPASSRLS`. The runtime role is deliberately non-login and receives only the table privileges required by the adapter. Keep the migration owner and application login separate.
+
 ## Deployment requirements
 
 - Use a dedicated runtime database role that is not a superuser, does not own protected tables, and has no `BYPASSRLS` attribute.
