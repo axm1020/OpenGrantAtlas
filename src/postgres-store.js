@@ -255,7 +255,7 @@ export class PostgresStore {
       this.pool.query(
         `${OPPORTUNITY_SELECT} ${filters}
           ORDER BY ${orderBy}
-          LIMIT $6 OFFSET $7`,
+          LIMIT $8 OFFSET $9`,
         [q, state, verified, health, applicant, from, to, safeLimit, safeOffset]
       ),
       this.pool.query(
