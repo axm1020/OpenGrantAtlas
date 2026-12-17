@@ -117,6 +117,13 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
       body: "{}"
     });
     assert.equal(wrongContentType.status, 415);
+
+    const oversized = await fetch(`${base}/api/match`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ description: "x".repeat(40_000) })
+    });
+    assert.equal(oversized.status, 413);
   } finally {
     child.kill("SIGTERM");
     await new Promise(resolve => {
