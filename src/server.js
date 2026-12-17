@@ -47,25 +47,32 @@ const WINDOW_MS = 60_000;
 const LIMIT = 60;
 const MAX_BUCKETS = 10_000;
 
-function rateLimited(ip) {
+function rateLimitRetryAfter(ip) {
   const now = performance.now();
   const entry = buckets.get(ip);
   if (entry && now - entry.start < WINDOW_MS) {
     entry.count += 1;
-    return entry.count > LIMIT;
+    return entry.count > LIMIT
+      ? Math.max(1, Math.ceil((entry.start + WINDOW_MS - now) / 1_000))
+      : 0;
   }
 
   if (entry) buckets.delete(ip);
   if (buckets.size >= MAX_BUCKETS) {
+    let earliestExpiry = Number.POSITIVE_INFINITY;
     for (const [key, value] of buckets) {
-      if (now - value.start >= WINDOW_MS) buckets.delete(key);
+      const expiresAt = value.start + WINDOW_MS;
+      if (expiresAt <= now) buckets.delete(key);
+      else earliestExpiry = Math.min(earliestExpiry, expiresAt);
     }
     // Fail closed rather than evicting an active bucket and allowing limit bypass.
-    if (buckets.size >= MAX_BUCKETS) return true;
+    if (buckets.size >= MAX_BUCKETS) {
+      return Math.max(1, Math.ceil((earliestExpiry - now) / 1_000));
+    }
   }
 
   buckets.set(ip, { start: now, count: 1 });
-  return false;
+  return 0;
 }
 function send(res, status, payload, extra = {}) {
   res.writeHead(status, {
@@ -109,7 +116,8 @@ const server = http.createServer(async (req, res) => {
   const requestId = randomUUID();
   res.setHeader("x-request-id", requestId);
   const ip = req.socket.remoteAddress || "unknown";
-  if (rateLimited(ip)) return send(res, 429, { error: "rate_limit_exceeded", requestId }, { "retry-after": "60" });
+  const retryAfter = rateLimitRetryAfter(ip);
+  if (retryAfter) return send(res, 429, { error: "rate_limit_exceeded", requestId }, { "retry-after": String(retryAfter) });
 
   let url;
   try { url = new URL(req.url, "http://localhost"); }
@@ -304,6 +312,7 @@ const server = http.createServer(async (req, res) => {
     if (error instanceof URIError) return send(res, 400, { error: "malformed_path_encoding", requestId });
     if (error.code === "ENOENT") return send(res, 404, { error: "not_found", requestId });
     if (error.code === "ORGANIZATION_ACCESS_DENIED") return send(res, 403, { error: "organization_access_denied", requestId });
+    if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
     if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
     if (error.code === "23505") return send(res, 409, { error: "resource_conflict", requestId });
     if (error instanceof TypeError) return send(res, 400, { error: "invalid_request", requestId });
