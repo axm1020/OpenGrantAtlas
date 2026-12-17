@@ -62,3 +62,26 @@ test("defaults missing source metadata safely and bounds new filter values", () 
   );
   assert.equal(result.count, 0);
 });
+
+
+test("supports deterministic deadline, update, and name sorting", () => {
+  const records = [
+    { id: "c", name: "Zeta", status: "open", deadline: "2027-03-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" },
+    { id: "a", name: "Alpha", status: "open", deadline: "2027-01-01T00:00:00Z", updatedAt: "2026-12-03T00:00:00Z" },
+    { id: "b", name: "Beta", status: "open", deadline: null, updatedAt: "2026-12-02T00:00:00Z" }
+  ];
+  assert.deepEqual(queryOpportunities(records, new URLSearchParams("sort=deadline_asc")).data.map(x => x.id), ["a", "c", "b"]);
+  assert.deepEqual(queryOpportunities(records, new URLSearchParams("sort=deadline_desc")).data.map(x => x.id), ["c", "a", "b"]);
+  assert.deepEqual(queryOpportunities(records, new URLSearchParams("sort=updated_desc")).data.map(x => x.id), ["a", "b", "c"]);
+  assert.deepEqual(queryOpportunities(records, new URLSearchParams("sort=name_asc")).data.map(x => x.id), ["a", "b", "c"]);
+});
+
+test("falls back to the safe default for unsupported sort expressions", () => {
+  const records = [
+    { id: "b", name: "B", deadline: "2027-02-01" },
+    { id: "a", name: "A", deadline: "2027-01-01" }
+  ];
+  const result = queryOpportunities(records, new URLSearchParams("sort=created_by_sql"));
+  assert.equal(result.sort, "deadline_asc");
+  assert.deepEqual(result.data.map(x => x.id), ["a", "b"]);
+});
