@@ -48,6 +48,7 @@ This roadmap describes implementation status in the repository, not a promise of
 - [ ] Expand US agency-specific deviations and award-term ingestion; maintain effective dates and regulatory change history.
 - [ ] Expand UK local guidance, grant agreement clauses, and recipient-side obligation extraction without misattributing grant-maker duties to recipients.
 - [x] Persist compliance workspaces and task ownership, due dates, effort/cost estimates, versioned status updates, tenant isolation, and audit events.
+- [x] Provide tenant-scoped compliance operations metrics, upcoming deadline counts, overdue work queue, and task-status breakdown.
 - [ ] Add scheduled reminders, evidence attachment/version management, and configurable multi-step approval workflow.
 - [ ] Validate rulesets with grant administrators, auditors, and recipient organisations before production compliance use.
 
