@@ -45,7 +45,7 @@ export function validateSourceUrl(value) {
 export async function resolvePublicIpv4(hostname, lookup = dnsLookup) {
   const addresses = await lookup(hostname, { all: true, verbatim: true });
   const ipv4 = addresses.filter(entry => entry.family === 4);
-  if (!ipv4.length || addresses.some(entry => entry.family !== 4 || !isPublicIpv4(entry.address))) {
+  if (!ipv4.length || ipv4.some(entry => !isPublicIpv4(entry.address))) {
     throw new Error("source_host_resolves_to_non_public_address");
   }
   return ipv4[0].address;
