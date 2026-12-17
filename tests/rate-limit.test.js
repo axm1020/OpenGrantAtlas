@@ -56,3 +56,14 @@ test("rejects invalid configuration and keys", () => {
   const limiter = createFixedWindowRateLimiter();
   assert.throws(() => limiter.consume(""), /rate-limit key/);
 });
+
+test("independent limiter instances maintain separate traffic-class budgets", () => {
+  const api = createFixedWindowRateLimiter({ limit: 1, now: () => 0 });
+  const assets = createFixedWindowRateLimiter({ limit: 2, now: () => 0 });
+
+  assert.equal(assets.consume("client-a"), 0);
+  assert.equal(assets.consume("client-a"), 0);
+  assert.equal(assets.consume("client-a"), 60);
+  assert.equal(api.consume("client-a"), 0);
+  assert.equal(api.consume("client-a"), 60);
+});
