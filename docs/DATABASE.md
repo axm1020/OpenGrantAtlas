@@ -19,6 +19,18 @@ Every tenant operation runs in one checked-out connection and one transaction. T
 
 Database row policies independently verify both the organization context and a matching membership for the current principal. Read access is available to members; project and evidence writes require owner/admin/editor; project deletion is restricted to owner/admin. Match runs are append-only through the adapter's contract.
 
+## Tenant API
+
+When the server is started with `STORAGE_DRIVER=postgres`, it enables the tenant project routes and requires OIDC configuration:
+
+- `OIDC_ISSUER` — exact HTTPS issuer expected in JWT claims.
+- `OIDC_AUDIENCE` — API audience expected in JWT claims.
+- `OIDC_JWKS_URL` — HTTPS JWKS endpoint used for RS256 signature verification.
+- `DATABASE_URL` — PostgreSQL connection string.
+- `x-organization-id` — selected organization UUID; this is only a selector, never proof of access.
+
+The API verifies the bearer token's signature, issuer, audience, expiry, and subject. PostgreSQL then independently checks the subject's organization membership and role. Routes include project listing/creation, project retrieval, HTTPS evidence registration, and persisted matching runs. Matching snapshots the project input fingerprint and algorithm version.
+
 ## Deployment requirements
 
 - Use a dedicated runtime database role that is not a superuser, does not own protected tables, and has no `BYPASSRLS` attribute.
