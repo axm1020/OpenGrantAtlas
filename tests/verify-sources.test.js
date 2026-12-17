@@ -125,7 +125,7 @@ test("reuses prior immutable snapshot on 304 without creating duplicate snapshot
   const pool = {
     async query(sql) {
       if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-304", source_url: "https://funding.example.org" }] };
-      if (sql.includes("SELECT content_hash, extracted_content")) return { rows: [prior] };
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [prior] };
       return { rows: [] };
     },
     async connect() { return client; }
