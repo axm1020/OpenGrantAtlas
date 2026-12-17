@@ -192,6 +192,12 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   );
   assert.equal(consortiumGrant.sharing_scope, "consortium");
   assert.deepEqual(consortiumGrant.audience_organization_ids, [orgTwo]);
+  const consentProjectionGranted = await admin.query(
+    "SELECT action, consent_event_id FROM need_consortium_consent_current WHERE source_organization_id = $1 AND need_id = $2",
+    [orgOne, created.id]
+  );
+  assert.equal(consentProjectionGranted.rows[0].action, "granted");
+  assert.equal(consentProjectionGranted.rows[0].consent_event_id, consortiumGrant.id);
   const invitationKey = "123e4567-e89b-42d3-a456-426614174085";
   const invitation = await store.inviteNeedConsortiumPartner(
     "user-one", orgOne, created.id, consortiumGrant.id, orgTwo, invitationKey, "123e4567-e89b-42d3-a456-426614174084"
@@ -242,6 +248,11 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
     "user-one", orgOne, created.id, "consortium", "123e4567-e89b-42d3-a456-426614174078"
   );
   assert.equal(consortiumRevoke.action, "revoked");
+  const consentProjectionRevoked = await admin.query(
+    "SELECT action FROM need_consortium_consent_current WHERE source_organization_id = $1 AND need_id = $2",
+    [orgOne, created.id]
+  );
+  assert.equal(consentProjectionRevoked.rows[0].action, "revoked");
   await assert.rejects(
     () => runtime.query("UPDATE need_sharing_consent_events SET action = 'granted'"),
     /permission denied/
