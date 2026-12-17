@@ -96,7 +96,7 @@ async function readJson(req, maxBytes = 32_768) {
     chunks.push(chunk);
   }
   try {
-    const body = Buffer.concat(chunks, size).toString("utf8");
+    const body = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size));
     return JSON.parse(body);
   } catch {
     const error = new Error("invalid_json");
