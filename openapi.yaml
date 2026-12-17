@@ -272,6 +272,48 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Evidence reference was already reviewed. }
         '422': { description: Invalid evidence review decision. }
+  /api/need-evidence/review-queue:
+    get:
+      tags: [Needs]
+      operationId: listNeedEvidenceReviewQueue
+      summary: List pending need evidence for independent curators
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Pending evidence references with organization and need context. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Authenticated principal is not in the curator allowlist. }
+        '503': { description: Curator database connection is not configured. }
+  /api/need-evidence/{evidenceId}/review:
+    patch:
+      tags: [Needs]
+      operationId: decideNeedEvidenceReview
+      summary: Record an independent evidence verification decision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, note]
+              properties:
+                decision: { type: string, enum: [verified, disputed, rejected] }
+                note: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '200': { description: Immutable evidence review decision. }
+        '400': { description: Missing or invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Authenticated principal is not in the curator allowlist. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Evidence was already reviewed or idempotency key was reused. }
+        '422': { description: Invalid evidence review decision. }
+        '503': { description: Curator database connection is not configured. }
   /api/needs:
     get:
       tags: [Needs]
