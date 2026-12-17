@@ -1,5 +1,13 @@
 import { Pool } from "pg";
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function assertUuid(value, label) {
+  if (typeof value !== "string" || !UUID_PATTERN.test(value)) {
+    throw new TypeError(`A valid ${label} UUID is required`);
+  }
+}
+
 const REQUIRED_ROLE = Object.freeze({
   read: new Set(["owner", "admin", "editor", "viewer"]),
   write: new Set(["owner", "admin", "editor"]),
@@ -37,9 +45,7 @@ export class PostgresStore {
     if (typeof principalId !== "string" || !principalId.trim() || principalId.length > 255) {
       throw new TypeError("A verified principal ID is required");
     }
-    if (typeof organizationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(organizationId)) {
-      throw new TypeError("A valid organization UUID is required");
-    }
+    assertUuid(organizationId, "organization");
     if (!REQUIRED_ROLE[capability]) throw new TypeError("Unknown tenant capability");
 
     const client = await this.pool.connect();
@@ -127,6 +133,7 @@ export class PostgresStore {
   }
 
   async getProject(principalId, organizationId, projectId) {
+    assertUuid(projectId, "project");
     return this.withTenant(principalId, organizationId, "read", async client => {
       const result = await client.query(
         `SELECT id, organization_id, created_by, name, description, applicant_type,
@@ -153,6 +160,7 @@ export class PostgresStore {
   }
 
   async addProjectEvidence(principalId, organizationId, projectId, evidence) {
+    assertUuid(projectId, "project");
     return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(
         `INSERT INTO project_evidence
@@ -168,6 +176,7 @@ export class PostgresStore {
   }
 
   async listProjectEvidence(principalId, organizationId, projectId) {
+    assertUuid(projectId, "project");
     return this.withTenant(principalId, organizationId, "read", async client => {
       const result = await client.query(
         `SELECT id, evidence_type, title, reference_url, content_hash, reviewed_by, reviewed_at, created_at
@@ -181,6 +190,7 @@ export class PostgresStore {
   }
 
   async recordMatchRun(principalId, organizationId, projectId, record) {
+    assertUuid(projectId, "project");
     return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(
         `INSERT INTO match_runs
