@@ -9,10 +9,11 @@ import { OpportunityStore } from "./store.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
+const seedPath = resolve(root, "data/opportunities.json");
 const dataPath = resolve(root, process.env.OPPORTUNITIES_DATA_FILE || "data/runtime/opportunities.json");
 const store = new OpportunityStore(dataPath);
 await store.init();
-const seed = JSON.parse(await readFile(dataPath, "utf8"));
+const seed = JSON.parse(await readFile(seedPath, "utf8"));
 for (const item of seed) {
   const checked = validateOpportunity(item);
   if (checked.ok && !(await store.get(checked.value.id))) await store.upsert(checked.value);
