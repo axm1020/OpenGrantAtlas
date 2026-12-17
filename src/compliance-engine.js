@@ -65,16 +65,18 @@ export function assessGrantCompliance(input = {}) {
     if (value.owner !== undefined && (typeof value.owner !== "string" || value.owner.trim().length > 120)) errors.push(`taskStatuses.${ruleId}_invalid_owner`);
     if (value.dueDate !== undefined && (typeof value.dueDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value.dueDate) || !Number.isFinite(Date.parse(value.dueDate + "T00:00:00Z")) || new Date(value.dueDate + "T00:00:00Z").toISOString().slice(0,10) !== value.dueDate)) errors.push(`taskStatuses.${ruleId}_invalid_due_date`);
     for (const key of ["estimatedHours", "hourlyRate"]) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isFinite(value[key]) || value[key] < 0 || value[key] > 1000000000)) errors.push(`taskStatuses.${ruleId}_invalid_${key}`);
+    if (value.hourlyRate !== undefined && value.estimatedHours === undefined) errors.push(`taskStatuses.${ruleId}_effort_hours_required_for_hourly_rate`);
   }
   if (errors.length) return { ok: false, errors };
 
   const ruleset = COMPLIANCE_RULESETS[input.jurisdiction];
   const context = input.context ?? {};
   if (input.jurisdiction === "UK_GOVERNMENT") {
-    if (!["general_grant", "formula_grant", "grant_in_aid", "unknown"].includes(context.awardType)) {
+    const awardType = context.awardType ?? "unknown";
+    if (!["general_grant", "formula_grant", "grant_in_aid", "unknown"].includes(awardType)) {
       return { ok: false, errors: ["unsupported_uk_award_type"] };
     }
-    if (context.awardType === "formula_grant" || context.awardType === "grant_in_aid") {
+    if (awardType === "formula_grant" || awardType === "grant_in_aid") {
       return {
         ok: true,
         ruleset: ruleset.title,
@@ -86,7 +88,7 @@ export function assessGrantCompliance(input = {}) {
         notice: "The selected award type is outside the detailed general-grants minimum-requirements guidance represented here. GovS 015 and other framework or local requirements may still apply; confirm the correct route with the grant-making body."
       };
     }
-    if (context.awardType === "unknown" || !context.awardType) {
+    if (awardType === "unknown") {
       return {
         ok: true,
         ruleset: ruleset.title,
