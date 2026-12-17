@@ -311,12 +311,14 @@ const server = http.createServer(async (req, res) => {
           const body = await readJson(req, 8_192);
           const statuses = ["complete","in_progress","missing","not_applicable"];
           const errors = [];
+          if (!body || typeof body !== "object" || Array.isArray(body)) return send(res, 422, { error: "validation_failed", details: ["request_body_must_be_object"], requestId });
           if (!statuses.includes(body.status)) errors.push("valid_task_status_required");
           if (!Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1) errors.push("expected_version_required");
           if (body.owner !== undefined && body.owner !== null && (typeof body.owner !== "string" || body.owner.trim().length > 120)) errors.push("invalid_owner");
           if (body.dueDate !== undefined && body.dueDate !== null && (typeof body.dueDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(body.dueDate) || !Number.isFinite(Date.parse(body.dueDate + "T00:00:00Z")) || new Date(body.dueDate + "T00:00:00Z").toISOString().slice(0,10) !== body.dueDate)) errors.push("invalid_due_date");
           for (const key of ["estimatedHours","estimatedEffortCost"]) if (body[key] !== undefined && body[key] !== null && (typeof body[key] !== "number" || !Number.isFinite(body[key]) || body[key] < 0 || body[key] > 1000000000)) errors.push("invalid_" + key);
           if (body.currency !== undefined && body.currency !== null && (typeof body.currency !== "string" || !/^[A-Z]{3}$/.test(body.currency))) errors.push("invalid_currency");
+          if (body.estimatedEffortCost !== undefined && body.estimatedEffortCost !== null && (typeof body.currency !== "string" || !/^[A-Z]{3}$/.test(body.currency))) errors.push("currency_required_for_effort_cost");
           if (body.status === "not_applicable" && body.reviewerApprovedNotApplicable !== true) errors.push("reviewer_approval_required");
           if (errors.length) return send(res, 422, { error: "validation_failed", details: errors, requestId });
           const data = await postgresStore.updateComplianceTask(
