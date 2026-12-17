@@ -223,7 +223,7 @@ export class PostgresStore {
     }
   }
 
-  async listOpportunities({ query = "", status = "", verification = "", sourceHealth = "", applicantType = "", limit = 25, offset = 0 } = {}) {
+  async listOpportunities({ query = "", status = "", verification = "", sourceHealth = "", applicantType = "", sort = "deadline_asc", limit = 25, offset = 0 } = {}) {
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 25;
     const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     const q = String(query).trim().slice(0, 120);
@@ -231,6 +231,13 @@ export class PostgresStore {
     const verified = String(verification).trim().slice(0, 40);
     const health = String(sourceHealth).trim().slice(0, 40);
     const applicant = String(applicantType).trim().slice(0, 40);
+    const sortOrders = {
+      deadline_asc: "opportunity.deadline_at ASC NULLS LAST, opportunity.updated_at DESC, opportunity.id ASC",
+      deadline_desc: "opportunity.deadline_at DESC NULLS LAST, opportunity.updated_at DESC, opportunity.id ASC",
+      updated_desc: "opportunity.updated_at DESC, opportunity.id ASC",
+      name_asc: "lower(opportunity.name) ASC, opportunity.id ASC"
+    };
+    const orderBy = sortOrders[sort] || sortOrders.deadline_asc;
     const filters = `WHERE ($1 = '' OR (opportunity.name || ' ' || opportunity.summary || ' ' ||
             coalesce(funder.name, '') || ' ' || opportunity.source_note || ' ' ||
             array_to_string(opportunity.themes, ' ')) ILIKE '%' || $1 || '%')
@@ -241,7 +248,7 @@ export class PostgresStore {
     const [page, total] = await Promise.all([
       this.pool.query(
         `${OPPORTUNITY_SELECT} ${filters}
-          ORDER BY opportunity.deadline_at ASC NULLS LAST, opportunity.updated_at DESC, opportunity.id ASC
+          ORDER BY ${orderBy}
           LIMIT $6 OFFSET $7`,
         [q, state, verified, health, applicant, safeLimit, safeOffset]
       ),
@@ -259,7 +266,8 @@ export class PostgresStore {
       count,
       limit: safeLimit,
       offset: safeOffset,
-      hasMore: safeOffset + page.rows.length < count
+      hasMore: safeOffset + page.rows.length < count,
+      sort: sortOrders[sort] ? sort : "deadline_asc"
     };
   }
 
