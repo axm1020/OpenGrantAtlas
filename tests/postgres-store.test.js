@@ -130,6 +130,7 @@ test("need sharing consent migration is tenant-scoped, append-only, and owner/ad
   assert.match(sql, /ALTER TABLE need_sharing_consent_events FORCE ROW LEVEL SECURITY/);
   assert.match(sql, /unfunded_needs_private_until_consent CHECK \(sharing_scope = 'private'\)/);
   assert.match(sql, /m\.role IN \('owner', 'admin'\)/);
+  assert.match(sql, /need_sharing_consent_member_read[\s\S]*m\.role IN \('owner', 'admin'\)/);
   assert.match(sql, /sharing_scope = 'consortium'[\s\S]*cardinality\(audience_organization_ids\) BETWEEN 1 AND 50/);
   const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
   assert.match(grants, /GRANT SELECT, INSERT ON need_sharing_consent_events TO opengrant_runtime/);
