@@ -136,6 +136,8 @@ const server = http.createServer(async (req, res) => {
           const body = await readJson(req);
           const parsed = validateProject({ evidence: [body] });
           if (!parsed.ok || parsed.value.evidence.length !== 1) return send(res, 422, { error: "evidence_must_include_type_and_https_reference", requestId });
+          const project = await postgresStore.getProject(principal.subject, organizationId, id);
+          if (!project) return send(res, 404, { error: "not_found", requestId });
           const data = await postgresStore.addProjectEvidence(principal.subject, organizationId, id, parsed.value.evidence[0]);
           return data ? send(res, 201, { data, requestId }) : send(res, 409, { error: "evidence_already_exists", requestId });
         }
@@ -160,9 +162,23 @@ const server = http.createServer(async (req, res) => {
             match: scoreOpportunity(projectInput, opportunity)
           })).sort((a, b) => b.match.score - a.match.score);
           const inputFingerprint = createHash("sha256").update(JSON.stringify(projectInput)).digest("hex");
+          const catalogueSnapshot = opportunities.map(item => ({
+            id: item.id,
+            sourceUrl: item.sourceUrl,
+            name: item.name,
+            funder: item.funder,
+            themes: item.themes,
+            applicantTypes: item.applicantTypes,
+            requirements: item.requirements,
+            status: item.status,
+            lastChecked: item.lastChecked,
+            updatedAt: item.updatedAt
+          })).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+          const catalogueFingerprint = createHash("sha256").update(JSON.stringify(catalogueSnapshot)).digest("hex");
           const run = await postgresStore.recordMatchRun(principal.subject, organizationId, id, {
             algorithmVersion: "matching-v1",
             inputFingerprint,
+            catalogueFingerprint,
             results: matches
           });
           return send(res, 201, { data: run, matches, requestId });
