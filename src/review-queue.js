@@ -127,7 +127,7 @@ async function main() {
     if (command === "list") {
       const limit = args[0] === undefined ? 50 : Number(args[0]);
       const rows = await listSourceReviewQueue(pool, { limit });
-      process.stdout.write(JSON.stringify({ count: rows.length, items: rows }, null, 2) + "\\n");
+      process.stdout.write(JSON.stringify({ count: rows.length, items: rows }, null, 2) + "\n");
       return;
     }
     if (command === "decide") {
@@ -136,7 +136,7 @@ async function main() {
       const result = await decideSourceReview(pool, {
         opportunityId, decision: normalizedDecision, reviewer, notes: noteParts.join(" ")
       });
-      process.stdout.write(JSON.stringify(result) + "\\n");
+      process.stdout.write(JSON.stringify(result) + "\n");
       return;
     }
     throw new Error("Usage: node src/review-queue.js list [limit] | decide <opportunity-id> <reviewed|dismissed|reopen> <reviewer> <notes>");
@@ -147,7 +147,7 @@ async function main() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   main().catch(error => {
-    process.stderr.write(`source_review_failed: ${error.message}\\n`);
+    process.stderr.write(`source_review_failed: ${error.message}\n`);
     process.exitCode = 1;
   });
 }
