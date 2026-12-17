@@ -16,7 +16,7 @@ The tenant API is integrated into the HTTP server, but the catalogue is not yet 
 - `src/matching.js`: deterministic, explainable project-fit score; legal and geographic eligibility are not inferred.
 - `src/query.js`: bounded catalogue search, status filters, and pagination.
 - `src/store.js`: serialized atomic JSON persistence for curated opportunity records.
-- `src/postgres-store.js`: parameterized PostgreSQL access, transaction-local tenant context, role checks, evidence storage, and match history.
+- `src/postgres-store.js`: parameterized PostgreSQL access, transaction-local tenant context, role checks, evidence storage, match history, and hash-chained audit events.
 - `src/oidc.js`: RS256 JWT verification against an HTTPS JWKS endpoint with exact issuer/audience checks.
 - `src/migrate.js`: advisory-locked, checksummed, transactional schema migration runner.
 - `db/migrations`: relational schema, row-level tenant policies, and match catalogue fingerprints.
@@ -41,7 +41,7 @@ The matcher returns criterion-level reasons and explicit review blockers. Persis
 - the algorithm version;
 - a SHA-256 fingerprint of the project input;
 - a SHA-256 fingerprint of the opportunity catalogue state used;
-- the resulting match rows.
+- the resulting match rows. Project creation, evidence additions, and matching operations append a per-organization audit event in the same transaction.
 
 A match score is a prioritisation aid, not a legal eligibility decision or funding prediction.
 
