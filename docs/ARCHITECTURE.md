@@ -58,7 +58,7 @@ Tenant project creation, evidence registration, and match execution append audit
 4. Official sources, application destinations, and project evidence are normalized through public HTTPS URL validation; unsafe optional application links are discarded.
 5. Tenant access requires a verified identity and a database-verified organization membership.
 6. The runtime database role must not own protected tables or bypass RLS.
-7. Opportunity write endpoints remain disabled until maintainer authentication and an auditable review workflow are implemented.
+7. Public opportunity write endpoints remain disabled; the curator source-review API does not grant catalogue editing or maintainer publishing privileges.
 
 ## Known architecture gaps and release gates
 
