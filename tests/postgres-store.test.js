@@ -120,6 +120,20 @@ test("records match runs through the write capability, not viewer read access", 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+test("need sharing consent migration is tenant-scoped, append-only, and owner/admin controlled", async () => {
+  const sql = await readFile(resolve("db/migrations/015_need_sharing_consent_governance.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE need_sharing_consent_events/);
+  assert.match(sql, /UNIQUE \(organization_id, idempotency_key\)/);
+  assert.match(sql, /CREATE TRIGGER need_sharing_consent_events_immutable/);
+  assert.match(sql, /need_sharing_consent_events_are_append_only/);
+  assert.match(sql, /ALTER TABLE need_sharing_consent_events FORCE ROW LEVEL SECURITY/);
+  assert.match(sql, /m\.role IN \('owner', 'admin'\)/);
+  assert.match(sql, /sharing_scope = 'consortium'[\s\S]*cardinality\(audience_organization_ids\) BETWEEN 1 AND 50/);
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(grants, /GRANT SELECT, INSERT ON need_sharing_consent_events TO opengrant_runtime/);
+  assert.doesNotMatch(grants, /UPDATE[^;]*need_sharing_consent_events/);
+});
+
 test("database migration enforces tenant membership in row policies", async () => {
   const sql = await readFile(resolve("db/migrations/002_tenant_policy_hardening.sql"), "utf8");
   assert.match(sql, /projects_member_read[\s\S]*membership\.principal_id = current_setting\('app\.principal_id', true\)/);
