@@ -4,6 +4,8 @@ const count = document.querySelector("#count");
 let searchController = null;
 let requestSequence = 0;
 let searchTimer = null;
+const pageSize = 24;
+let currentOffset = 0;
 
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
@@ -55,13 +57,14 @@ function render(list) {
   }).join("") || "<p>No matching opportunities. Try a broader search.</p>";
 }
 
-async function loadOpportunities(query = search.value) {
+async function loadOpportunities(query = search.value, offset = 0) {
   const sequence = ++requestSequence;
+  currentOffset = Math.max(0, offset);
   searchController?.abort();
   searchController = new AbortController();
   cards.textContent = "Loading opportunities…";
 
-  const params = new URLSearchParams({ limit: "100" });
+  const params = new URLSearchParams({ limit: String(pageSize), offset: String(currentOffset) });
   if (query.trim()) params.set("q", query.trim());
   const verification = document.querySelector("#verificationFilter").value;
   const sourceHealth = document.querySelector("#sourceHealthFilter").value;
@@ -82,6 +85,11 @@ async function loadOpportunities(query = search.value) {
     if (sequence !== requestSequence) return;
     count.textContent = payload.count;
     render(payload.data);
+    const start = payload.count === 0 ? 0 : payload.offset + 1;
+    const end = Math.min(payload.offset + payload.data.length, payload.count);
+    document.querySelector("#pageStatus").textContent = payload.count ? `${start}–${end} of ${payload.count}` : "No results";
+    document.querySelector("#previousPage").disabled = payload.offset === 0;
+    document.querySelector("#nextPage").disabled = !payload.hasMore;
   } catch (error) {
     if (error.name === "AbortError" || sequence !== requestSequence) return;
     cards.textContent = "Could not load opportunities. Please retry later.";
@@ -91,11 +99,17 @@ async function loadOpportunities(query = search.value) {
 loadOpportunities();
 search.addEventListener("input", () => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => loadOpportunities(search.value), 250);
+  searchTimer = setTimeout(() => loadOpportunities(search.value, 0), 250);
 });
 for (const filter of ["#verificationFilter", "#sourceHealthFilter", "#applicantFilter", "#sortFilter"]) {
-  document.querySelector(filter).addEventListener("change", () => loadOpportunities());
+  document.querySelector(filter).addEventListener("change", () => loadOpportunities(search.value, 0));
 }
+document.querySelector("#previousPage").addEventListener("click", () =>
+  loadOpportunities(search.value, Math.max(0, currentOffset - pageSize))
+);
+document.querySelector("#nextPage").addEventListener("click", () =>
+  loadOpportunities(search.value, currentOffset + pageSize)
+);
 
 document.querySelector("#matchForm").addEventListener("submit", async event => {
   event.preventDefault();
