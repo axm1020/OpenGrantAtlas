@@ -8,7 +8,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/matching.js && node --check src/validation.js && node --check src/store.js && node --check src/query.js && node --check src/postgres-store.js && node --check src/migrate.js && node --check src/oidc.js && node --check src/provision-organization.js && node --check src/import-catalogue.js && node --check src/verify-sources.js && node --check src/review-queue.js && node --check public/app.js",
+    "check": "node --check src/server.js && node --check src/matching.js && node --check src/validation.js && node --check src/store.js && node --check src/query.js && node --check src/postgres-store.js && node --check src/migrate.js && node --check src/oidc.js && node --check src/provision-organization.js && node --check src/import-catalogue.js && node --check src/verify-sources.js && node --check src/review-queue.js && node --check src/source-review-auth.js && node --check public/app.js",
     "db:migrate": "node src/migrate.js",
     "test:postgres": "node --test tests/postgres.integration.test.js",
     "db:provision-org": "node src/provision-organization.js",
