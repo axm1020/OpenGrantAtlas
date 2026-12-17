@@ -305,7 +305,8 @@ export function rankFundingSignals(need, signals) {
   if (!isRecord(need) || !Array.isArray(signals)) return { ok: false, errors: ["need_and_signals_required"] };
   const ranked = signals.filter(signalEvidenceIsVerified).map(signal => {
     const themeFit = overlapRatio(need.requestedCapabilities || [], signal.priorityTags || []);
-    const categoryFit = (signal.sectors || []).map(x => cleanText(x).toLowerCase()).includes(need.category) ? 1 : 0;
+    const needCategory = canonicalCategory(need.category);
+    const categoryFit = needCategory && (signal.sectors || []).some(sector => canonicalCategory(sector) === needCategory) ? 1 : 0;
     const geographyFit = overlapRatio(need.geographies || [], signal.geographies || []);
     const globalFit = (signal.geographies || []).includes("GLOBAL") ? 1 : 0;
     const evidenceAgeDays = Number.isFinite(signal.evidenceAgeDays) ? Math.max(0, signal.evidenceAgeDays) : null;
