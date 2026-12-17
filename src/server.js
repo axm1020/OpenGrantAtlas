@@ -135,6 +135,7 @@ const server = http.createServer(async (req, res) => {
             verification: url.searchParams.get("verification") || "",
             sourceHealth: url.searchParams.get("sourceHealth") || "",
             applicantType: url.searchParams.get("applicantType") || "",
+            sort: url.searchParams.get("sort") || "deadline_asc",
             limit: queryInteger(url.searchParams.get("limit"), 25, 1, 100),
             offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
           });
