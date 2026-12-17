@@ -639,7 +639,7 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
 
   const completed = await store.updateComplianceTask("user-one", orgOne, created.id, loaded.tasks[0].id, {
     status: "complete", expectedVersion: 2
-  });
+  }, "req-compliance-task-complete");
   assert.equal(completed.version, 3);
   assert.equal(completed.owner, "Finance Lead", "omitted PATCH fields must preserve existing task metadata");
   assert.equal(completed.due_date, "2027-03-15");
@@ -671,6 +671,6 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
   const listing = await store.listComplianceAssessments("user-one", orgOne);
   assert.ok(listing.data.some(item => item.id === created.id && item.task_count === 1 && item.completed_count === 0));
   const audit = (await store.listAuditEvents("user-one", orgOne, { limit: 100 }))
-    .filter(item => ["req-compliance-create", "req-compliance-task-update"].includes(item.request_id));
+    .filter(item => ["req-compliance-create", "req-compliance-task-update", "req-compliance-task-complete"].includes(item.request_id));
   assert.deepEqual(audit.map(item => item.action), ["compliance.task_updated", "compliance.task_updated", "compliance.assessment_created"]);
 });
