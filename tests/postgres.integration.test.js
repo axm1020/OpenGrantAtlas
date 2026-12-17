@@ -126,7 +126,7 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
     urgency: 5,
     beneficiaryEstimate: null,
     budget: null,
-    sharingScope: "public",
+    sharingScope: "private",
     evidence: [{
       sourceUrl: "https://evidence.example.org/clinic-water-needs",
       contentHash: createHash("sha256").update("verified-source-snapshot").digest("hex"),
@@ -139,7 +139,7 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   const key = "123e4567-e89b-42d3-a456-426614174099";
   const created = await store.createUnfundedNeed("user-one", orgOne, input.value, key, "req-need-create");
   assert.equal(created.status, "submitted");
-  assert.equal(created.sharing_scope, "public");
+  assert.equal(created.sharing_scope, "private");
   assert.equal(created.evidence.length, 1);
   assert.equal(created.evidence[0].review_status, "pending");
   const replay = await store.createUnfundedNeed("user-one", orgOne, input.value, key, "req-need-replay");
