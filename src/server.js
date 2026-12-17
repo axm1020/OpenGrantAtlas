@@ -130,7 +130,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/")) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit") {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
