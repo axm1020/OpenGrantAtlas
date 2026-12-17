@@ -309,13 +309,49 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
         const organizationId = req.headers["x-organization-id"];
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
+        const consentCollection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents$/i);
+        const consentRevocation = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents\/(consortium|public)\/revoke$/i);
+        if (consentCollection && req.method === "GET") {
+          const data = await postgresStore.listNeedSharingConsents(principal.subject, organizationId, consentCollection[1]);
+          return send(res, 200, { data, requestId });
+        }
+        if (consentCollection && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const body = await readJson(req, 8_192);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || !["consortium", "public"].includes(body.sharingScope)
+            || typeof body.purpose !== "string" || body.purpose.trim().length < 20 || body.purpose.length > 1000
+            || typeof body.expiresAt !== "string" || !Number.isFinite(Date.parse(body.expiresAt))
+            || (body.sharingScope === "consortium" && !Array.isArray(body.audienceOrganizationIds))
+            || (body.sharingScope === "public" && body.audienceOrganizationIds !== undefined && !Array.isArray(body.audienceOrganizationIds))) {
+            return send(res, 422, { error: "invalid_need_sharing_consent", requestId });
+          }
+          const data = await postgresStore.grantNeedSharingConsent(
+            principal.subject, organizationId, consentCollection[1], body, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        if (consentRevocation && req.method === "POST") {
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const data = await postgresStore.revokeNeedSharingConsent(
+            principal.subject, organizationId, consentRevocation[1], consentRevocation[2], idempotencyKey, requestId
+          );
+          return send(res, 200, { data, requestId });
+        }
         if (url.pathname === "/api/needs" && req.method === "GET") {
           const page = await postgresStore.listUnfundedNeeds(principal.subject, organizationId, {
             limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
@@ -536,6 +572,10 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
+    if (error.code === "NEED_NOT_FOUND") return send(res, 404, { error: "need_not_found", requestId });
+    if (error.code === "NEED_NOT_SHAREABLE") return send(res, 409, { error: "need_not_shareable", requestId });
+    if (error.code === "NEED_SHARING_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "need_sharing_consent_not_active", requestId });
+    if (error.code === "NEED_SHARING_CONSENT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_EVIDENCE_NOT_FOUND") return send(res, 404, { error: "need_evidence_not_found", requestId });
     if (error.code === "NEED_EVIDENCE_ALREADY_REVIEWED") return send(res, 409, { error: "need_evidence_already_reviewed", requestId });
     if (error.code === "NEED_EVIDENCE_REVIEW_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
