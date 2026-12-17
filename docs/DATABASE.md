@@ -11,7 +11,7 @@ npm ci
 npm run db:migrate
 ```
 
-The migration runner uses a PostgreSQL advisory lock, records SHA-256 checksums, and refuses to silently accept edits to an already-applied migration.
+The migration runner uses a PostgreSQL advisory lock, applies each migration and its checksum record in one transaction, records SHA-256 checksums, and refuses to silently accept edits to an already-applied migration.
 
 ## Tenant transaction boundary
 
