@@ -7,7 +7,7 @@ function boundedInteger(value, fallback, min, max) {
   return Number.isSafeInteger(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
-function validateReviewInput({ opportunityId, reviewer, decision, notes = "" }) {
+function validateReviewInput({ opportunityId, reviewer, decision, notes = "", expectedSnapshotId }) {
   if (typeof opportunityId !== "string" || !opportunityId.trim() || opportunityId.length > 100) {
     throw new TypeError("A valid opportunity ID is required");
   }
@@ -17,7 +17,10 @@ function validateReviewInput({ opportunityId, reviewer, decision, notes = "" }) 
   if (!REVIEW_DECISIONS.has(decision)) throw new TypeError("Decision must be reviewed, dismissed, or reopened");
   if (typeof notes !== "string" || notes.length > 4000) throw new TypeError("Review notes must not exceed 4,000 characters");
   if (decision !== "reopened" && !notes.trim()) throw new TypeError("A review decision requires non-empty notes");
-  return { opportunityId: opportunityId.trim(), reviewer: reviewer.trim(), decision, notes: notes.trim() };
+  if (expectedSnapshotId !== undefined && (typeof expectedSnapshotId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(expectedSnapshotId))) {
+    throw new TypeError("Expected source snapshot ID must be a UUID");
+  }
+  return { opportunityId: opportunityId.trim(), reviewer: reviewer.trim(), decision, notes: notes.trim(), expectedSnapshotId };
 }
 
 function buildQueueFilters({ reason, sourceHealth, verification, q } = {}) {
@@ -116,6 +119,11 @@ export async function decideSourceReview(pool, input) {
       [opportunity.id]
     );
     const snapshotId = snapshot.rows[0]?.id ?? null;
+    if (review.expectedSnapshotId !== undefined && review.expectedSnapshotId !== snapshotId) {
+      const error = new Error("source_snapshot_changed_since_review_load");
+      error.code = "SOURCE_SNAPSHOT_CHANGED";
+      throw error;
+    }
     await client.query(
       `INSERT INTO opportunity_review_events
         (opportunity_id, source_snapshot_id, reviewer, decision, reason, notes)
