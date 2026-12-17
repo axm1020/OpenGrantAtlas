@@ -148,3 +148,6 @@ The allowlisted curator API uses `DATABASE_REVIEW_URL` and the non-login `opengr
 
 
 Curator decision requests include `expectedSnapshotId`, the immutable source snapshot ID shown when the reviewer opened the queue item. While holding the opportunity row lock, the API compares that value with the latest stored snapshot. A mismatch returns HTTP 409 (`source_snapshot_changed`) and rolls back without inserting a review event or changing review state. Clients must reload the queue and inspect the new snapshot before submitting another decision. The CLI remains available for controlled administrative operations without this browser-staleness precondition.
+
+
+Curator API decision requests must include a UUID `Idempotency-Key` header. The key is persisted as `opportunity_review_events.request_id` and protected by a partial unique index. An identical retry returns the original decision result without inserting a second event or repeating the state transition. A key reused with a different opportunity, reviewer, decision, notes, or evidence version returns HTTP 409 (`idempotency_key_reused`). Concurrent key collisions are normalized to the same conflict response. System-generated queue events and CLI invocations may leave the request key null or generate a one-shot UUID respectively.
