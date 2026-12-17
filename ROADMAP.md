@@ -30,6 +30,23 @@ This roadmap describes implementation status in the repository, not a promise of
 6. Run an independent security review and load test against the deployed environment; do not infer production readiness from CI alone.
 7. Expand matching beyond the current 5,000-record safety cap using versioned, database-side scoring before catalogue growth requires it.
 
+## Unfunded Opportunity Exchange
+
+- [x] Define evidence-governed demand-side need submissions, with private-by-default sharing and explicit scope.
+- [x] Add deterministic, explainable candidate clustering across category, geography, capability overlap, and problem text.
+- [x] Add verified-source-only funder signal alignment scoring; explicitly prohibit interpreting scores as award probability or proof of unannounced funding.
+- [x] Add draft funding-program concept generation with participant-consent and non-funded status safeguards.
+- [x] Add tenant-isolated PostgreSQL schema for needs, evidence references, organization capabilities, and draft program concepts.
+- [x] Add authenticated, idempotent need submission and tenant-scoped listing APIs; submitted evidence cannot self-verify.
+- [ ] Add independent curator verification and source-snapshot capture for need evidence.
+- [ ] Implement consent invitations, withdrawal, and auditable public/consortium sharing controls.
+- [ ] Implement privacy-preserving cross-tenant graph queries and minimum-cohort thresholds before global discovery.
+- [ ] Add partner capability discovery, invitations, acceptance, and conflict-of-interest declarations.
+- [ ] Persist and govern funding signals from official public sources with versioned snapshots and review.
+- [ ] Add human review UI for candidate clusters and draft program concepts.
+- [ ] Evaluate clustering precision/recall on a reviewed multilingual benchmark before enabling automated recommendations.
+- [ ] Validate market demand with funders, public agencies, universities, delivery organizations, and beneficiaries.
+
 ## Funding intelligence
 
 - Source adapters for funders and official programme pages.
