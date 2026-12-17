@@ -51,6 +51,10 @@ The matching endpoint accepts JSON with `themes`, `applicantType`, `openSource`,
 
 Catalogue create/update/publish endpoints remain disabled. The curator API changes review workflow metadata only and never edits grant amounts, deadlines, eligibility, or source facts. PostgreSQL mode requires running migrations and importing the catalogue with a privileged administrative connection before setting `STORAGE_DRIVER=postgres`. Tenant project endpoints require `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `OIDC_JWKS_URL`; they use a verified bearer token and `x-organization-id` membership checks. Curator endpoints additionally require `DATABASE_REVIEW_URL` for the dedicated `opengrant_reviewer` role and `SOURCE_REVIEWER_SUBJECTS` containing exact OIDC subject values.
 
+## API contract
+
+The versioned HTTP interface is described in [`openapi.yaml`](openapi.yaml) using OpenAPI 3.1. It covers public catalogue and matching routes, PostgreSQL/OIDC tenant routes, audit verification, and the OIDC allowlisted curator workflow. Keep this contract synchronized with `src/server.js`; configuration-dependent routes are documented as such and do not imply that external services are provisioned.
+
 ## Architecture and roadmap
 
 See [docs/DATABASE.md](docs/DATABASE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), and [SECURITY.md](SECURITY.md).
