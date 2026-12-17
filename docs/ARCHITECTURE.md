@@ -21,6 +21,7 @@ PostgreSQL tenant routes additionally require a configured OIDC issuer, audience
 - `src/oidc.js`: RS256 JWT verification against an HTTPS JWKS endpoint with exact issuer/audience checks.
 - `src/migrate.js`: advisory-locked, checksummed, transactional schema migration runner.
 - `src/import-catalogue.js`: privileged, transactional import of curated catalogue records and immutable source snapshots.
+- `src/source-extraction.js`: bounded deterministic extraction of deadline, funding-amount, programme-status, and applicant-eligibility candidates from visible source text. Every candidate retains a supporting excerpt and is explicitly review-required; extraction never changes catalogue facts or factual-verification state.
 - `src/verify-sources.js`: guarded official-source reachability checks with DNS/IP validation, pinned IPv4 requests, redirect restrictions, conditional HTTP validators, explicit transient-versus-policy failure classification, bounded responses, content hashes, immutable snapshots, and review-queue triggers.
 - `src/review-queue.js`: transactional curator queue with reviewer identity, notes, immutable snapshot references, and append-only decision history.
 - `src/source-review-auth.js`: fail-closed exact-subject allowlist for OIDC curator access.
@@ -94,3 +95,10 @@ The HTTP process does not implicitly trust `X-Forwarded-For`. `TRUSTED_PROXY_IPS
 ## API contract governance
 
 `/openapi.yaml` is the OpenAPI 3.1 contract for the currently implemented HTTP routes. CI runs `npm run openapi:validate` through the standard `npm run check` command using Swagger Parser, rejecting invalid references and schema/contract structure before merge. It documents public catalogue/matching APIs separately from PostgreSQL/OIDC tenant and curator APIs, including the curator snapshot precondition and `Idempotency-Key` replay contract. Treat implementation behavior and integration tests as authoritative; update the contract in the same change whenever route paths, request headers, payloads, or response semantics change. The specification does not imply that PostgreSQL, OIDC, or production infrastructure is configured.
+
+
+## Evidence-first source candidate extraction
+
+The source monitor stores a normalized-text SHA-256 fingerprint and a bounded set of deterministic candidate signals alongside each immutable HTTP snapshot. The current extractor recognizes selected date, funding amount, programme status, and applicant-eligibility patterns. Each candidate includes a short source excerpt, extraction method, and an explicit human-review requirement.
+
+This is triage assistance, not semantic understanding or factual verification. Candidates do not update opportunity amounts, deadlines, eligibility, programme status, or verification labels. Unsupported content is not parsed. The extractor is bounded to 1 MB of input and 20 candidates per snapshot; source snapshots remain untrusted data and must be inspected by an authorized curator.
