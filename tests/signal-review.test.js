@@ -63,7 +63,9 @@ test("signal verification records an immutable review event and replaces the cur
         field: "deadline_date",
         source_content_hash: "a".repeat(64),
         review_status: "pending",
-        source_health_status: "reachable"
+        source_health_status: "reachable",
+        source_url: "https://funder.example.org/call",
+        captured_at: "2027-01-01T00:00:00.000Z"
       }] };
       if (sql.includes("FROM opportunity_snapshots")) return { rows: [{ id: "123e4567-e89b-42d3-a456-426614174020" }] };
       if (sql.includes("INSERT INTO opportunity_signals")) return { rows: [{ id: "123e4567-e89b-42d3-a456-426614174030" }] };
