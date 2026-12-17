@@ -9,6 +9,7 @@ Report vulnerabilities privately to the repository owner before public disclosur
 - Browser-supplied geography verification is ignored; legal/geographic eligibility remains a manual review blocker.
 - Static path traversal and symlink escape checks.
 - Security response headers, request correlation IDs, and bounded in-memory IP rate limiting.
+- GitHub Actions dependencies are pinned to immutable commit SHAs; Dependabot checks workflow dependencies weekly.
 - Optional OIDC bearer-token verification using HTTPS JWKS, RS256 signatures, exact issuer/audience checks, expiry validation, and bounded subjects.
 - Optional PostgreSQL tenant persistence with transaction-local principal/organization context.
 - PostgreSQL row-level security checks organization membership and role for tenant reads and writes.
