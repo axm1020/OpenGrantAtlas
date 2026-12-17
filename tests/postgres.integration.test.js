@@ -452,6 +452,7 @@ test("human source review queue is auditable and never silently verifies catalog
     `UPDATE opportunities
         SET source_review_status = 'pending',
             source_review_reason = 'source_changed',
+            source_health_status = 'reachable',
             source_reviewed_by = NULL,
             source_reviewed_at = NULL,
             source_review_notes = ''
@@ -473,6 +474,14 @@ test("human source review queue is auditable and never silently verifies catalog
   assert.equal(reviewerRoleState.rows[0].can_update_grant_amount, false);
   const queue = await listSourceReviewQueue(reviewerPool, { limit: 10 });
   assert.ok(queue.some(item => item.id === opportunity.id));
+  const filteredQueue = await listSourceReviewQueue(reviewerPool, {
+    limit: 10, reason: "source_changed", sourceHealth: "reachable"
+  });
+  assert.ok(filteredQueue.some(item => item.id === opportunity.id));
+  const filteredQueueCount = await countSourceReviewQueue(reviewerPool, {
+    reason: "source_changed", sourceHealth: "reachable"
+  });
+  assert.ok(filteredQueueCount >= 1);
   const decision = await decideSourceReview(reviewerPool, {
     opportunityId: opportunity.id,
     reviewer: "integration-curator",
