@@ -304,7 +304,7 @@ paths:
               required: [decision, note]
               properties:
                 decision: { type: string, enum: [verified, disputed, rejected] }
-                note: { type: string, minLength: 1, maxLength: 4000 }
+                note: { type: string, minLength: 1, maxLength: 2000 }
       responses:
         '200': { description: Immutable evidence review decision. }
         '400': { description: Missing or invalid idempotency key. }
