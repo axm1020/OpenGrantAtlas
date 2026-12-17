@@ -13,6 +13,7 @@ import { createPostgresPool, PostgresStore } from "./postgres-store.js";
 import { createOidcVerifier, authenticateBearer } from "./oidc.js";
 import { listSourceReviewQueue, countSourceReviewQueue, decideSourceReview } from "./review-queue.js";
 import { listSourceReviewHistory } from "./source-review-history.js";
+import { getSourceReviewSummary } from "./source-review-summary.js";
 import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -181,6 +182,10 @@ const server = http.createServer(async (req, res) => {
         }
         if (!isSourceReviewer(principal.subject, sourceReviewerSubjects)) {
           return send(res, 403, { error: "source_reviewer_access_denied", requestId });
+        }
+        if (req.method === "GET" && url.pathname === "/api/source-reviews/summary") {
+          const summary = await getSourceReviewSummary(sourceReviewPool);
+          return send(res, 200, { data: summary, requestId });
         }
         const historyParts = url.pathname.split("/").filter(Boolean);
         if (req.method === "GET" && historyParts.length === 4 &&
