@@ -22,6 +22,7 @@ const statusLabel = value => String(value || "unverified").replaceAll("_", " ");
 function render(list) {
   cards.innerHTML = list.map(opportunity => {
     const source = safeSource(opportunity.sourceUrl);
+    const application = safeSource(opportunity.applicationUrl);
     const date = opportunity.deadline && !Number.isNaN(Date.parse(opportunity.deadline))
       ? new Date(opportunity.deadline).toLocaleDateString()
       : "No fixed date listed";
@@ -47,6 +48,9 @@ function render(list) {
       ${source
         ? `<a href="${escapeHtml(source)}" target="_blank" rel="noopener noreferrer">Official source ↗</a>`
         : "<span class='tag'>Source requires review</span>"}
+      ${application
+        ? `<a href="${escapeHtml(application)}" target="_blank" rel="noopener noreferrer">Application page ↗</a>`
+        : ""}
     </article>`;
   }).join("") || "<p>No matching opportunities. Try a broader search.</p>";
 }
