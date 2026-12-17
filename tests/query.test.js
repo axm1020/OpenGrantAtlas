@@ -85,3 +85,27 @@ test("falls back to the safe default for unsupported sort expressions", () => {
   assert.equal(result.sort, "deadline_asc");
   assert.deepEqual(result.data.map(x => x.id), ["a", "b"]);
 });
+
+
+test("filters opportunities by inclusive deadline date boundaries", () => {
+  const records = [
+    { id: "before", deadline: "2027-01-09T23:59:59.000Z" },
+    { id: "start", deadline: "2027-01-10T00:00:00.000Z" },
+    { id: "end", deadline: "2027-01-20T23:59:59.000Z" },
+    { id: "after", deadline: "2027-01-21T00:00:00.000Z" },
+    { id: "unscheduled", deadline: null }
+  ];
+  const result = queryOpportunities(records, new URLSearchParams("deadlineFrom=2027-01-10&deadlineTo=2027-01-20"));
+  assert.deepEqual(result.data.map(item => item.id), ["start", "end"]);
+});
+
+test("rejects malformed, impossible, and reversed deadline filters", () => {
+  assert.throws(() => queryOpportunities(items, new URLSearchParams("deadlineFrom=2027-02-30")), /valid YYYY-MM-DD/);
+  assert.throws(() => queryOpportunities(items, new URLSearchParams("deadlineTo=2027/02/01")), /valid YYYY-MM-DD/);
+  assert.throws(() => queryOpportunities(items, new URLSearchParams("deadlineFrom=2027-03-01&deadlineTo=2027-02-01")), /must not be after/);
+});
+
+test("date range excludes opportunities without a published deadline", () => {
+  const records = [{ id: "dated", deadline: "2027-01-15T12:00:00Z" }, { id: "unknown", deadline: null }];
+  assert.deepEqual(queryOpportunities(records, new URLSearchParams("deadlineFrom=2027-01-01")).data.map(item => item.id), ["dated"]);
+});
