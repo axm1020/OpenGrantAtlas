@@ -19,6 +19,7 @@ import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-a
 import { parseTrustedProxyIps, resolveClientIp } from "./client-ip.js";
 import { createFixedWindowRateLimiter } from "./rate-limit.js";
 import { validateNeedSubmission } from "./need-intelligence.js";
+import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "./need-evidence-review.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
@@ -263,6 +264,39 @@ const server = http.createServer(async (req, res) => {
         if (!assessment.ok) return send(res, 422, { error: "validation_failed", details: assessment.errors, requestId });
         return send(res, 200, { data: assessment, requestId });
       }
+      if (url.pathname === "/api/need-evidence/review-queue" || /^\/api\/need-evidence\/[0-9a-f-]{36}\/review$/i.test(url.pathname)) {
+        if (!sourceReviewPool) return send(res, 503, { error: "curator_storage_not_configured", requestId });
+        const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
+        if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
+        if (!isSourceReviewer(principal.subject, sourceReviewerSubjects)) return send(res, 403, { error: "source_reviewer_access_required", requestId });
+        if (url.pathname === "/api/need-evidence/review-queue" && req.method === "GET") {
+          const page = await listNeedEvidenceReviewQueue(sourceReviewPool, {
+            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+          });
+          return send(res, 200, { ...page, requestId });
+        }
+        const reviewMatch = url.pathname.match(/^\/api\/need-evidence\/([0-9a-f-]{36})\/review$/i);
+        if (reviewMatch && req.method === "PATCH") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const body = await readJson(req, 8_192);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || !["verified","disputed","rejected"].includes(body.decision)
+            || typeof body.note !== "string" || !body.note.trim() || body.note.length > 4000) {
+            return send(res, 422, { error: "invalid_need_evidence_review", requestId });
+          }
+          const data = await decideNeedEvidence(sourceReviewPool, {
+            evidenceId: reviewMatch[1], reviewer: principal.subject,
+            decision: body.decision, note: body.note, idempotencyKey
+          });
+          return send(res, 200, { data, requestId });
+        }
+        return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, PATCH" });
+      }
       if (req.method === "POST" && url.pathname === "/api/match") {
         if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
         const parsed = validateProject(await readJson(req));
@@ -502,6 +536,9 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
+    if (error.code === "NEED_EVIDENCE_NOT_FOUND") return send(res, 404, { error: "need_evidence_not_found", requestId });
+    if (error.code === "NEED_EVIDENCE_ALREADY_REVIEWED") return send(res, 409, { error: "need_evidence_already_reviewed", requestId });
+    if (error.code === "NEED_EVIDENCE_REVIEW_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "COMPLIANCE_EVIDENCE_OR_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_evidence_or_task_not_found", requestId });
     if (error.code === "COMPLIANCE_EVIDENCE_ALREADY_REVIEWED") return send(res, 409, { error: "compliance_evidence_already_reviewed", requestId });
