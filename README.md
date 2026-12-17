@@ -10,7 +10,7 @@ OpenGrant Atlas helps teams discover funding programmes, assess project fit, ret
 - Explainable matching across themes, applicant type, open-source commitment, and documentary readiness.
 - Strict input validation and HTTPS-only evidence references.
 - Server-owned opportunity data; client payloads cannot assert verified geography.
-- JSON-backed atomic persistence for curated opportunity records.
+- JSON-backed atomic persistence for the curated catalogue, with an optional PostgreSQL tenant store.
 - HTTP API with request IDs, bounded request bodies, basic IP rate limiting, secure response headers, and path traversal protections.
 - Automated tests for validation, anti-spoofing, filtering/pagination, and serialized JSON-store writes.
 
@@ -32,10 +32,12 @@ Open http://localhost:4173.
 - `GET /api/opportunities` — list opportunities with bounded `q` and `status` filters plus `limit` (1–100) and `offset` pagination.
 - `GET /api/opportunities/:id` — retrieve one opportunity.
 - `POST /api/match` — calculate explainable project fit.
+- `GET /api/projects` and `POST /api/projects` — tenant-scoped project management when PostgreSQL and OIDC are configured.
+- `GET /api/projects/:id`, `POST /api/projects/:id/evidence`, and `POST /api/projects/:id/matches` — tenant project, evidence, and persisted match history.
 
 The matching endpoint accepts JSON with `themes`, `applicantType`, `openSource`, `licenseSpdx`, and HTTPS evidence references. Unknown fields are discarded. Geography is always a manual review blocker until a trusted, server-side source verification workflow is implemented.
 
-Opportunity write endpoints are intentionally disabled until maintainer authentication, audit logging, and role-based access control are implemented.
+Global opportunity write endpoints remain disabled until maintainer authentication and audit logging are implemented. Tenant project endpoints require `STORAGE_DRIVER=postgres`, `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `OIDC_JWKS_URL`; they use a verified bearer token and `x-organization-id` membership checks.
 
 ## Architecture and roadmap
 
