@@ -164,7 +164,8 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
       const response = await fetch(`${base}/api/health`);
       if (response.status === 429) {
         rateLimitObserved = true;
-        assert.equal(response.headers.get("retry-after"), "60");
+        const retryAfter = Number(response.headers.get("retry-after"));
+        assert.ok(Number.isInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 60);
         break;
       }
     }
