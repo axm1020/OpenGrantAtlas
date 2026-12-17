@@ -8,14 +8,29 @@ export function validateProject(input) {
   const applicantType = cleanString(input.applicantType, 50).toLowerCase();
   const allowedApplicants = new Set(["individual", "company", "nonprofit", "research", "community", "public_body"]);
   if (applicantType && !allowedApplicants.has(applicantType)) return { ok: false, errors: ["unsupported_applicant_type"] };
-  const evidence = Array.isArray(input.evidence) ? input.evidence.slice(0, 30).flatMap(item => {
-    if (!isRecord(item)) return [];
-    const type = cleanString(item.type, 50).toLowerCase();
-    const reference = cleanString(item.reference, 300);
-    const title = cleanString(item.title, 160);
-    if (!type || !reference || !/^https:\/\//i.test(reference)) return [];
-    return [{ type, reference, title }];
-  }) : [];
+  const evidenceByReference = new Map();
+  if (Array.isArray(input.evidence)) {
+    for (const item of input.evidence.slice(0, 100)) {
+      if (!isRecord(item)) continue;
+      const type = cleanString(item.type, 50).toLowerCase();
+      const rawReference = cleanString(item.reference, 300);
+      const title = cleanString(item.title, 160);
+      if (!type || !rawReference) continue;
+      try {
+        const url = new URL(rawReference);
+        if (url.protocol !== "https:" || url.username || url.password) continue;
+        url.hash = "";
+        const reference = url.href;
+        if (!evidenceByReference.has(reference)) {
+          evidenceByReference.set(reference, { type, reference, title });
+        }
+      } catch {
+        continue;
+      }
+      if (evidenceByReference.size >= 30) break;
+    }
+  }
+  const evidence = [...evidenceByReference.values()];
   return {
     ok: true,
     value: {
