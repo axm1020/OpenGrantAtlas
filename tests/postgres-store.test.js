@@ -124,6 +124,7 @@ test("need sharing consent migration is tenant-scoped, append-only, and owner/ad
   const sql = await readFile(resolve("db/migrations/015_need_sharing_consent_governance.sql"), "utf8");
   assert.match(sql, /CREATE TABLE need_sharing_consent_events/);
   assert.match(sql, /UNIQUE \(organization_id, idempotency_key\)/);
+  assert.match(sql, /REFERENCES unfunded_needs\(organization_id, id\) ON DELETE RESTRICT/);
   assert.match(sql, /CREATE TRIGGER need_sharing_consent_events_immutable/);
   assert.match(sql, /need_sharing_consent_events_are_append_only/);
   assert.match(sql, /ALTER TABLE need_sharing_consent_events FORCE ROW LEVEL SECURITY/);
