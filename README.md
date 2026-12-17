@@ -39,7 +39,7 @@ Opportunity write endpoints are intentionally disabled until maintainer authenti
 
 ## Architecture and roadmap
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), and [SECURITY.md](SECURITY.md).
+See [docs/DATABASE.md](docs/DATABASE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), and [SECURITY.md](SECURITY.md).
 
 ## Data integrity
 
