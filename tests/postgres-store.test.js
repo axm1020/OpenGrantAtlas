@@ -73,3 +73,17 @@ test("rolls back failed operations and always releases the client", async () => 
   assert.ok(pool.calls.some(call => call.sql === "ROLLBACK"));
   assert.equal(pool.calls.at(-1).sql, "RELEASE");
 });
+
+test("records match runs through the write capability, not viewer read access", async () => {
+  const pool = fakePool({ role: "viewer" });
+  const store = new PostgresStore(pool);
+  await assert.rejects(
+    () => store.recordMatchRun("principal-1", org, "project-1", {
+      algorithmVersion: "v1",
+      inputFingerprint: "a".repeat(64),
+      results: []
+    }),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  assert.equal(pool.calls.some(call => call.sql.startsWith("INSERT INTO match_runs")), false);
+});
