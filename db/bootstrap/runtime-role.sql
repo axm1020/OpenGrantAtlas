@@ -21,3 +21,5 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON projects TO opengrant_runtime;
 GRANT SELECT, INSERT ON project_evidence, match_runs TO opengrant_runtime;
 
 -- Membership provisioning and catalogue curation remain privileged workflows.
+
+GRANT SELECT, INSERT ON audit_events TO opengrant_runtime;
