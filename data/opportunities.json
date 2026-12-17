@@ -1,0 +1,50 @@
+[
+  {
+    "id": "nlnet-open-call-2027-01",
+    "name": "NLnet Open Call",
+    "funder": "NLnet Foundation",
+    "themes": ["open-internet", "open-source", "privacy", "security", "infrastructure"],
+    "minGrantEur": 5000,
+    "maxGrantEur": 50000,
+    "deadline": "2027-01-03T12:00:00+01:00",
+    "status": "verify_before_apply",
+    "applicantTypes": ["individual", "company", "nonprofit", "research"],
+    "geography": "In principle global; specific EU-funded themes may require a strong European dimension",
+    "requirements": ["Entire funded software/hardware output must be free/libre/open source", "Technical R&D must be central", "Check fund-specific eligibility and European-dimension rules"],
+    "sourceUrl": "https://nlnet.nl/propose/",
+    "lastChecked": "2026-12-17",
+    "sourceNote": "Recheck the official call, selected fund, current deadline, and eligibility before applying."
+  },
+  {
+    "id": "ethereum-esp",
+    "name": "Ethereum Ecosystem Support Program",
+    "funder": "Ethereum Foundation",
+    "themes": ["ethereum", "open-source", "developer-tools", "research", "public-goods"],
+    "minGrantEur": null,
+    "maxGrantEur": null,
+    "deadline": null,
+    "status": "rolling_check_official_site",
+    "applicantTypes": ["individual", "company", "nonprofit", "research"],
+    "geography": "Review programme-specific requirements",
+    "requirements": ["Strong benefit to Ethereum ecosystem", "Funded outputs expected to be open source and freely accessible", "Clear technical plan, impact, budget, and relevant experience"],
+    "sourceUrl": "https://esp.ethereum.foundation/applicants",
+    "lastChecked": "2026-12-17",
+    "sourceNote": "No grant amount or deadline is asserted in this record."
+  },
+  {
+    "id": "gitcoin-grants",
+    "name": "Gitcoin Grants",
+    "funder": "Gitcoin",
+    "themes": ["ethereum", "public-goods", "open-source", "community"],
+    "minGrantEur": null,
+    "maxGrantEur": null,
+    "deadline": null,
+    "status": "seasonal_check_rounds",
+    "applicantTypes": ["individual", "company", "nonprofit", "community"],
+    "geography": "Depends on the specific round",
+    "requirements": ["Apply to a specific eligible round", "Community support and matching mechanisms may apply", "Review round-specific rules and dates"],
+    "sourceUrl": "https://gitcoin.co/program",
+    "lastChecked": "2026-12-17",
+    "sourceNote": "Seasonal programme; this record intentionally does not claim that a particular round is open."
+  }
+]
