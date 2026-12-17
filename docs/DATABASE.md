@@ -31,6 +31,20 @@ When the server is started with `STORAGE_DRIVER=postgres`, it enables the tenant
 
 The API verifies the bearer token's signature, issuer, audience, expiry, and subject. PostgreSQL then independently checks the subject's organization membership and role. Routes include project listing/creation, project retrieval, HTTPS evidence registration, and persisted matching runs, and a read-only audit timeline at `GET /api/audit`. Matching snapshots the project input fingerprint, catalogue fingerprint, and algorithm version.
 
+## Controlled organization provisioning
+
+After migrations and runtime-role setup, provision the first organization owner using a separate privileged connection:
+
+```bash
+DATABASE_ADMIN_URL='postgres://migration-admin:…@db-host/opengrant' \
+  npm run db:provision-org -- \
+  --name "Research Team" \
+  --slug "research-team" \
+  --owner-sub "exact-oidc-subject"
+```
+
+The owner subject must be copied from a verified identity-provider account. The command creates the organization and owner membership in one transaction, serializes duplicate slug attempts with a PostgreSQL advisory lock, and never exposes privileged provisioning through the public HTTP API. Keep `DATABASE_ADMIN_URL` separate from the application's runtime secret.
+
 ## Runtime database role bootstrap
 
 Run `db/bootstrap/runtime-role.sql` once with a privileged database administrator after migrations. Then grant the non-login role to the dedicated application login:
