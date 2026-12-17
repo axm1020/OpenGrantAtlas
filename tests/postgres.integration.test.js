@@ -715,6 +715,13 @@ test("PostgreSQL-backed HTTP catalogue and matching routes use database records"
     const detail = await fetch(`${base}/api/opportunities/nlnet-open-call-2027-01`);
     assert.equal(detail.status, 200);
     assert.equal((await detail.json()).data.funder, "NLnet Foundation");
+    const verifiedSignals = await fetch(`${base}/api/opportunities/nlnet-open-call-2027-01/signals`);
+    assert.equal(verifiedSignals.status, 200);
+    const verifiedSignalPayload = await verifiedSignals.json();
+    assert.equal(verifiedSignalPayload.data.length, 1);
+    assert.equal(verifiedSignalPayload.data[0].field, "deadline_date");
+    assert.equal(verifiedSignalPayload.data[0].normalized_value.date, "2027-07-31");
+    assert.equal(verifiedSignalPayload.data[0].source_url, "https://nlnet.nl/propose/");
 
     const match = await fetch(`${base}/api/match`, {
       method: "POST",
