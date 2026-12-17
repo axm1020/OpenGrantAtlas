@@ -564,6 +564,15 @@ export class PostgresStore {
   async listNeedSharingConsents(principalId, organizationId, needId) {
     assertUuid(needId, "need");
     return this.withTenant(principalId, organizationId, "read", async client => {
+      const need = await client.query(
+        "SELECT id FROM unfunded_needs WHERE organization_id = $1 AND id = $2",
+        [organizationId, needId]
+      );
+      if (!need.rows[0]) {
+        const error = new Error("need_not_found");
+        error.code = "NEED_NOT_FOUND";
+        throw error;
+      }
       const result = await client.query(
         `SELECT DISTINCT ON (sharing_scope)
                 id, need_id, actor_principal_id, action, sharing_scope, purpose,
