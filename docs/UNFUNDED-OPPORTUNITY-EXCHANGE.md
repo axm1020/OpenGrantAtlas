@@ -38,6 +38,8 @@ Pairs below the configured threshold are not linked. Needs from the same organiz
 
 This is an explainable baseline, not a validated scientific similarity model. Thresholds require calibration against reviewed examples and false-positive/false-negative measurement before production claims.
 
+The current `need-cluster-v2-multilingual-aliases` release also normalizes a deliberately curated set of Arabic and Turkish category/capability phrases into English concept keys. This improves recall for those reviewed aliases only; it is not general translation, does not infer arbitrary semantic equivalence, and must be expanded through reviewed terminology datasets and benchmark evaluation.
+
 ## Funder signal ranking
 
 The initial deterministic alignment score combines priority-tag overlap, sector alignment, geography alignment, source type, and evidence freshness. Only verified HTTPS signals with SHA-256 hashes are ranked. The result explicitly lists what it does not establish: an unannounced grant, available budget, funder intent to award, eligibility, or award probability.
