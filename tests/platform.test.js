@@ -65,3 +65,15 @@ test("evidence URLs are normalized, deduplicated, and reject embedded credential
   assert.equal(result.value.evidence.length, 1);
   assert.equal(result.value.evidence[0].reference, "https://example.org/demo");
 });
+
+test("evidence URLs reject private address literals and reserved internal hosts", () => {
+  const result = validateProject({
+    evidence: [
+      { type: "private-ip", reference: "https://127.0.0.1/private" },
+      { type: "internal-host", reference: "https://service.internal/private" },
+      { type: "public", reference: "https://example.org/public" }
+    ]
+  });
+  assert.equal(result.value.evidence.length, 1);
+  assert.equal(result.value.evidence[0].reference, "https://example.org/public");
+});
