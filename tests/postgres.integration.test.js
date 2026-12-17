@@ -10,6 +10,7 @@ import { importCatalogue } from "../src/import-catalogue.js";
 import { verifyDueSources } from "../src/verify-sources.js";
 import { countSourceReviewQueue, decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
 import { listSourceReviewHistory } from "../src/source-review-history.js";
+import { getSourceReviewSummary } from "../src/source-review-summary.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -523,6 +524,12 @@ test("human source review queue is auditable and never silently verifies catalog
   const secondHistoryPage = await listSourceReviewHistory(reviewerPool, opportunity.id, { limit: 1, offset: 1 });
   assert.equal(secondHistoryPage.data.length, 1);
   assert.equal(secondHistoryPage.hasMore, false);
+  const summary = await getSourceReviewSummary(reviewerPool);
+  assert.ok(summary.total_opportunities >= 1);
+  assert.ok(summary.reviewed >= 1);
+  assert.ok(Array.isArray(summary.pending_by_reason));
+  assert.ok(Array.isArray(summary.source_health));
+  assert.ok(Array.isArray(summary.verification));
   await assert.rejects(
     () => listSourceReviewHistory(reviewerPool, "missing-opportunity"),
     error => error.code === "OPPORTUNITY_NOT_FOUND"
