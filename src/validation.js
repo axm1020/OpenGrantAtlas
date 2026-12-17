@@ -1,4 +1,21 @@
+import { isIP } from "node:net";
+
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const RESERVED_HOST_SUFFIXES = [".localhost", ".local", ".internal", ".test", ".invalid", ".example", ".onion"];
+
+function isPublicHttpsUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      !url.username && !url.password &&
+      (!url.port || url.port === "443") &&
+      !isIP(url.hostname) &&
+      url.hostname !== "localhost" &&
+      !RESERVED_HOST_SUFFIXES.some(suffix => url.hostname.endsWith(suffix));
+  } catch {
+    return false;
+  }
+}
 const cleanString = (value, max = 200) => typeof value === "string" ? value.trim().slice(0, max) : "";
 const stringArray = (value, maxItems = 30, maxLength = 80) =>
   Array.isArray(value) ? [...new Set(value.filter(x => typeof x === "string").map(x => cleanString(x, maxLength).toLowerCase()).filter(Boolean))].slice(0, maxItems) : [];
@@ -17,8 +34,8 @@ export function validateProject(input) {
       const title = cleanString(item.title, 160);
       if (!type || !rawReference) continue;
       try {
+        if (!isPublicHttpsUrl(rawReference)) continue;
         const url = new URL(rawReference);
-        if (url.protocol !== "https:" || url.username || url.password) continue;
         url.hash = "";
         const reference = url.href;
         if (!evidenceByReference.has(reference)) {
@@ -52,8 +69,8 @@ export function validateOpportunity(input) {
   const name = cleanString(input.name, 200);
   let sourceUrl;
   try {
+    if (!isPublicHttpsUrl(input.sourceUrl)) throw new Error();
     const url = new URL(input.sourceUrl);
-    if (url.protocol !== "https:") throw new Error();
     sourceUrl = url.href;
   } catch {
     return { ok: false, errors: ["official_https_source_required"] };
