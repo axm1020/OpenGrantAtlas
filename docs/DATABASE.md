@@ -13,6 +13,19 @@ npm run db:migrate
 
 The migration runner uses a PostgreSQL advisory lock, applies each migration and its checksum record in one transaction, records SHA-256 checksums, and refuses to silently accept edits to an already-applied migration.
 
+## Catalogue import and runtime source of truth
+
+After migrations, import the reviewed catalogue through a separate privileged connection:
+
+```bash
+DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' \
+  npm run db:import-catalogue -- data/opportunities.json
+```
+
+The importer validates HTTPS sources, bounds record sizes and grant amounts, maps unverified source labels without asserting eligibility, stores a SHA-256 source fingerprint, and retains immutable source snapshots. A changed source fingerprint marks the opportunity stale and clears its prior verification timestamp. Re-imports are serialized and transactional.
+
+With `STORAGE_DRIVER=postgres`, public listing, detail, and matching routes read from PostgreSQL; JSON seed data is not silently treated as the production catalogue. PostgreSQL catalogue matching is deliberately bounded to 5,000 records until a versioned database-side scoring strategy is introduced.
+
 ## Tenant transaction boundary
 
 Every tenant operation runs in one checked-out connection and one transaction. The adapter sets both identity values with transaction-local `set_config(..., true)`, checks the principal's membership and role, performs the operation, and commits or rolls back before releasing the connection. SQL statements are parameterized.
