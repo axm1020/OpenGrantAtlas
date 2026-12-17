@@ -3,7 +3,8 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 export function createOidcVerifier({
   issuer = process.env.OIDC_ISSUER,
   audience = process.env.OIDC_AUDIENCE,
-  jwksUrl = process.env.OIDC_JWKS_URL
+  jwksUrl = process.env.OIDC_JWKS_URL,
+  keySet = null
 } = {}) {
   if (typeof issuer !== "string" || !issuer.startsWith("https://")) {
     throw new Error("OIDC_ISSUER must be an HTTPS issuer URL");
@@ -21,8 +22,9 @@ export function createOidcVerifier({
   const jwks = createRemoteJWKSet(keyUrl, {
     timeoutDuration: 5_000,
     cooldownDuration: 30_000,
-    cacheMaxAge: 600_000
-  });
+      cacheMaxAge: 600_000
+    });
+  }
 
   return async function verifyAccessToken(token) {
     if (typeof token !== "string" || token.length > 16_384) {
