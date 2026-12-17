@@ -254,10 +254,10 @@ async function shutdown() {
   await postgresStore?.close();
 }
 process.once("SIGTERM", () => { void shutdown().catch(error => {
-  process.stderr.write(JSON.stringify({ level: "error", message: "shutdown_failed", detail: error.message }) + "\\n");
+  process.stderr.write(JSON.stringify({ level: "error", message: "shutdown_failed", detail: error.message }) + "\n");
   process.exitCode = 1;
 }); });
 process.once("SIGINT", () => { void shutdown().catch(error => {
-  process.stderr.write(JSON.stringify({ level: "error", message: "shutdown_failed", detail: error.message }) + "\\n");
+  process.stderr.write(JSON.stringify({ level: "error", message: "shutdown_failed", detail: error.message }) + "\n");
   process.exitCode = 1;
 }); });
