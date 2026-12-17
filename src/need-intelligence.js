@@ -9,6 +9,30 @@ const ISO_COUNTRY = /^[A-Z]{2}$/;
 const SHA256 = /^[a-f0-9]{64}$/i;
 const MAX_TAGS = 30;
 const MAX_GEOGRAPHIES = 30;
+const CATEGORY_ALIASES = Object.freeze({
+  agriculture: ["زراعة", "الزراعة", "tarım", "tarim"],
+  climate: ["مناخ", "المناخ", "iklim"],
+  digital_inclusion: ["الشمول الرقمي", "شمول رقمي", "dijital kapsayıcılık"],
+  education: ["تعليم", "التعليم", "eğitim"],
+  energy: ["طاقة", "الطاقة", "enerji"],
+  governance: ["حوكمة", "الحوكمة", "yönetişim"],
+  health: ["صحة", "الصحة", "sağlık"],
+  housing: ["إسكان", "الاسكان", "konut"],
+  humanitarian: ["إنساني", "إنسانية", "insani"],
+  mobility: ["تنقل", "التنقل", "hareketlilik"],
+  research: ["بحث", "البحث", "araştırma"],
+  water: ["مياه", "المياه", "su"],
+  other: ["أخرى", "diğer"]
+});
+const CONCEPT_ALIASES = Object.freeze({
+  "water treatment": ["معالجة المياه", "تنقية المياه", "su arıtma", "su arıtımı"],
+  "rural health": ["الصحة الريفية", "صحة الريف", "kırsal sağlık"],
+  "digital inclusion": ["الشمول الرقمي", "شمول رقمي", "dijital kapsayıcılık"],
+  "renewable energy": ["الطاقة المتجددة", "yenilenebilir enerji"],
+  "climate resilience": ["القدرة على التكيف مع المناخ", "iklim dayanıklılığı"],
+  "food security": ["الأمن الغذائي", "gıda güvenliği"],
+  "rural education": ["التعليم الريفي", "kırsal eğitim"]
+});
 
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const cleanText = value => typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/g, " ") : "";
