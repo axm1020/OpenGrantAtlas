@@ -198,7 +198,7 @@ CREATE POLICY funding_program_concepts_editor_update ON funding_program_concepts
   created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (organization_id, evidence_id)
     REFERENCES need_evidence(organization_id, id) ON DELETE RESTRICT,
-  UNIQUE (organization_id, request_id)
+  UNIQUE (request_id)
 );
 
 CREATE TABLE organization_capabilities (
