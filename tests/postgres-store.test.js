@@ -153,7 +153,9 @@ test("individual SQL migrations do not nest transactions inside the runner", asy
   for (const name of [
     "001_initial_schema.sql",
     "002_tenant_policy_hardening.sql",
-    "003_match_catalogue_fingerprint.sql"
+    "003_match_catalogue_fingerprint.sql",
+    "004_append_only_audit_events.sql",
+    "005_audit_chain_guard.sql"
   ]) {
     const source = await readFile(resolve("db/migrations", name), "utf8");
     assert.doesNotMatch(source, /^\s*(BEGIN|COMMIT);\s*$/m);
@@ -179,6 +181,10 @@ test("audit migration makes the timeline tenant-scoped and immutable", async () 
   assert.match(sql, /CREATE POLICY audit_member_read/);
   assert.match(sql, /CREATE POLICY audit_editor_insert/);
   assert.match(sql, /BEFORE UPDATE OR DELETE ON audit_events/);
+  const chainGuard = await readFile(resolve("db/migrations/005_audit_chain_guard.sql"), "utf8");
+  assert.match(chainGuard, /audit_event_sequence_mismatch/);
+  assert.match(chainGuard, /audit_event_previous_hash_mismatch/);
+  assert.match(chainGuard, /BEFORE INSERT ON audit_events/);
   const bootstrap = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
   assert.match(bootstrap, /GRANT SELECT, INSERT ON audit_events TO opengrant_runtime/);
 });
