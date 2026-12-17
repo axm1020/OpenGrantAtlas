@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { PostgresStore } from "../src/postgres-store.js";
 import { importCatalogue } from "../src/import-catalogue.js";
 import { verifyDueSources } from "../src/verify-sources.js";
-import { decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
+import { countSourceReviewQueue, decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
 import { listSourceReviewHistory } from "../src/source-review-history.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
