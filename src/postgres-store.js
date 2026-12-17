@@ -849,6 +849,15 @@ export class PostgresStore {
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
     const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     return this.withTenant(principalId, sourceOrganizationId, "administer", async client => {
+      const need = await client.query(
+        "SELECT id FROM unfunded_needs WHERE organization_id = $1 AND id = $2",
+        [sourceOrganizationId, needId]
+      );
+      if (!need.rows[0]) {
+        const error = new Error("need_not_found");
+        error.code = "NEED_NOT_FOUND";
+        throw error;
+      }
       const result = await client.query(
         `SELECT DISTINCT ON (invitation_id)
                 id, invitation_id, need_id, consent_event_id, recipient_organization_id,
