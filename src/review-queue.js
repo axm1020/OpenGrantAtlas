@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 
 const REVIEW_DECISIONS = new Set(["reviewed", "dismissed", "reopened"]);
@@ -205,7 +206,7 @@ async function main() {
       const [opportunityId, decision, reviewer, ...noteParts] = args;
       const normalizedDecision = decision === "reopen" ? "reopened" : decision;
       const result = await decideSourceReview(pool, {
-        opportunityId, decision: normalizedDecision, reviewer, notes: noteParts.join(" ")
+        opportunityId, decision: normalizedDecision, reviewer, notes: noteParts.join(" "), idempotencyKey: randomUUID()
       });
       process.stdout.write(JSON.stringify(result) + "\n");
       return;
