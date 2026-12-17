@@ -80,6 +80,18 @@ test("does not cluster duplicate submissions from the same organization", () => 
   assert.equal(result.clusters.length, 0);
 });
 
+test("prevents transitive clusters from counting one organization more than once", () => {
+  const result = clusterUnfundedNeeds([
+    need("n1", "org-1"),
+    need("n2", "org-2"),
+    need("n3", "org-1")
+  ]);
+  assert.equal(result.clusters.length, 1);
+  assert.equal(result.clusters[0].needCount, 2);
+  assert.equal(result.clusters[0].participatingOrganizations.length, 2);
+  assert.ok(result.pairScores.some(pair => pair.merged === false));
+});
+
 test("keeps mixed-currency budgets unknown instead of silently converting", () => {
   const result = clusterUnfundedNeeds([
     need("n1", "org-1"),
