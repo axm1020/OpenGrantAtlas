@@ -49,11 +49,157 @@ CREATE TABLE need_evidence (
   review_status text NOT NULL DEFAULT 'pending' CHECK (review_status IN ('pending','verified','disputed','rejected')),
   observed_at timestamptz,
   submitted_by text NOT NULL,
+  reviewed_by text,
+  reviewed_at timestamptz,
+  review_note text CHECK (review_note IS NULL OR length(review_note) <= 2000),
   created_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (organization_id, need_id) REFERENCES unfunded_needs(organization_id, id) ON DELETE CASCADE,
-  UNIQUE (organization_id, need_id, source_url, content_hash)
+  UNIQUE (organization_id, id),
+  UNIQUE (organization_id, need_id, source_url, content_hash),
+  CHECK (
+    (review_status = 'pending' AND reviewed_by IS NULL AND reviewed_at IS NULL)
+    OR (review_status IN ('verified','disputed','rejected') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)
+  )
 );
 CREATE INDEX need_evidence_review_idx ON need_evidence(organization_id, review_status, created_at DESC);
+
+CREATE TABLE need_evidence_review_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL,
+  evidence_id uuid NOT NULL,
+  reviewer text NOT NULL,
+  decision text NOT NULL CHECK (decision IN ('verified','disputed','rejected')),
+  note text NOT NULL CHECK (length(trim(note)) BETWEEN 1 AND 4000),
+  source_content_hash text NOT NULL CHECK (source_content_hash ~ '^[a-f0-9]{64}
+CREATE TABLE organization_capabilities (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  created_by text NOT NULL,
+  description text NOT NULL CHECK (length(trim(description)) BETWEEN 20 AND 2000),
+  capability_tags text[] NOT NULL CHECK (cardinality(capability_tags) BETWEEN 1 AND 30),
+  sectors text[] NOT NULL DEFAULT '{}',
+  geographies text[] NOT NULL DEFAULT '{}',
+  availability_status text NOT NULL DEFAULT 'unknown' CHECK (availability_status IN ('available','limited','unavailable','unknown')),
+  sharing_scope text NOT NULL DEFAULT 'private' CHECK (sharing_scope IN ('private','consortium','public')),
+  evidence_url text CHECK (evidence_url IS NULL OR evidence_url ~ '^https://'),
+  evidence_hash text CHECK (evidence_hash IS NULL OR evidence_hash ~ '^[a-f0-9]{64}$'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, id),
+  CHECK ((evidence_url IS NULL) = (evidence_hash IS NULL))
+);
+CREATE INDEX organization_capabilities_tags_gin_idx ON organization_capabilities USING gin(capability_tags);
+
+CREATE TABLE funding_program_concepts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  created_by text NOT NULL,
+  title text NOT NULL CHECK (length(trim(title)) BETWEEN 8 AND 240),
+  concept jsonb NOT NULL CHECK (jsonb_typeof(concept) = 'object'),
+  source_need_ids uuid[] NOT NULL CHECK (cardinality(source_need_ids) >= 2),
+  lifecycle_state text NOT NULL DEFAULT 'draft' CHECK (lifecycle_state IN ('draft','awaiting_consent','approved','archived')),
+  version integer NOT NULL DEFAULT 1 CHECK (version > 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, id)
+);
+CREATE INDEX funding_program_concepts_tenant_updated_idx ON funding_program_concepts(organization_id, updated_at DESC);
+
+ALTER TABLE unfunded_needs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE need_evidence ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organization_capabilities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE funding_program_concepts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE unfunded_needs FORCE ROW LEVEL SECURITY;
+ALTER TABLE need_evidence FORCE ROW LEVEL SECURITY;
+ALTER TABLE organization_capabilities FORCE ROW LEVEL SECURITY;
+ALTER TABLE funding_program_concepts FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY unfunded_needs_member_read ON unfunded_needs FOR SELECT USING (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = unfunded_needs.organization_id AND m.principal_id = current_setting('app.principal_id', true))
+);
+CREATE POLICY unfunded_needs_editor_insert ON unfunded_needs FOR INSERT WITH CHECK (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND created_by = current_setting('app.principal_id', true)
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = unfunded_needs.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+);
+CREATE POLICY unfunded_needs_editor_update ON unfunded_needs FOR UPDATE USING (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = unfunded_needs.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+) WITH CHECK (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = unfunded_needs.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+);
+
+CREATE POLICY need_evidence_member_read ON need_evidence FOR SELECT USING (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = need_evidence.organization_id AND m.principal_id = current_setting('app.principal_id', true))
+);
+CREATE POLICY need_evidence_editor_insert ON need_evidence FOR INSERT WITH CHECK (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND submitted_by = current_setting('app.principal_id', true)
+  AND review_status = 'pending'
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = need_evidence.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+);
+
+CREATE POLICY unfunded_needs_curator_read ON unfunded_needs FOR SELECT USING (
+  pg_has_role(current_user, 'opengrant_reviewer', 'member')
+);
+CREATE POLICY need_evidence_curator_read ON need_evidence FOR SELECT USING (
+  pg_has_role(current_user, 'opengrant_reviewer', 'member')
+);
+CREATE POLICY need_evidence_curator_update ON need_evidence FOR UPDATE USING (
+  pg_has_role(current_user, 'opengrant_reviewer', 'member')
+) WITH CHECK (
+  pg_has_role(current_user, 'opengrant_reviewer', 'member')
+);
+ALTER TABLE need_evidence_review_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE need_evidence_review_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY need_evidence_review_events_curator_read ON need_evidence_review_events
+  FOR SELECT USING (pg_has_role(current_user, 'opengrant_reviewer', 'member'));
+CREATE POLICY need_evidence_review_events_curator_insert ON need_evidence_review_events
+  FOR INSERT WITH CHECK (pg_has_role(current_user, 'opengrant_reviewer', 'member'));
+
+CREATE POLICY organization_capabilities_member_read ON organization_capabilities FOR SELECT USING (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = organization_capabilities.organization_id AND m.principal_id = current_setting('app.principal_id', true))
+);
+CREATE POLICY organization_capabilities_editor_insert ON organization_capabilities FOR INSERT WITH CHECK (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND created_by = current_setting('app.principal_id', true)
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = organization_capabilities.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+);
+CREATE POLICY organization_capabilities_editor_update ON organization_capabilities FOR UPDATE USING (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = organization_capabilities.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+) WITH CHECK (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = organization_capabilities.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+);
+
+CREATE POLICY funding_program_concepts_member_read ON funding_program_concepts FOR SELECT USING (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = funding_program_concepts.organization_id AND m.principal_id = current_setting('app.principal_id', true))
+);
+CREATE POLICY funding_program_concepts_editor_insert ON funding_program_concepts FOR INSERT WITH CHECK (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND created_by = current_setting('app.principal_id', true)
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = funding_program_concepts.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+);
+CREATE POLICY funding_program_concepts_editor_update ON funding_program_concepts FOR UPDATE USING (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = funding_program_concepts.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+) WITH CHECK (
+  organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = funding_program_concepts.organization_id AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin','editor'))
+);
+),
+  request_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (organization_id, evidence_id)
+    REFERENCES need_evidence(organization_id, id) ON DELETE RESTRICT,
+  UNIQUE (organization_id, request_id)
+);
 
 CREATE TABLE organization_capabilities (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
