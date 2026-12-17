@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
+import { createConnection, createServer } from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,19 @@ async function freePort() {
   const port = probe.address().port;
   await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
   return port;
+}
+
+async function rawRequest(port, payload) {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection({ port, host: "127.0.0.1" });
+    let response = "";
+    socket.setEncoding("utf8");
+    socket.setTimeout(3_000, () => socket.destroy(new Error("raw_request_timeout")));
+    socket.on("connect", () => socket.write(payload));
+    socket.on("data", chunk => { response += chunk; });
+    socket.once("end", () => resolve(response));
+    socket.once("error", reject);
+  });
 }
 
 test("HTTP API exposes health, bounded search, matching, and safe tenant-mode gating", async () => {
@@ -54,6 +67,9 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     });
 
     const base = `http://127.0.0.1:${port}`;
+    const malformedHttp = await rawRequest(port, "GET / HTTP/1.1\\r\\nInvalid Header\\r\\n\\r\\n");
+    assert.match(malformedHttp, /^HTTP\\/1\\.1 400 Bad Request/);
+
     const health = await fetch(`${base}/api/health`);
     assert.equal(health.status, 200);
     assert.equal((await health.json()).status, "ok");
