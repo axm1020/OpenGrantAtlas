@@ -88,8 +88,8 @@ Run `db/bootstrap/maintenance-role.sql` once with a database administrator. Gran
 - Never treat an organization UUID as proof of membership.
 - Provision the first organization owner through a controlled administrative/bootstrap workflow; membership administration is not exposed by the public API.
 - Keep `DATABASE_URL` in the deployment secret manager. Do not commit credentials.
-- Configure TLS verification and managed PostgreSQL backups before production use.
+- Configure TLS verification, managed PostgreSQL backups, and tested restore procedures before production use.
 
 ## Current integration boundary
 
-The JSON-backed HTTP server remains the default runtime until an identity provider, organization bootstrap workflow, runtime database role grants, and production configuration are supplied and exercised in deployment. The adapter and migrations are implemented as a separate, testable foundation; no production database is claimed to be connected. GitHub Actions now provisions PostgreSQL 16 for a real RLS, pooled-connection, and audit-chain integration test suite.
+GitHub Actions provisions PostgreSQL 16 and executes the migration, catalogue, RLS, pooled-connection isolation, runtime-role, source-monitor, and audit-chain integration tests. This proves the tested database behavior in an ephemeral CI environment; it does not prove that a production database, identity provider, secrets, backups, or deployment have been configured. Production rollout still requires staging validation with the actual managed database and identity-provider configuration.
