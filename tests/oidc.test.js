@@ -23,15 +23,12 @@ test("accepts only correctly signed tokens for the configured issuer and audienc
   jwk.kid = "test-key";
   jwk.alg = "RS256";
   jwk.use = "sig";
-  const verifier = async token => {
-    const { payload } = await (await import("jose")).jwtVerify(
-      token,
-      createLocalJWKSet({ keys: [jwk] }),
-      { issuer: "https://issuer.example", audience: "opengrant", algorithms: ["RS256"] }
-    );
-    if (typeof payload.sub !== "string" || !payload.sub) throw new Error("missing_subject");
-    return { subject: payload.sub };
-  };
+  const verifier = createOidcVerifier({
+    issuer: "https://issuer.example",
+    audience: "opengrant",
+    jwksUrl: "https://issuer.example/.well-known/jwks.json",
+    keySet: createLocalJWKSet({ keys: [jwk] })
+  });
   const token = await new SignJWT({ scope: "projects:read" })
     .setProtectedHeader({ alg: "RS256", kid: "test-key" })
     .setIssuer("https://issuer.example")
@@ -44,6 +41,7 @@ test("accepts only correctly signed tokens for the configured issuer and audienc
   assert.equal(await authenticateBearer(`Bearer ${token}`, verifier).then(x => x.subject), "user-123");
   assert.equal(await authenticateBearer("Basic abc", verifier), null);
   assert.equal(await authenticateBearer("Bearer invalid", verifier), null);
+  assert.equal(await verifier("x".repeat(16_385)).catch(() => null), null);
 });
 
 test("rejects expired and wrong-audience tokens", async () => {
@@ -59,7 +57,19 @@ test("rejects expired and wrong-audience tokens", async () => {
     .setSubject("user-123")
     .setExpirationTime("5m")
     .sign(privateKey);
+  const expiredToken = await new SignJWT({})
+    .setProtectedHeader({ alg: "RS256", kid: "key" })
+    .setIssuer("https://issuer.example")
+    .setAudience("opengrant")
+    .setSubject("user-123")
+    .setExpirationTime("0s")
+    .sign(privateKey);
   await assert.rejects(() => jwtVerify(token, keys, {
+    issuer: "https://issuer.example",
+    audience: "opengrant",
+    algorithms: ["RS256"]
+  }));
+  await assert.rejects(() => jwtVerify(expiredToken, keys, {
     issuer: "https://issuer.example",
     audience: "opengrant",
     algorithms: ["RS256"]
