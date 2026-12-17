@@ -30,7 +30,7 @@ PostgreSQL tenant routes additionally require a configured OIDC issuer, audience
 
 ## Curator source-review operations
 
-The curator API is available only in PostgreSQL mode with the dedicated reviewer connection and an exact OIDC subject allowlist. Queue reads support bounded filters for review reason, source health, factual-verification state, and opportunity/source URL text. The filtered count and page use the same predicates. Review history is read-only and exposes append-only events with their linked source snapshot URL, content hash, and capture time. These endpoints do not change grant facts or promote factual verification.
+The curator API is available only in PostgreSQL mode with the dedicated reviewer connection and an exact OIDC subject allowlist. Queue reads support bounded filters for review reason, source health, factual-verification state, and opportunity/source URL text. The filtered count and page use the same predicates. Review history is read-only and exposes append-only events with their linked source snapshot URL, content hash, and capture time. These endpoints do not change grant facts or promote factual verification. Decision submissions include the immutable snapshot ID observed by the curator. The server locks the opportunity row, re-reads the latest snapshot inside the transaction, and rejects stale decisions with HTTP 409 before writing an event or changing review state. This prevents a reviewer from approving or dismissing a source version that changed after the queue was loaded.
 
 ## Curator operations summary
 
