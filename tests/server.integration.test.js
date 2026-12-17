@@ -78,6 +78,13 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     assert.equal(filtered.status, 200);
     assert.ok(filteredPage.count > 0);
     assert.ok(filteredPage.data.every(item => item.applicantTypes.includes("company")));
+    const sorted = await fetch(`${base}/api/opportunities?sort=name_asc`);
+    const sortedPage = await sorted.json();
+    assert.equal(sorted.status, 200);
+    assert.deepEqual(
+      sortedPage.data.map(item => item.name),
+      [...sortedPage.data.map(item => item.name)].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }))
+    );
 
     const match = await fetch(`${base}/api/match`, {
       method: "POST",
