@@ -1,6 +1,7 @@
 -- Sharing is a separate, revocable governance decision, never an attribute
 -- that a submitter can set while creating a need.
 UPDATE unfunded_needs SET sharing_scope = 'private' WHERE sharing_scope <> 'private';
+ALTER TABLE unfunded_needs ADD CONSTRAINT unfunded_needs_private_until_consent CHECK (sharing_scope = 'private');
 
 CREATE FUNCTION uuid_array_has_duplicates(input_ids uuid[]) RETURNS boolean
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS '
