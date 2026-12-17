@@ -31,8 +31,10 @@ export function validateSourceUrl(value) {
   catch { throw new Error("invalid_source_url"); }
   if (url.protocol !== "https:" || url.username || url.password ||
       (url.port && url.port !== "443") || isIP(url.hostname) ||
-      url.hostname === "localhost" || url.hostname.endsWith(".localhost") ||
-      url.hostname.endsWith(".local")) {
+      ["localhost", ".localhost", ".local", ".internal", ".test", ".invalid", ".example", ".onion"]
+        .some(suffix => suffix.startsWith(".")
+          ? url.hostname.endsWith(suffix)
+          : url.hostname === suffix)) {
     throw new Error("source_url_not_allowed");
   }
   url.port = "";
