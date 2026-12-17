@@ -63,6 +63,29 @@ CREATE TABLE need_evidence (
 );
 CREATE INDEX need_evidence_review_idx ON need_evidence(organization_id, review_status, created_at DESC);
 
+CREATE FUNCTION guard_need_evidence_review_transition() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+  IF OLD.review_status <> 'pending' THEN
+    RAISE EXCEPTION 'need_evidence_review_is_immutable' USING ERRCODE = '55000';
+  END IF;
+  IF NEW.review_status = 'pending' OR NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL THEN
+    RAISE EXCEPTION 'need_evidence_review_decision_required' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.id <> OLD.id OR NEW.organization_id <> OLD.organization_id
+     OR NEW.need_id <> OLD.need_id OR NEW.source_url <> OLD.source_url
+     OR NEW.content_hash <> OLD.content_hash OR NEW.source_type <> OLD.source_type
+     OR NEW.submitted_by <> OLD.submitted_by OR NEW.created_at <> OLD.created_at THEN
+    RAISE EXCEPTION 'need_evidence_source_is_immutable' USING ERRCODE = '55000';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER need_evidence_review_transition_guard
+  BEFORE UPDATE ON need_evidence
+  FOR EACH ROW EXECUTE FUNCTION guard_need_evidence_review_transition();
+
 CREATE TABLE need_evidence_review_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid NOT NULL,
