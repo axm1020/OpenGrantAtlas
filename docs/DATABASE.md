@@ -38,7 +38,7 @@ To enable the scheduled GitHub Actions workflow, configure the repository secret
 
 Every tenant operation runs in one checked-out connection and one transaction. The adapter sets both identity values with transaction-local `set_config(..., true)`, checks the principal's membership and role, performs the operation, and commits or rolls back before releasing the connection. SQL statements are parameterized.
 
-Database row policies independently verify both the organization context and a matching membership for the current principal. Read access is available to members; project and evidence writes require owner/admin/editor; project deletion is restricted to owner/admin. Match runs are append-only through the adapter's contract. Project creation, evidence registration, and match execution write an audit event in the same transaction. The database enforces tenant identity, per-organization sequence continuity, previous-hash linkage, and rejects event updates/deletes.
+Database row policies independently verify both the organization context and a matching membership for the current principal. Read access is available to members; project and evidence writes require owner/admin/editor; project deletion is restricted to owner/admin. Match runs are append-only through the adapter's contract. Project creation, evidence registration, and match execution write an audit event in the same transaction. The tenant audit endpoint returns the newest events first with bounded pagination; the database sequence and hash chain preserve the append order. The database enforces tenant identity, per-organization sequence continuity, previous-hash linkage, and rejects event updates/deletes.
 
 ## Tenant API
 
