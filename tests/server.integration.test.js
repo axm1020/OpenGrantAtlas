@@ -73,6 +73,15 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     assert.ok(page.count >= 1);
     assert.equal(page.limit, 1);
 
+    const filtered = await fetch(`${base}/api/opportunities?verification=unverified&sourceHealth=unknown&applicantType=company`);
+    const filteredPage = await filtered.json();
+    assert.equal(filtered.status, 200);
+    assert.ok(filteredPage.data.every(item =>
+      item.verificationStatus === "unverified" &&
+      item.sourceHealthStatus === "unknown" &&
+      item.applicantTypes.includes("company")
+    ));
+
     const match = await fetch(`${base}/api/match`, {
       method: "POST",
       headers: { "content-type": "application/json" },
