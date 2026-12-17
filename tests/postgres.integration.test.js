@@ -457,6 +457,19 @@ test("human source review queue is auditable and never silently verifies catalog
       WHERE id = $1`,
     [opportunity.id]
   );
+  const reviewerRoleState = await reviewerPool.query(`
+    SELECT role.rolsuper, role.rolbypassrls,
+           pg_has_role(current_user, 'opengrant_reviewer', 'member') AS reviewer_member,
+           has_column_privilege(current_user, 'opportunities', 'source_review_status', 'UPDATE') AS can_update_review,
+           has_column_privilege(current_user, 'opportunities', 'amount_min', 'UPDATE') AS can_update_grant_amount
+      FROM pg_roles role
+     WHERE role.rolname = current_user
+  `);
+  assert.equal(reviewerRoleState.rows[0].rolsuper, false);
+  assert.equal(reviewerRoleState.rows[0].rolbypassrls, false);
+  assert.equal(reviewerRoleState.rows[0].reviewer_member, true);
+  assert.equal(reviewerRoleState.rows[0].can_update_review, true);
+  assert.equal(reviewerRoleState.rows[0].can_update_grant_amount, false);
   const queue = await listSourceReviewQueue(reviewerPool, { limit: 10 });
   assert.ok(queue.some(item => item.id === opportunity.id));
   const decision = await decideSourceReview(reviewerPool, {
