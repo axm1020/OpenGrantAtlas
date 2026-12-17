@@ -209,6 +209,19 @@ paths:
           $ref: '#/components/responses/UnsupportedMedia'
         '422':
           description: Project input validation failed.
+  /api/compliance/summary:
+    get:
+      tags: [Compliance]
+      operationId: getComplianceOperationsSummary
+      summary: Get organization compliance workload, upcoming deadlines, and overdue tasks
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: Tenant-scoped compliance workload metrics and overdue work items. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/compliance/assessments:
     get:
       tags: [Compliance]
