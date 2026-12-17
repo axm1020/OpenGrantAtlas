@@ -41,6 +41,7 @@ GRANT SELECT, INSERT ON need_evidence TO opengrant_runtime;
 GRANT SELECT, INSERT ON need_sharing_consent_events TO opengrant_runtime;
 GRANT SELECT, INSERT ON need_consortium_invitation_events TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION is_current_consortium_consent(uuid, uuid, uuid) TO opengrant_runtime;
+GRANT SELECT ON need_consortium_consent_current TO opengrant_runtime;
 GRANT SELECT, INSERT ON organization_capabilities TO opengrant_runtime;
 GRANT UPDATE (description, capability_tags, sectors, geographies,
   availability_status, sharing_scope, evidence_url, evidence_hash, updated_at)
