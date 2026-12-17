@@ -144,6 +144,12 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   const replay = await store.createUnfundedNeed("user-one", orgOne, input.value, key, "req-need-replay");
   assert.equal(replay.id, created.id);
   assert.equal(replay.replayed, true);
+  const concurrentKey = "123e4567-e89b-42d3-a456-426614174098";
+  const concurrent = await Promise.all([
+    store.createUnfundedNeed("user-one", orgOne, input.value, concurrentKey, "req-need-concurrent-a"),
+    store.createUnfundedNeed("user-one", orgOne, input.value, concurrentKey, "req-need-concurrent-b")
+  ]);
+  assert.equal(concurrent[0].id, concurrent[1].id);
   await assert.rejects(
     () => store.createUnfundedNeed("user-one", orgOne, { ...input.value, title: "Different rural clean water need" }, key),
     error => error.code === "NEED_IDEMPOTENCY_KEY_REUSED"
