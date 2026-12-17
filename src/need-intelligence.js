@@ -250,7 +250,7 @@ export function clusterUnfundedNeeds(needs, { audience = "public", threshold = 0
     .map(group => {
       const categories = [...new Set(group.map(need => canonicalCategory(need.category)))];
       const geographies = [...new Set(group.flatMap(need => need.geographies))].sort();
-      const capabilities = [...new Set(group.flatMap(need => need.requestedCapabilities))].sort();
+      const capabilities = uniqueStrings(group.flatMap(need => need.requestedCapabilities));
       const knownBudgets = group.map(need => need.budget).filter(Boolean);
       const currencies = [...new Set(knownBudgets.map(budget => budget.currency))];
       const budgetEnvelope = knownBudgets.length === group.length && currencies.length === 1
