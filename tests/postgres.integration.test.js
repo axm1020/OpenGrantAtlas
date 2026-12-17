@@ -293,6 +293,19 @@ test("real PostgreSQL RLS isolates tenants over a reused pooled connection", { s
   assert.equal(role.rows[0].rolbypassrls, false);
 });
 
+test("tenant audit chain verifier validates sequence links and event hashes", { skip: !enabled }, async () => {
+  const project = await store.createProject("user-one", orgOne, { name: "Chain Verification Project" }, "req-chain-project");
+  await store.addProjectEvidence("user-one", orgOne, project.id, {
+    type: "demo", title: "Chain evidence", reference: "https://example.org/chain"
+  }, "req-chain-evidence");
+  const result = await store.verifyAuditChain("user-one", orgOne);
+  assert.equal(result.valid, true);
+  assert.equal(result.complete, true);
+  assert.equal(result.checked, 2);
+  assert.equal(result.lastSequence, "2");
+  assert.match(result.lastHash, /^[a-f0-9]{64}$/);
+});
+
 test("project, evidence, and matching mutations append ordered tenant audit events", { skip: !enabled }, async () => {
   const project = await store.createProject("user-two", orgTwo, { name: "Audited Project" }, "req-project");
   await store.addProjectEvidence("user-two", orgTwo, project.id, {
