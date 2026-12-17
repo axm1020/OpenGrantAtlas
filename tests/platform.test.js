@@ -53,3 +53,15 @@ test("duplicate themes and evidence cannot inflate match", () => {
   assert.ok(result.score <= 100);
   assert.equal(result.reasons.find(x => x.criterion === "documentary_readiness").evidence[0], "1 unique HTTPS evidence reference(s)");
 });
+test("evidence URLs are normalized, deduplicated, and reject embedded credentials", () => {
+  const result = validateProject({
+    evidence: [
+      { type: "demo", reference: "https://example.org/demo#section" },
+      { type: "budget", reference: "https://example.org/demo" },
+      { type: "private", reference: "https://user:pass@example.org/private" },
+      { type: "invalid", reference: "http://example.org/insecure" }
+    ]
+  });
+  assert.equal(result.value.evidence.length, 1);
+  assert.equal(result.value.evidence[0].reference, "https://example.org/demo");
+});
