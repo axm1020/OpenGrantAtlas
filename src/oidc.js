@@ -41,7 +41,7 @@ export function createOidcVerifier({
       throw new Error("invalid_access_token");
     }
     const { payload } = await jwtVerify(token, jwks, {
-      issuer: issuerUrl.href.replace(/\/$/, "") === "https://" + issuerUrl.host ? issuerUrl.href : issuerUrl.href,
+      issuer,
       audience,
       algorithms: ["RS256"]
     });
