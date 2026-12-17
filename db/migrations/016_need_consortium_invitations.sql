@@ -33,6 +33,9 @@ CREATE POLICY need_consortium_consent_current_owner_read ON need_consortium_cons
 CREATE FUNCTION refresh_need_consortium_consent_projection() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    ''need-sharing-consent:'' || NEW.organization_id::text || '':'' || NEW.need_id::text || '':'' || NEW.sharing_scope, 0
+  ));
   IF NEW.sharing_scope = ''consortium'' THEN
     INSERT INTO need_consortium_consent_current
       (source_organization_id, need_id, sharing_scope, consent_event_id,
@@ -159,6 +162,9 @@ BEGIN
   IF current_principal IS NULL OR NEW.actor_principal_id <> current_principal THEN
     RAISE EXCEPTION ''invitation_actor_context_mismatch'' USING ERRCODE = ''42501'';
   END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    ''need-sharing-consent:'' || NEW.source_organization_id::text || '':'' || NEW.need_id::text || '':consortium'', 0
+  ));
 
   IF NEW.action IN (''invited'', ''revoked'') THEN
     IF NEW.source_organization_id <> current_org OR NOT EXISTS (
