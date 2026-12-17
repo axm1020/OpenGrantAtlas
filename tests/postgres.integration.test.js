@@ -1,7 +1,8 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { Pool } from "pg";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:net";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { PostgresStore } from "../src/postgres-store.js";
@@ -15,6 +16,17 @@ let runtime;
 let store;
 const orgOne = "123e4567-e89b-42d3-a456-426614174000";
 const orgTwo = "123e4567-e89b-42d3-a456-426614174001";
+
+async function freePort() {
+  const probe = createServer();
+  await new Promise((resolve, reject) => {
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", resolve);
+  });
+  const port = probe.address().port;
+  await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
+  return port;
+}
 
 before(async () => {
   if (!enabled) return;
@@ -144,6 +156,83 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
     () => admin.query("DELETE FROM opportunity_snapshots WHERE opportunity_id = (SELECT id FROM opportunities LIMIT 1)"),
     /opportunity_snapshots_are_append_only/
   );
+});
+
+test("PostgreSQL-backed HTTP catalogue and matching routes use database records", { skip: !enabled }, async () => {
+  const port = await freePort();
+  const runtimeUrl = new URL(databaseUrl);
+  runtimeUrl.username = "opengrant_app";
+  runtimeUrl.password = "integration-only-secret";
+  const child = spawn(process.execPath, ["src/server.js"], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      PORT: String(port),
+      STORAGE_DRIVER: "postgres",
+      DATABASE_URL: runtimeUrl.toString(),
+      OIDC_ISSUER: "https://issuer.example",
+      OIDC_AUDIENCE: "opengrant-api",
+      OIDC_JWKS_URL: "https://issuer.example/.well-known/jwks.json"
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`postgres_server_start_timeout: ${stderr}`)), 12_000);
+      const inspect = () => {
+        if (stdout.includes("OpenGrant Atlas listening")) {
+          clearTimeout(timeout);
+          resolve();
+        }
+      };
+      child.stdout.on("data", inspect);
+      child.once("error", error => { clearTimeout(timeout); reject(error); });
+      child.once("exit", code => {
+        clearTimeout(timeout);
+        reject(new Error(`postgres_server_exited_early_${code}: ${stderr}`));
+      });
+      inspect();
+    });
+    const base = `http://127.0.0.1:${port}`;
+    const list = await fetch(`${base}/api/opportunities?q=open-source&limit=2`);
+    const page = await list.json();
+    assert.equal(list.status, 200);
+    assert.equal(page.count, 3);
+    assert.equal(page.data.length, 2);
+    assert.equal(page.data[0].verificationStatus, "unverified");
+
+    const detail = await fetch(`${base}/api/opportunities/nlnet-open-call-2027-01`);
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).data.funder, "NLnet Foundation");
+
+    const match = await fetch(`${base}/api/match`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        themes: ["open-source", "privacy"],
+        applicantType: "company",
+        openSource: true,
+        licenseSpdx: "AGPL-3.0-or-later",
+        evidence: []
+      })
+    });
+    assert.equal(match.status, 200);
+    assert.equal((await match.json()).count, 3);
+
+    const audit = await fetch(`${base}/api/audit`);
+    assert.equal(audit.status, 401);
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise(resolve => {
+      if (child.exitCode !== null) return resolve();
+      child.once("exit", resolve);
+      setTimeout(resolve, 2_000);
+    });
+  }
 });
 
 test("real PostgreSQL RLS isolates tenants over a reused pooled connection", { skip: !enabled }, async () => {
