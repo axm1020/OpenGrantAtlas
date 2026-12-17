@@ -95,7 +95,9 @@ const OPPORTUNITY_SELECT = `
          opportunity.currency, opportunity.amount_min, opportunity.amount_max,
          opportunity.themes, opportunity.applicant_types,
          opportunity.eligibility_rules, opportunity.source_note,
-         opportunity.source_last_checked, opportunity.created_at, opportunity.updated_at
+         opportunity.source_last_checked, opportunity.source_health_status,
+         opportunity.last_source_check_at, opportunity.last_source_http_status,
+         opportunity.created_at, opportunity.updated_at
     FROM opportunities opportunity
     LEFT JOIN funders funder ON funder.id = opportunity.funder_id
 `;
