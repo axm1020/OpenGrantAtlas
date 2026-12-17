@@ -1,3 +1,5 @@
+import { performance } from "node:perf_hooks";
+
 export function createFixedWindowRateLimiter({
   windowMs = 60_000,
   limit = 60,
@@ -49,5 +51,3 @@ export function createFixedWindowRateLimiter({
 
   return Object.freeze({ consume });
 }
-
-import { performance } from "node:perf_hooks";
