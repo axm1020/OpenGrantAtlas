@@ -97,6 +97,19 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     const homepage = await fetch(base);
     assert.equal(homepage.status, 200);
     assert.match(await homepage.text(), /OpenGrant Atlas/);
+
+    const missingPage = await fetch(`${base}/not-a-real-asset.js`);
+    assert.equal(missingPage.status, 404);
+
+    const malformedPath = await fetch(`${base}/api/opportunities/%E0%A4%A`);
+    assert.equal(malformedPath.status, 400);
+
+    const wrongContentType = await fetch(`${base}/api/match`, {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "{}"
+    });
+    assert.equal(wrongContentType.status, 415);
   } finally {
     child.kill("SIGTERM");
     await new Promise(resolve => {
