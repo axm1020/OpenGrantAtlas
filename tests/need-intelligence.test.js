@@ -31,6 +31,18 @@ test("validates a need submission and preserves unknown financial data", () => {
   assert.deepEqual(result.value.requestedCapabilities, ["water treatment"]);
 });
 
+test("submitters cannot self-verify their own evidence", () => {
+  const result = validateNeedSubmission({
+    title: "Rural clean water access",
+    problemStatement: "Rural clinics need reliable clean water treatment systems to protect patients and improve infection prevention.",
+    category: "health", geographies: ["KE"], requestedCapabilities: [],
+    evidence: [{ sourceUrl: "https://evidence.example.org/report", contentHash: hash, sourceType: "official", reviewStatus: "verified" }]
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.value.evidence[0].reviewStatus, "pending");
+  assert.equal(result.value.evidenceReadiness, "unverified");
+});
+
 test("rejects malformed, insecure, and unverifiable evidence references", () => {
   const result = validateNeedSubmission({
     title: "Rural clean water access",
