@@ -105,8 +105,12 @@ correct.
 
 ## Network edge and abuse controls
 
-- The built-in rate limiter is process-local. In a multi-instance deployment,
-  enforce a shared rate limit at the trusted edge/API gateway as well.
+- The built-in fixed-window limiter keeps separate per-process budgets: 60 API
+  requests and 300 static-asset requests per client IP per 60-second window.
+  Static asset loads therefore cannot consume the API request allowance.
+- The built-in limiter remains process-local. In a multi-instance deployment,
+  enforce a shared rate limit at the trusted edge/API gateway as well; do not
+  treat per-instance limits as an aggregate client quota.
 - Set `TRUSTED_PROXY_IPS` to exact proxy addresses only. Incorrect trust
   configuration can make client-IP attribution unreliable.
 - Terminate TLS at a controlled edge, restrict direct access to application
