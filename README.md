@@ -32,7 +32,7 @@ Open http://localhost:4173.
 
 - `GET /api/health` — service liveness.
 - `GET /api/ready` — readiness, including PostgreSQL runtime-role safety checks.
-- `GET /api/opportunities` — list opportunities with bounded `q`, `status`, `verification`, `sourceHealth`, and `applicantType` filters plus `limit` (1–100) and `offset` pagination.
+- `GET /api/opportunities` — list opportunities with bounded `q`, `status`, `verification`, `sourceHealth`, and `applicantType` filters plus `sort` (`deadline_asc`, `deadline_desc`, `updated_desc`, or `name_asc`), `limit` (1–100), and `offset` pagination.
 - `GET /api/opportunities/:id` — retrieve one opportunity.
 - `POST /api/match` — calculate explainable project fit.
 - `GET /api/projects` and `POST /api/projects` — tenant-scoped project management when PostgreSQL and OIDC are configured.
