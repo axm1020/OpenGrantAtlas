@@ -298,6 +298,10 @@ test("PostgreSQL-backed HTTP catalogue and matching routes use database records"
       headers: { "x-organization-id": orgOne }
     });
     assert.equal(complianceWorkspace.status, 401, "compliance workspace routes require OIDC authentication");
+    const complianceSummary = await fetch(`${base}/api/compliance/summary`, {
+      headers: { "x-organization-id": orgOne }
+    });
+    assert.equal(complianceSummary.status, 401, "compliance summary requires OIDC authentication");
     const complianceTaskUpdate = await fetch(`${base}/api/compliance/assessments/${orgOne}/tasks/${orgTwo}/status`, {
       method: "PATCH",
       headers: { "content-type": "application/json", "x-organization-id": orgOne },
@@ -703,6 +707,34 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
     }),
     /Reviewer approval is required/
   );
+
+  const overdueAssessment = await store.createComplianceAssessment("user-one", orgOne, {
+    ...assessmentInput,
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174012",
+    assessment: {
+      ...assessmentInput.assessment,
+      tasks: [{
+        id: "us-internal-controls",
+        title: "Operate and document internal controls",
+        actor: "recipient",
+        citation: "2 CFR § 200.303",
+        applicability: "applicable",
+        status: "missing",
+        requiredEvidence: ["Internal control narrative"],
+        dueDate: "2020-01-01"
+      }]
+    }
+  }, "req-compliance-overdue-create");
+  const operations = await store.getComplianceOperationsSummary("user-one", orgOne);
+  assert.equal(operations.metrics.active_tasks, 1);
+  assert.equal(operations.metrics.overdue_tasks, 1);
+  assert.equal(operations.metrics.unassigned_active_tasks, 1);
+  assert.equal(operations.metrics.attention_required_tasks, 1);
+  assert.equal(operations.overdueWorkItems.length, 1);
+  assert.equal(operations.overdueWorkItems[0].assessment_id, overdueAssessment.id);
+  assert.ok(operations.overdueWorkItems[0].days_overdue > 0);
+  assert.equal(operations.tasksByStatus.complete, 1);
+  assert.equal(operations.tasksByStatus.missing, 1);
 
   const listing = await store.listComplianceAssessments("user-one", orgOne);
   assert.ok(listing.data.some(item => item.id === created.id && item.task_count === 1 && item.completed_count === 1));
