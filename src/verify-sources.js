@@ -52,7 +52,7 @@ export async function resolvePublicIpv4(hostname, lookup = dnsLookup) {
   return ipv4[0].address;
 }
 
-function requestPinned(url, address) {
+function requestPinned(url, address, validators = {}) {
   return new Promise((resolve, reject) => {
     const request = https.request(url, {
       method: "GET",
@@ -64,7 +64,11 @@ function requestPinned(url, address) {
       headers: {
         accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1",
         "user-agent": "OpenGrantAtlas-SourceMonitor/1.0",
-        "accept-encoding": "identity"
+        "accept-encoding": "identity",
+        ...(typeof validators.etag === "string" && validators.etag.length <= 512 && !/[\r\n\x00-\x1f]/.test(validators.etag)
+          ? { "if-none-match": validators.etag } : {}),
+        ...(typeof validators.lastModified === "string" && validators.lastModified.length <= 128 && !/[\r\n\x00-\x1f]/.test(validators.lastModified)
+          ? { "if-modified-since": validators.lastModified } : {})
       },
       lookup: (_hostname, _options, callback) => callback(null, address, 4)
     }, response => {
@@ -93,21 +97,28 @@ function requestPinned(url, address) {
 
 export async function fetchOfficialSource(value, {
   lookup = dnsLookup,
-  request = requestPinned
+  request = requestPinned,
+  validators = {}
 } = {}) {
   let current = validateSourceUrl(value);
+  let requestValidators = validators;
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     const address = await resolvePublicIpv4(current.hostname, lookup);
-    const response = await request(current, address);
+    const response = await request(current, address, requestValidators);
     if ([301,302,303,307,308].includes(response.status)) {
       const location = response.headers.location;
       if (!location || redirects === MAX_REDIRECTS) throw new Error("source_redirect_limit");
       const next = validateSourceUrl(new URL(location, current).href);
       if (next.hostname !== current.hostname) throw new Error("cross_host_redirect_blocked");
       current = next;
+      requestValidators = {};
       continue;
     }
     const contentType = String(response.headers["content-type"] || "").toLowerCase();
+    if (response.status === 304) {
+      return { status: 304, contentType, body: response.body, finalUrl: current.href,
+        reachable: true, unchanged: true, unsupportedContent: false, headers: response.headers };
+    }
     if (response.status < 200 || response.status >= 300) {
       return { status: response.status, contentType, body: response.body, finalUrl: current.href, reachable: false };
     }
@@ -132,31 +143,41 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
   const results = [];
   for (const opportunity of due.rows) {
     try {
-      const fetched = await fetcher(opportunity.source_url);
-      const contentHash = createHash("sha256").update(fetched.body).digest("hex");
+      const previousResult = await pool.query(
+        `SELECT content_hash, source_url, extracted_content FROM opportunity_snapshots
+          WHERE opportunity_id = $1 AND extraction_version = 'http-check-v1'
+          ORDER BY captured_at DESC, id DESC LIMIT 1`,
+        [opportunity.id]
+      );
+      const previousSnapshot = previousResult.rows[0] ?? null;
+      const previousContent = previousSnapshot?.extracted_content && typeof previousSnapshot.extracted_content === "object"
+        ? previousSnapshot.extracted_content : {};
+      const sameRequestedResource = previousContent.requestedUrl === opportunity.source_url;
+      const validators = sameRequestedResource ? {
+        etag: typeof previousContent.etag === "string" ? previousContent.etag : null,
+        lastModified: typeof previousContent.lastModified === "string" ? previousContent.lastModified : null
+      } : {};
+      const fetched = await fetcher(opportunity.source_url, { validators });
+      if (fetched.unchanged && !previousSnapshot) throw new Error("source_304_without_snapshot");
+      const contentHash = fetched.unchanged
+        ? previousSnapshot.content_hash
+        : createHash("sha256").update(fetched.body).digest("hex");
       const preview = fetched.body.toString("utf8").slice(0, 20_000);
       const snapshot = {
+        requestedUrl: opportunity.source_url,
         finalUrl: fetched.finalUrl,
         httpStatus: fetched.status,
         contentType: fetched.contentType,
-        etag: fetched.headers?.etag || null,
-        lastModified: fetched.headers?.["last-modified"] || null,
+        etag: fetched.headers?.etag || validators.etag,
+        lastModified: fetched.headers?.["last-modified"] || validators.lastModified,
         bodyPreview: preview,
         checkedAt: new Date().toISOString()
       };
-      let sourceChanged = false;
+      const sourceChanged = Boolean(previousSnapshot && previousSnapshot.content_hash !== contentHash);
+      const verificationExpired = !fetched.reachable || fetched.unsupportedContent;
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const previousSnapshot = await client.query(
-          `SELECT content_hash FROM opportunity_snapshots
-            WHERE opportunity_id = $1 AND extraction_version = 'http-check-v1'
-            ORDER BY captured_at DESC, id DESC LIMIT 1`,
-          [opportunity.id]
-        );
-        sourceChanged = Boolean(previousSnapshot.rows[0] &&
-          previousSnapshot.rows[0].content_hash !== contentHash);
-        const verificationExpired = !fetched.reachable || fetched.unsupportedContent;
         await client.query(
           `UPDATE opportunities
               SET source_health_status = $2,
@@ -179,13 +200,15 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
             fetched.reachable ? (fetched.unsupportedContent ? "unsupported_content" : "reachable") : "unreachable",
             fetched.status, sourceChanged, verificationExpired]
         );
-        await client.query(
-          `INSERT INTO opportunity_snapshots
-            (opportunity_id, content_hash, source_url, extracted_content, extraction_version)
-           VALUES ($1,$2,$3,$4::jsonb,'http-check-v1')
-           ON CONFLICT (opportunity_id, content_hash) DO NOTHING`,
-          [opportunity.id, contentHash, fetched.finalUrl, JSON.stringify(snapshot)]
-        );
+        if (!fetched.unchanged) {
+          await client.query(
+            `INSERT INTO opportunity_snapshots
+              (opportunity_id, content_hash, source_url, extracted_content, extraction_version)
+             VALUES ($1,$2,$3,$4::jsonb,'http-check-v1')
+             ON CONFLICT (opportunity_id, content_hash) DO NOTHING`,
+            [opportunity.id, contentHash, fetched.finalUrl, JSON.stringify(snapshot)]
+          );
+        }
         await client.query("COMMIT");
       } catch (error) {
         try { await client.query("ROLLBACK"); } catch {}
@@ -193,7 +216,8 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
       } finally {
         client.release();
       }
-      results.push({ id: opportunity.id, status: fetched.status, reachable: fetched.reachable, sourceChanged });
+      results.push({ id: opportunity.id, status: fetched.status, reachable: fetched.reachable,
+        unchanged: fetched.unchanged === true, sourceChanged });
     } catch (error) {
       await pool.query(
         `UPDATE opportunities
