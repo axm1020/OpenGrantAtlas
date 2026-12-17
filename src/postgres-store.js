@@ -437,7 +437,7 @@ export class PostgresStore {
         );
         if (!project.rows[0]) {
           const error = new Error("project_not_found");
-          error.code = "OPPORTUNITY_NOT_FOUND";
+          error.code = "COMPLIANCE_PROJECT_NOT_FOUND";
           throw error;
         }
       }
