@@ -896,6 +896,46 @@ export class PostgresStore {
     });
   }
 
+  async listSharedNeeds(principalId, recipientOrganizationId, { limit = 50, offset = 0 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, recipientOrganizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT n.id, n.organization_id AS source_organization_id,
+                n.title, n.problem_statement, n.category, n.geographies,
+                n.requested_capabilities, n.urgency, n.beneficiary_estimate,
+                n.budget_currency, n.budget_min, n.budget_max,
+                n.created_at, n.updated_at,
+                COALESCE((
+                  SELECT jsonb_agg(
+                    jsonb_build_object(
+                      'id', e.id,
+                      'sourceUrl', e.source_url,
+                      'contentHash', e.content_hash,
+                      'sourceType', e.source_type,
+                      'observedAt', e.observed_at,
+                      'reviewedAt', e.reviewed_at
+                    ) ORDER BY e.created_at, e.id
+                  )
+                    FROM need_evidence e
+                   WHERE e.organization_id = n.organization_id
+                     AND e.need_id = n.id
+                     AND e.review_status = 'verified'
+                ), '[]'::jsonb) AS verified_evidence
+           FROM unfunded_needs n
+          WHERE n.organization_id <> $1
+            AND n.status = 'submitted'
+            AND can_access_shared_need(n.organization_id, n.id)
+          ORDER BY n.updated_at DESC, n.id
+          LIMIT $2 OFFSET $3`,
+        [recipientOrganizationId, safeLimit + 1, safeOffset]
+      );
+      const hasMore = result.rows.length > safeLimit;
+      const data = hasMore ? result.rows.slice(0, safeLimit) : result.rows;
+      return { data, limit: safeLimit, offset: safeOffset, hasMore };
+    });
+  }
+
   async createProject(principalId, organizationId, input, requestId = null) {
     return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(
