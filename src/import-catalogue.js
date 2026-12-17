@@ -122,6 +122,31 @@ export async function importCatalogue(pool, records) {
                THEN opportunities.next_review_at
              ELSE now()
            END,
+           source_review_status = CASE
+             WHEN opportunities.source_fingerprint = EXCLUDED.source_fingerprint
+               THEN opportunities.source_review_status
+             ELSE 'pending'
+           END,
+           source_review_reason = CASE
+             WHEN opportunities.source_fingerprint = EXCLUDED.source_fingerprint
+               THEN opportunities.source_review_reason
+             ELSE 'catalogue_import_changed'
+           END,
+           source_reviewed_by = CASE
+             WHEN opportunities.source_fingerprint = EXCLUDED.source_fingerprint
+               THEN opportunities.source_reviewed_by
+             ELSE NULL
+           END,
+           source_reviewed_at = CASE
+             WHEN opportunities.source_fingerprint = EXCLUDED.source_fingerprint
+               THEN opportunities.source_reviewed_at
+             ELSE NULL
+           END,
+           source_review_notes = CASE
+             WHEN opportunities.source_fingerprint = EXCLUDED.source_fingerprint
+               THEN opportunities.source_review_notes
+             ELSE ''
+           END,
            deadline_at = EXCLUDED.deadline_at,
            currency = EXCLUDED.currency,
            amount_min = EXCLUDED.amount_min,

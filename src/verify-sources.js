@@ -208,7 +208,21 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
                   next_review_at = now() + CASE
                     WHEN $4 OR $5 OR $2 <> 'reachable' THEN interval '1 day'
                     ELSE interval '7 days'
-                  END
+                  END,
+                  source_review_status = CASE
+                    WHEN $4 THEN 'pending'
+                    WHEN $5 THEN 'pending'
+                    ELSE source_review_status
+                  END,
+                  source_review_reason = CASE
+                    WHEN $4 THEN 'source_changed'
+                    WHEN $5 AND $2 = 'unsupported_content' THEN 'unsupported_content'
+                    WHEN $5 THEN 'source_unreachable'
+                    ELSE source_review_reason
+                  END,
+                  source_reviewed_by = CASE WHEN $4 OR $5 THEN NULL ELSE source_reviewed_by END,
+                  source_reviewed_at = CASE WHEN $4 OR $5 THEN NULL ELSE source_reviewed_at END,
+                  source_review_notes = CASE WHEN $4 OR $5 THEN '' ELSE source_review_notes END
             WHERE id = $1`,
           [opportunity.id,
             fetched.reachable ? (fetched.unsupportedContent ? "unsupported_content" : "reachable") : "unreachable",
@@ -241,7 +255,12 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
                 last_source_http_status = NULL,
                 verification_status = CASE WHEN verification_status = 'verified' THEN 'stale' ELSE verification_status END,
                 last_verified_at = CASE WHEN verification_status = 'verified' THEN NULL ELSE last_verified_at END,
-                next_review_at = now() + interval '1 day'
+                next_review_at = now() + interval '1 day',
+                source_review_status = 'pending',
+                source_review_reason = CASE WHEN $2 = 'blocked' THEN 'source_blocked' ELSE 'source_unreachable' END,
+                source_reviewed_by = NULL,
+                source_reviewed_at = NULL,
+                source_review_notes = ''
           WHERE id = $1`,
         [opportunity.id, failureClass]
       );
