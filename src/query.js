@@ -44,7 +44,7 @@ export function queryOpportunities(items, params) {
     if (aDate === null && bDate !== null) return 1;
     if (bDate === null && aDate !== null) return -1;
     if (aDate !== null && bDate !== null && aDate !== bDate) {
-      return sort === "deadline_desc" ? bDate - aDate : aDate - bDate;
+      return sort === "deadline_desc" || sort === "updated_desc" ? bDate - aDate : aDate - bDate;
     }
     return String(a.id || "").localeCompare(String(b.id || ""));
   });
