@@ -1,4 +1,52 @@
 import { Pool } from "pg";
+import { createHash } from "node:crypto";
+
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+async function appendAuditEvent(client, {
+  organizationId, principalId, action, resourceType, resourceId,
+  requestId = null, payload = {}
+}) {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+    [organizationId]
+  );
+  const previous = await client.query(
+    `SELECT sequence_no, event_hash FROM audit_events
+      WHERE organization_id = $1
+      ORDER BY sequence_no DESC LIMIT 1`,
+    [organizationId]
+  );
+  const sequence = BigInt(previous.rows[0]?.sequence_no ?? 0) + 1n;
+  const previousHash = previous.rows[0]?.event_hash ?? null;
+  const occurredAt = new Date().toISOString();
+  const event = {
+    organizationId, sequence: sequence.toString(), principalId, action,
+    resourceType, resourceId: String(resourceId), requestId, payload,
+    previousHash, occurredAt
+  };
+  const eventHash = createHash("sha256").update(canonicalJson(event)).digest("hex");
+  const inserted = await client.query(
+    `INSERT INTO audit_events
+      (organization_id, sequence_no, actor_principal_id, action,
+       resource_type, resource_id, request_id, payload, previous_hash,
+       event_hash, occurred_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11)
+     RETURNING id, sequence_no, action, resource_type, resource_id,
+               request_id, payload, previous_hash, event_hash, occurred_at`,
+    [organizationId, sequence.toString(), principalId, action, resourceType,
+      String(resourceId), requestId, JSON.stringify(payload), previousHash,
+      eventHash, occurredAt]
+  );
+  return inserted.rows[0];
+}
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -114,7 +162,7 @@ export class PostgresStore {
     return result.rows[0] ?? null;
   }
 
-  async createProject(principalId, organizationId, input) {
+  async createProject(principalId, organizationId, input, requestId = null) {
     return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(
         `INSERT INTO projects
@@ -128,6 +176,11 @@ export class PostgresStore {
           input.applicantType || null, input.countryCode || null,
           input.themes || [], input.openSource === true, input.licenseSpdx || null]
       );
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "project.created",
+        resourceType: "project", resourceId: result.rows[0].id, requestId,
+        payload: { applicantType: input.applicantType || null, openSource: input.openSource === true }
+      });
       return result.rows[0];
     });
   }
@@ -159,7 +212,7 @@ export class PostgresStore {
     });
   }
 
-  async addProjectEvidence(principalId, organizationId, projectId, evidence) {
+  async addProjectEvidence(principalId, organizationId, projectId, evidence, requestId = null) {
     assertUuid(projectId, "project");
     return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(
@@ -171,6 +224,13 @@ export class PostgresStore {
         [organizationId, projectId, evidence.type, evidence.title || "",
           evidence.reference, evidence.contentHash || null]
       );
+      if (result.rows[0]) {
+        await appendAuditEvent(client, {
+          organizationId, principalId, action: "project.evidence_added",
+          resourceType: "project", resourceId: projectId, requestId,
+          payload: { evidenceType: evidence.type, referenceHost: new URL(evidence.reference).host }
+        });
+      }
       return result.rows[0] ?? null;
     });
   }
@@ -189,7 +249,7 @@ export class PostgresStore {
     });
   }
 
-  async recordMatchRun(principalId, organizationId, projectId, record) {
+  async recordMatchRun(principalId, organizationId, projectId, record, requestId = null) {
     assertUuid(projectId, "project");
     return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(
@@ -200,7 +260,29 @@ export class PostgresStore {
         [organizationId, projectId, record.algorithmVersion, record.inputFingerprint,
           record.catalogueFingerprint, JSON.stringify(record.results), principalId]
       );
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "project.match_completed",
+        resourceType: "match_run", resourceId: result.rows[0].id, requestId,
+        payload: { algorithmVersion: record.algorithmVersion, resultCount: Array.isArray(record.results) ? record.results.length : 0 }
+      });
       return result.rows[0];
+    });
+  }
+
+  async listAuditEvents(principalId, organizationId, { limit = 50, offset = 0 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.max(0, offset) : 0;
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT id, sequence_no, actor_principal_id, action, resource_type,
+                resource_id, request_id, payload, previous_hash, event_hash, occurred_at
+           FROM audit_events
+          WHERE organization_id = $1
+          ORDER BY sequence_no DESC
+          LIMIT $2 OFFSET $3`,
+        [organizationId, safeLimit, safeOffset]
+      );
+      return result.rows;
     });
   }
 }
