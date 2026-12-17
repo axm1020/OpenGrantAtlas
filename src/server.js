@@ -23,11 +23,18 @@ const mime = { ".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf
 const buckets = new Map();
 const WINDOW_MS = 60_000;
 const LIMIT = 60;
+const MAX_BUCKETS = 10_000;
 
 function rateLimited(ip) {
   const now = Date.now();
   const entry = buckets.get(ip);
-  if (!entry || now - entry.start >= WINDOW_MS) { buckets.set(ip, { start: now, count: 1 }); return false; }
+  if (!entry || now - entry.start >= WINDOW_MS) {
+    if (buckets.size >= MAX_BUCKETS) {
+      for (const [key, value] of buckets) if (now - value.start >= WINDOW_MS) buckets.delete(key);
+      if (buckets.size >= MAX_BUCKETS) buckets.delete(buckets.keys().next().value);
+    }
+    buckets.set(ip, { start: now, count: 1 }); return false;
+  }
   entry.count += 1;
   return entry.count > LIMIT;
 }
@@ -72,9 +79,18 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === "GET" && url.pathname === "/api/opportunities") {
         const items = await store.list();
-        const q = (url.searchParams.get("q") || "").trim().toLowerCase();
-        const filtered = q ? items.filter(x => [x.name, x.funder, ...(x.themes || [])].join(" ").toLowerCase().includes(q)) : items;
-        return send(res, 200, { data: filtered, count: filtered.length, requestId });
+        const q = (url.searchParams.get("q") || "").trim().toLowerCase().slice(0, 120);
+        const status = (url.searchParams.get("status") || "").trim().toLowerCase();
+        const filtered = items.filter(x => {
+          const matchesQuery = !q || [x.name, x.funder, ...(x.themes || [])].join(" ").toLowerCase().includes(q);
+          const matchesStatus = !status || String(x.status || "").toLowerCase() === status;
+          return matchesQuery && matchesStatus;
+        });
+        const parsedLimit = Number.parseInt(url.searchParams.get("limit") || "25", 10);
+        const parsedOffset = Number.parseInt(url.searchParams.get("offset") || "0", 10);
+        const limit = Number.isFinite(parsedLimit) ? Math.min(100, Math.max(1, parsedLimit)) : 25;
+        const offset = Number.isFinite(parsedOffset) ? Math.max(0, parsedOffset) : 0;
+        return send(res, 200, { data: filtered.slice(offset, offset + limit), count: filtered.length, limit, offset, hasMore: offset + limit < filtered.length, requestId });
       }
       if (req.method === "GET" && url.pathname.startsWith("/api/opportunities/")) {
         const id = decodeURIComponent(url.pathname.slice("/api/opportunities/".length));
