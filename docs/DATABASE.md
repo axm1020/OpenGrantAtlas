@@ -88,15 +88,6 @@ When the server is started with `STORAGE_DRIVER=postgres`, it enables the tenant
 
 The API verifies the bearer token's signature, issuer, audience, expiry, and subject. PostgreSQL then independently checks the subject's organization membership and role. Routes include project listing/creation, project retrieval, HTTPS evidence registration, and persisted matching runs, and a read-only audit timeline at `GET /api/audit`. Matching snapshots the project input fingerprint, catalogue fingerprint, and algorithm version.
 
-### OIDC-protected curator API
-
-The source-review workflow can be operated through the HTTP API when PostgreSQL and OIDC are enabled. Configure `SOURCE_REVIEWER_SUBJECTS` as a comma-separated allowlist of exact OIDC `sub` claim values. The API derives the reviewer identity only from the verified bearer token; clients cannot choose or override the reviewer field. An empty allowlist disables the routes (503), and a valid non-allowlisted identity receives 403.
-
-- `GET /api/source-reviews?limit=50&offset=0` returns the pending review queue.
-- `POST /api/source-reviews/{opportunity-id}/decision` accepts JSON `{ "decision": "reviewed" | "dismissed" | "reopened", "notes": "..." }`.
-
-The API requires the same RS256 issuer, audience, and JWKS verification as tenant routes, but curator access is separately controlled by the explicit subject allowlist. It does not infer curator privilege from an organization membership or client-supplied header. Decisions are recorded with the verified subject and immutable snapshot reference; they remain workflow-only and do not mark catalogue facts verified.
-
 ## Controlled organization provisioning
 
 After migrations and runtime-role setup, provision the first organization owner using a separate privileged connection:
