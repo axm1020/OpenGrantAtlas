@@ -452,6 +452,37 @@ components:
     Opportunity:
       type: object
       description: Catalogue record; factual verification and eligibility are distinct from fit score.
+      required: [id, name, funder, themes, sourceUrl]
+      properties:
+        id: { type: string, maxLength: 100 }
+        name: { type: string, maxLength: 200 }
+        funder: { type: string }
+        themes:
+          type: array
+          items: { type: string, maxLength: 80 }
+        minGrantEur: { type: [number, 'null'], minimum: 0 }
+        maxGrantEur: { type: [number, 'null'], minimum: 0 }
+        deadline: { type: [string, 'null'], format: date-time }
+        status: { type: [string, 'null'] }
+        verificationStatus: { type: [string, 'null'] }
+        lastVerifiedAt: { type: [string, 'null'], format: date-time }
+        applicantTypes:
+          type: array
+          items:
+            type: string
+            enum: [individual, company, nonprofit, research, community, public_body]
+        geography: { type: string }
+        requirements:
+          type: array
+          items: { type: string }
+        sourceUrl: { type: string, format: uri }
+        applicationUrl: { type: [string, 'null'], format: uri }
+        sourceNote: { type: string }
+        lastChecked: { type: [string, 'null'], format: date-time }
+        sourceHealthStatus: { type: [string, 'null'] }
+        lastSourceCheckAt: { type: [string, 'null'], format: date-time }
+        lastSourceHttpStatus: { type: [integer, 'null'], minimum: 100, maximum: 599 }
+        updatedAt: { type: [string, 'null'], format: date-time }
       additionalProperties: true
     OpportunityEnvelope:
       type: object
@@ -470,29 +501,36 @@ components:
         limit: { type: integer, minimum: 1, maximum: 100 }
         offset: { type: integer, minimum: 0 }
         hasMore: { type: boolean }
+        sort: { type: string, enum: [deadline_asc, deadline_desc, updated_desc, name_asc] }
         requestId: { type: string, format: uuid }
     ProjectInput:
       type: object
-      additionalProperties: true
+      description: Input is normalized by the API; unknown properties are ignored. name is required by project creation but optional for matching.
       properties:
-        name: { type: string, maxLength: 160 }
-        description: { type: string, maxLength: 4000 }
+        name: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
         themes:
           type: array
           maxItems: 30
           items: { type: string, maxLength: 80 }
-        applicantType: { type: string }
-        countryCode: { type: string }
+        applicantType:
+          type: string
+          enum: [individual, company, nonprofit, research, community, public_body]
+        countryCode: { type: string, maxLength: 2, pattern: '^[A-Za-z]{2}$' }
         openSource: { type: boolean }
-        licenseSpdx: { type: string }
+        licenseSpdx: { type: string, maxLength: 80 }
         evidence:
           type: array
+          maxItems: 100
           items:
-            type: object
-            properties:
-              type: { type: string }
-              title: { type: string }
-              reference: { type: string, format: uri }
+            $ref: '#/components/schemas/ProjectEvidenceInput'
+    ProjectEvidenceInput:
+      type: object
+      description: Invalid or non-public HTTPS references are discarded during normalization.
+      properties:
+        type: { type: string, maxLength: 50 }
+        title: { type: string, maxLength: 160 }
+        reference: { type: string, maxLength: 300 }
     MatchResult:
       type: object
       required: [score, timing, label, blockers, reasons, disclaimer]
