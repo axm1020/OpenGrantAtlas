@@ -13,6 +13,7 @@ import { listSourceReviewHistory } from "../src/source-review-history.js";
 import { getSourceReviewSummary } from "../src/source-review-summary.js";
 import { getSourceReviewSnapshot } from "../src/source-review-snapshot.js";
 import { validateNeedSubmission } from "../src/need-intelligence.js";
+import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "../src/need-evidence-review.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -161,6 +162,35 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   await assert.rejects(
     () => runtime.query("UPDATE need_evidence SET review_status = 'verified'"),
     /permission denied/
+  );
+  const queue = await listNeedEvidenceReviewQueue(reviewerPool, { limit: 10, offset: 0 });
+  assert.ok(queue.data.some(item => item.id === created.evidence[0].id));
+  const reviewKey = "123e4567-e89b-42d3-a456-426614174097";
+  const decision = await decideNeedEvidence(reviewerPool, {
+    evidenceId: created.evidence[0].id,
+    reviewer: "curator-one",
+    decision: "verified",
+    note: "Official source reviewed and content hash recorded.",
+    idempotencyKey: reviewKey
+  });
+  assert.equal(decision.decision, "verified");
+  const decisionReplay = await decideNeedEvidence(reviewerPool, {
+    evidenceId: created.evidence[0].id,
+    reviewer: "curator-one",
+    decision: "verified",
+    note: "Official source reviewed and content hash recorded.",
+    idempotencyKey: reviewKey
+  });
+  assert.equal(decisionReplay.replayed, true);
+  await assert.rejects(
+    () => decideNeedEvidence(reviewerPool, {
+      evidenceId: created.evidence[0].id,
+      reviewer: "curator-two",
+      decision: "rejected",
+      note: "Conflicting decision must not overwrite the review.",
+      idempotencyKey: "123e4567-e89b-42d3-a456-426614174096"
+    }),
+    error => error.code === "NEED_EVIDENCE_ALREADY_REVIEWED"
   );
   const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100, offset: 0 });
   assert.ok(audit.some(event => event.action === "need.submitted" && event.resource_id === created.id));
