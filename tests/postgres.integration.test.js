@@ -326,6 +326,9 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   assert.ok(audit.some(event => event.action === "need.submitted" && event.resource_id === created.id));
   assert.ok(audit.some(event => event.action === "need.sharing_consent.granted"));
   assert.ok(audit.some(event => event.action === "need.sharing_consent.revoked"));
+  assert.ok(audit.some(event => event.action === "need.consortium_invitation.sent"));
+  assert.ok(audit.some(event => event.action === "need.consortium_invitation.accepted"));
+  assert.ok(audit.some(event => event.action === "need.consortium_invitation.revoked"));
 });
 
 test("catalogue query indexes cover applicant filters and supported stable sort orders", { skip: !enabled }, async () => {
