@@ -8,7 +8,37 @@ const clean = value => typeof value === "string" ? value.trim().toLowerCase() : 
  * Eligibility is never inferred from client-supplied verification flags.
  * Geography is surfaced as a manual verification requirement.
  */
-export function scoreOpportunity(project = {}, opportunity = {}) {
+function deadlineSignal(value, now = new Date()) {
+  if (value === null || value === undefined || value === "") {
+    return { urgency: "no_deadline", deadlineDate: null, daysRemaining: null };
+  }
+  const raw = String(value);
+  const datePart = raw.slice(0, 10);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(datePart)) {
+    return { urgency: "invalid_deadline", deadlineDate: null, daysRemaining: null };
+  }
+  const deadline = new Date(datePart + "T00:00:00.000Z");
+  if (!Number.isFinite(deadline.getTime()) || deadline.toISOString().slice(0, 10) !== datePart ||
+      !(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    return { urgency: "invalid_deadline", deadlineDate: null, daysRemaining: null };
+  }
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const daysRemaining = Math.round((deadline.getTime() - today.getTime()) / 86_400_000);
+  return {
+    urgency: daysRemaining < 0 ? "expired" : daysRemaining <= 14 ? "closing_soon" : "closing_later",
+    deadlineDate: datePart,
+    daysRemaining
+  };
+}
+
+/**
+ * Scores thematic and documentary fit only.
+ * Eligibility is never inferred from client-supplied verification flags.
+ * Geography is surfaced as a manual verification requirement.
+ * Deadline urgency is returned as a separate ranking signal, never blended
+ * into the fit score or treated as proof that a programme is open.
+ */
+export function scoreOpportunity(project = {}, opportunity = {}, { now = new Date() } = {}) {
   const reasons = [];
   let score = 0;
   const projectThemes = new Set(stringArray(project.themes));
@@ -49,6 +79,7 @@ export function scoreOpportunity(project = {}, opportunity = {}) {
 
   return {
     score: Math.min(100, Math.max(0, score)),
+    timing: deadlineSignal(opportunity.deadline, now),
     label: score >= 75 ? "strong project fit" : score >= 45 ? "partial project fit" : "limited or unknown fit",
     blockers,
     reasons,
