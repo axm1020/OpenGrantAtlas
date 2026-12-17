@@ -326,7 +326,7 @@ paths:
       responses:
         '200': { description: Current consent state by sharing scope, including expiry and revocation. }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '403': { description: Only an organization owner or admin may inspect consent records. }
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Needs]
