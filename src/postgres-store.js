@@ -936,6 +936,67 @@ export class PostgresStore {
     });
   }
 
+  async listPublicNetworkInsights(principalId, organizationId) {
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `WITH public_needs AS (
+           SELECT n.organization_id, n.id, n.category, g.geography,
+                  n.beneficiary_estimate, n.urgency
+             FROM unfunded_needs n
+             CROSS JOIN LATERAL unnest(n.geographies) AS g(geography)
+            WHERE n.status = 'submitted'
+              AND is_public_shared_need(n.organization_id, n.id)
+              AND EXISTS (
+                SELECT 1 FROM need_evidence e
+                 WHERE e.organization_id = n.organization_id
+                   AND e.need_id = n.id
+                   AND e.review_status = 'verified'
+              )
+         ),
+         per_organization AS (
+           SELECT organization_id, category, geography,
+                  percentile_cont(0.5) WITHIN GROUP (ORDER BY beneficiary_estimate)
+                    FILTER (WHERE beneficiary_estimate IS NOT NULL) AS median_beneficiaries,
+                  percentile_cont(0.5) WITHIN GROUP (ORDER BY urgency) AS median_urgency
+             FROM public_needs
+            GROUP BY organization_id, category, geography
+         ),
+         cohorts AS (
+           SELECT category, geography, count(*)::integer AS organization_count,
+                  percentile_cont(0.5) WITHIN GROUP (ORDER BY median_beneficiaries)
+                    FILTER (WHERE median_beneficiaries IS NOT NULL) AS median_beneficiaries,
+                  percentile_cont(0.5) WITHIN GROUP (ORDER BY median_urgency) AS median_urgency
+             FROM per_organization
+            GROUP BY category, geography
+           HAVING count(*) >= 5
+         )
+         SELECT category, geography,
+                CASE
+                  WHEN organization_count < 10 THEN '5-9'
+                  WHEN organization_count < 25 THEN '10-24'
+                  WHEN organization_count < 50 THEN '25-49'
+                  ELSE '50+'
+                END AS organization_cohort_band,
+                CASE
+                  WHEN median_beneficiaries IS NULL THEN 'not_reported'
+                  WHEN median_beneficiaries < 1000 THEN 'under_1k'
+                  WHEN median_beneficiaries < 10000 THEN '1k_9k'
+                  WHEN median_beneficiaries < 100000 THEN '10k_99k'
+                  ELSE '100k_plus'
+                END AS beneficiary_scale_band,
+                CASE
+                  WHEN median_urgency <= 2 THEN 'low'
+                  WHEN median_urgency <= 3 THEN 'moderate'
+                  ELSE 'high'
+                END AS urgency_band
+           FROM cohorts
+          ORDER BY category, geography
+          LIMIT 100`
+      );
+      return { data: result.rows, minimumCohort: 5, filters: "fixed_public_scope_category_geography" };
+    });
+  }
+
   async createProject(principalId, organizationId, input, requestId = null) {
     return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(

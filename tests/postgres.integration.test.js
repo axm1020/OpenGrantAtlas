@@ -25,6 +25,10 @@ let store;
 const orgOne = "123e4567-e89b-42d3-a456-426614174000";
 const orgTwo = "123e4567-e89b-42d3-a456-426614174001";
 const orgThree = "123e4567-e89b-42d3-a456-426614174002";
+const orgFour = "123e4567-e89b-42d3-a456-426614174003";
+const orgFive = "123e4567-e89b-42d3-a456-426614174004";
+const orgSix = "123e4567-e89b-42d3-a456-426614174005";
+const orgSeven = "123e4567-e89b-42d3-a456-426614174006";
 
 async function freePort() {
   const probe = createServer();
@@ -65,12 +69,12 @@ before(async () => {
   await admin.query("GRANT opengrant_reviewer TO opengrant_curator");
 
   await admin.query(
-    "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two'),($3,'Tenant Three','tenant-three')",
-    [orgOne, orgTwo, orgThree]
+    "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two'),($3,'Tenant Three','tenant-three'),($4,'Tenant Four','tenant-four'),($5,'Tenant Five','tenant-five'),($6,'Tenant Six','tenant-six'),($7,'Tenant Seven','tenant-seven')",
+    [orgOne, orgTwo, orgThree, orgFour, orgFive, orgSix, orgSeven]
   );
   await admin.query(
-    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor'),($2,'user-two-admin','admin'),($3,'user-three','owner')",
-    [orgOne, orgTwo, orgThree]
+    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor'),($2,'user-two-admin','admin'),($3,'user-three','owner'),($4,'user-four','owner'),($5,'user-five','owner'),($6,'user-six','owner'),($7,'user-seven','owner')",
+    [orgOne, orgTwo, orgThree, orgFour, orgFive, orgSix, orgSeven]
   );
 
   const runtimeUrl = new URL(databaseUrl);
@@ -392,6 +396,103 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
     "user-one", orgOne, created.id, "consortium", "123e4567-e89b-42d3-a456-426614174071"
   );
   assert.equal(consortiumConsentRevocation.action, "revoked");
+
+  const cohortExpiry = new Date(Date.now() + 25 * 24 * 60 * 60 * 1000).toISOString();
+  await store.grantNeedSharingConsent("user-one", orgOne, created.id, {
+    sharingScope: "public",
+    purpose: "Include this independently verified need in privacy-preserving public network analytics.",
+    expiresAt: cohortExpiry,
+    audienceOrganizationIds: []
+  }, "123e4567-e89b-42d3-a456-426614174070");
+
+  const cohortSources = [
+    { organizationId: orgFour, principalId: "user-four", slug: "four", beneficiaries: 500,
+      createKey: "123e4567-e89b-42d3-a456-426614174069", reviewKey: "123e4567-e89b-42d3-a456-426614174068", consentKey: "123e4567-e89b-42d3-a456-426614174067" },
+    { organizationId: orgFive, principalId: "user-five", slug: "five", beneficiaries: 12000,
+      createKey: "123e4567-e89b-42d3-a456-426614174066", reviewKey: "123e4567-e89b-42d3-a456-426614174065", consentKey: "123e4567-e89b-42d3-a456-426614174064" },
+    { organizationId: orgSix, principalId: "user-six", slug: "six", beneficiaries: 80000,
+      createKey: "123e4567-e89b-42d3-a456-426614174063", reviewKey: "123e4567-e89b-42d3-a456-426614174062", consentKey: "123e4567-e89b-42d3-a456-426614174061" },
+    { organizationId: orgSeven, principalId: "user-seven", slug: "seven", beneficiaries: 150000,
+      createKey: "123e4567-e89b-42d3-a456-426614174060", reviewKey: "123e4567-e89b-42d3-a456-426614174059", consentKey: "123e4567-e89b-42d3-a456-426614174058" }
+  ];
+  for (const source of cohortSources.slice(0, 3)) {
+    const cohortInput = validateNeedSubmission({
+      ...input.value,
+      title: `Rural clinic water access cohort ${source.slug}`,
+      problemStatement: `Rural clinics in the ${source.slug} cohort require reliable clean-water treatment and verified implementation support across underserved communities.`,
+      category: "health",
+      geographies: ["KE"],
+      beneficiaryEstimate: source.beneficiaries,
+      sharingScope: "private",
+      evidence: [{
+        sourceUrl: `https://evidence.example.org/network-${source.slug}`,
+        contentHash: createHash("sha256").update(`network-cohort-${source.slug}`).digest("hex"),
+        sourceType: "official"
+      }]
+    });
+    assert.equal(cohortInput.ok, true);
+    const cohortNeed = await store.createUnfundedNeed(
+      source.principalId, source.organizationId, cohortInput.value, source.createKey
+    );
+    await decideNeedEvidence(reviewerPool, {
+      evidenceId: cohortNeed.evidence[0].id,
+      reviewer: "curator-one",
+      decision: "verified",
+      note: "Official source reviewed for aggregate cohort testing.",
+      idempotencyKey: source.reviewKey
+    });
+    await store.grantNeedSharingConsent(source.principalId, source.organizationId, cohortNeed.id, {
+      sharingScope: "public",
+      purpose: "Include verified cohort data in privacy-preserving network analytics.",
+      expiresAt: cohortExpiry,
+      audienceOrganizationIds: []
+    }, source.consentKey);
+  }
+  const suppressedInsights = await store.listPublicNetworkInsights("user-three", orgThree);
+  assert.equal(suppressedInsights.data.some(row => row.category === "health" && row.geography === "KE"), false,
+    "four distinct organizations must not release an aggregate bucket");
+  const fifth = cohortSources[3];
+  const fifthInput = validateNeedSubmission({
+    ...input.value,
+    title: "Rural clinic water access cohort seven",
+    problemStatement: "Rural clinics in the seven cohort require reliable clean-water treatment and verified implementation support across underserved communities.",
+    category: "health",
+    geographies: ["KE"],
+    beneficiaryEstimate: fifth.beneficiaries,
+    sharingScope: "private",
+    evidence: [{
+      sourceUrl: "https://evidence.example.org/network-seven",
+      contentHash: createHash("sha256").update("network-cohort-seven").digest("hex"),
+      sourceType: "official"
+    }]
+  });
+  assert.equal(fifthInput.ok, true);
+  const fifthNeed = await store.createUnfundedNeed("user-seven", orgSeven, fifthInput.value, fifth.createKey);
+  await decideNeedEvidence(reviewerPool, {
+    evidenceId: fifthNeed.evidence[0].id,
+    reviewer: "curator-one",
+    decision: "verified",
+    note: "Official source reviewed for aggregate cohort testing.",
+    idempotencyKey: fifth.reviewKey
+  });
+  await store.grantNeedSharingConsent("user-seven", orgSeven, fifthNeed.id, {
+    sharingScope: "public",
+    purpose: "Include verified cohort data in privacy-preserving network analytics.",
+    expiresAt: cohortExpiry,
+    audienceOrganizationIds: []
+  }, fifth.consentKey);
+  const releasedInsights = await store.listPublicNetworkInsights("user-three", orgThree);
+  const releasedCohort = releasedInsights.data.find(row => row.category === "health" && row.geography === "KE");
+  assert.ok(releasedCohort, "five distinct organizations should release the aggregate bucket");
+  assert.equal(releasedInsights.minimumCohort, 5);
+  assert.deepEqual(releasedCohort, {
+    category: "health",
+    geography: "KE",
+    organization_cohort_band: "5-9",
+    beneficiary_scale_band: "10k_99k",
+    urgency_band: "high"
+  }, "aggregate output must contain only fixed categories and coarse bands");
+
   const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100, offset: 0 });
   assert.ok(audit.some(event => event.action === "need.submitted" && event.resource_id === created.id));
   assert.ok(audit.some(event => event.action === "need.sharing_consent.granted"));
