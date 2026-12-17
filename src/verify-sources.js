@@ -187,8 +187,13 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         etag: fetched.headers?.etag || validators.etag,
         lastModified: fetched.headers?.["last-modified"] || validators.lastModified,
         bodyPreview: preview,
-        candidateExtraction: fetched.unsupportedContent
-          ? { schemaVersion: "source-candidates-v1", candidateCount: 0, candidates: [], skippedReason: "unsupported_content" }
+        candidateExtraction: !fetched.reachable || fetched.unsupportedContent
+          ? {
+              schemaVersion: "source-candidates-v1",
+              candidateCount: 0,
+              candidates: [],
+              skippedReason: fetched.unsupportedContent ? "unsupported_content" : "source_not_reachable"
+            }
           : extractSourceCandidates(sourceText),
         checkedAt: new Date().toISOString()
       };
