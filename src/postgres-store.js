@@ -612,6 +612,61 @@ export class PostgresStore {
     });
   }
 
+  async getComplianceOperationsSummary(principalId, organizationId) {
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const [totals, statuses, overdue] = await Promise.all([
+        client.query(
+          `SELECT
+             count(*) FILTER (WHERE status NOT IN ('complete','not_applicable'))::int AS active_tasks,
+             count(*) FILTER (WHERE status NOT IN ('complete','not_applicable') AND due_date < CURRENT_DATE)::int AS overdue_tasks,
+             count(*) FILTER (WHERE status NOT IN ('complete','not_applicable') AND due_date >= CURRENT_DATE AND due_date <= CURRENT_DATE + 7)::int AS due_within_7_days,
+             count(*) FILTER (WHERE status NOT IN ('complete','not_applicable') AND due_date >= CURRENT_DATE AND due_date <= CURRENT_DATE + 30)::int AS due_within_30_days,
+             count(*) FILTER (WHERE status NOT IN ('complete','not_applicable') AND owner IS NULL)::int AS unassigned_active_tasks,
+             count(*) FILTER (WHERE status IN ('missing','needs_review'))::int AS attention_required_tasks,
+             count(*) FILTER (WHERE status NOT IN ('complete','not_applicable') AND due_date IS NULL)::int AS active_tasks_without_due_date
+           FROM compliance_tasks
+          WHERE organization_id = $1`,
+          [organizationId]
+        ),
+        client.query(
+          `SELECT status, count(*)::int AS count
+             FROM compliance_tasks
+            WHERE organization_id = $1
+            GROUP BY status ORDER BY status`,
+          [organizationId]
+        ),
+        client.query(
+          `SELECT t.id, t.assessment_id, t.rule_id, t.title, t.status, t.owner,
+                  t.due_date, (CURRENT_DATE - t.due_date)::int AS days_overdue,
+                  a.jurisdiction, a.actor, a.ruleset_version, a.project_id,
+                  p.name AS project_name
+             FROM compliance_tasks t
+             JOIN compliance_assessments a ON a.id = t.assessment_id AND a.organization_id = t.organization_id
+             LEFT JOIN projects p ON p.id = a.project_id AND p.organization_id = a.organization_id
+            WHERE t.organization_id = $1
+              AND t.due_date < CURRENT_DATE
+              AND t.status NOT IN ('complete','not_applicable')
+            ORDER BY t.due_date ASC, t.id
+            LIMIT 10`,
+          [organizationId]
+        )
+      ]);
+      const scope = await client.query(
+        `SELECT count(*)::int AS count
+           FROM compliance_assessments
+          WHERE organization_id = $1 AND scope_status = 'scope_confirmation_required'`,
+        [organizationId]
+      );
+      return {
+        generatedAt: new Date().toISOString(),
+        metrics: totals.rows[0] || {},
+        scopeConfirmationAssessments: scope.rows[0]?.count ?? 0,
+        tasksByStatus: Object.fromEntries(statuses.rows.map(row => [row.status, row.count])),
+        overdueWorkItems: overdue.rows
+      };
+    });
+  }
+
   async verifyAuditChain(principalId, organizationId, { maxEvents = 10_000 } = {}) {
     const safeLimit = Number.isSafeInteger(maxEvents) ? Math.min(10_000, Math.max(1, maxEvents)) : 10_000;
     return this.withTenant(principalId, organizationId, "read", async client => {
