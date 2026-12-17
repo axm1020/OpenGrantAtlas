@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Evidence-first funding intelligence for open-source and public-interest technology.">
+  <meta name="theme-color" content="#0b1115"><title>OpenGrant Atlas</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header><a class="brand" href="/">◈ OpenGrant <span>Atlas</span></a><nav><a href="#opportunities">Opportunities</a><a href="#matcher">Project matcher</a><a href="#about">About</a></nav></header>
+<main>
+<section class="hero"><div class="eyebrow">OPEN FUNDING INTELLIGENCE</div><h1>Find funding that<br><em>moves technology forward.</em></h1><p>Discover funding programmes, understand the requirements, and compare your project against published criteria. Transparent signals, official sources, no invented eligibility claims.</p><div class="stats"><div><b id="count">—</b><small>tracked programmes</small></div><div><b>Explainable</b><small>fit assessments</small></div><div><b>Source-first</b><small>opportunity records</small></div></div></section>
+<section id="opportunities"><div class="section-head"><div><div class="eyebrow">DISCOVER</div><h2>Funding opportunities</h2></div><input id="search" placeholder="Search funder, theme or programme…" aria-label="Search opportunities"></div><div id="cards" class="cards" aria-live="polite"></div></section>
+<section id="matcher" class="matcher"><div><div class="eyebrow">MATCH YOUR PROJECT</div><h2>Know where your project fits.</h2><p>Get a transparent project-fit estimate with the reasons behind every point. It is a screening aid, not a funder's decision.</p><p class="notice">Geographic and legal eligibility always require checking the current official programme rules.</p></div>
+<form id="matchForm"><label>Project themes <input name="themes" value="open-source, infrastructure, privacy" required></label><label>Applicant type <select name="applicantType"><option value="company">Company</option><option value="individual">Individual</option><option value="nonprofit">Nonprofit</option><option value="research">Research organisation</option><option value="community">Community</option><option value="public_body">Public body</option></select></label><label>SPDX licence identifier <input name="licenseSpdx" placeholder="e.g. AGPL-3.0-or-later"></label><label class="check"><input type="checkbox" name="openSource" checked> Project outputs will be open source</label><label>Evidence URLs (one HTTPS URL per line) <textarea name="evidence" rows="3" placeholder="https://example.org/demo"></textarea></label><button>Calculate project fit <span>→</span></button><div id="results" role="status" aria-live="polite"></div></form></section>
+<section id="about" class="about"><div class="eyebrow">TRUST AND TRANSPARENCY</div><h2>Evidence before confidence.</h2><p>Each opportunity should link to an official source and carry a review status. Scores prioritise research; they do not establish eligibility or guarantee funding.</p></section>
+<footer><div><b>OpenGrant Atlas</b><p>Built for a more open and resilient digital ecosystem.</p></div><small>Independent platform · Verify every opportunity with its funder · AGPL-3.0-or-later</small></footer>
+</main><script src="/app.js" type="module"></script></body></html>
