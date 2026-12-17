@@ -176,6 +176,9 @@ export async function decideSourceReview(pool, input) {
     await client.query("COMMIT");
     return { opportunityId: opportunity.id, status, reviewer: review.reviewer, decision: review.decision, snapshotId };
   } catch (error) {
+    if (error.code === "23505" && error.constraint === "opportunity_review_events_request_id_uidx") {
+      error.code = "IDEMPOTENCY_KEY_REUSED";
+    }
     try { await client.query("ROLLBACK"); } catch {}
     throw error;
   } finally {
