@@ -178,6 +178,20 @@ test("shared-needs access requires active consent, verified evidence, and accept
   assert.match(reviewerGrants, /GRANT EXECUTE ON FUNCTION can_access_shared_need\(uuid, uuid\) TO opengrant_reviewer/);
 });
 
+test("public network insights suppress cohorts below five and return only coarse aggregate bands", async () => {
+  const sql = await readFile(resolve("db/migrations/018_public_network_insights.sql"), "utf8");
+  assert.match(sql, /CREATE FUNCTION is_public_shared_need\(source_org uuid, target_need uuid\)/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION is_public_shared_need\(uuid, uuid\) FROM PUBLIC/);
+  const store = await readFile(resolve("src/postgres-store.js"), "utf8");
+  assert.match(store, /HAVING count\(\*\) >= 5/);
+  assert.match(store, /organization_cohort_band/);
+  assert.match(store, /beneficiary_scale_band/);
+  assert.match(store, /urgency_band/);
+  assert.match(store, /LIMIT 100/);
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(grants, /GRANT EXECUTE ON FUNCTION is_public_shared_need\(uuid, uuid\) TO opengrant_runtime/);
+});
+
 test("database migration enforces tenant membership in row policies", async () => {
   const sql = await readFile(resolve("db/migrations/002_tenant_policy_hardening.sql"), "utf8");
   assert.match(sql, /projects_member_read[\s\S]*membership\.principal_id = current_setting\('app\.principal_id', true\)/);
