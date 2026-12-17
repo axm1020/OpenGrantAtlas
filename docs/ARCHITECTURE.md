@@ -20,7 +20,7 @@ PostgreSQL tenant routes additionally require a configured OIDC issuer, audience
 - `src/oidc.js`: RS256 JWT verification against an HTTPS JWKS endpoint with exact issuer/audience checks.
 - `src/migrate.js`: advisory-locked, checksummed, transactional schema migration runner.
 - `src/import-catalogue.js`: privileged, transactional import of curated catalogue records and immutable source snapshots.
-- `src/verify-sources.js`: guarded official-source reachability checks with DNS/IP validation, pinned IPv4 requests, redirect restrictions, conditional HTTP validators, explicit transient-versus-policy failure classification, bounded responses, content hashes, and immutable snapshots.
+- `src/verify-sources.js`: guarded official-source reachability checks with DNS/IP validation, pinned IPv4 requests, redirect restrictions, conditional HTTP validators, explicit transient-versus-policy failure classification, bounded responses, content hashes, immutable snapshots, and review-queue triggers.\n- `src/review-queue.js`: privileged, transactional curator queue with reviewer identity, notes, immutable snapshot references, and append-only decision history.
 - `public/`: responsive opportunity catalogue, filters, pagination, and project-fit interface.
 
 ## Tenant request flow
@@ -63,6 +63,6 @@ Tenant project creation, evidence registration, and match execution append audit
 
 - The default JSON catalogue is not suitable for multi-instance concurrent writes; production deployments should use PostgreSQL.
 - Staging deployment against the intended managed PostgreSQL service, real OIDC identity-provider validation, owner provisioning, backup/restore drills, and operational monitoring remain deployment gates.
-- Semantic extraction and human review of changed programme facts are not implemented; the source monitor checks reachability and content changes only.
+- Semantic extraction and factual interpretation of changed programme content are not implemented. The new curator workflow records who reviewed a source snapshot and the workflow outcome, but a `reviewed` decision alone does not assert factual verification or update grant facts.
 - Deadline/programme-change notifications, maintainer catalogue workflows, organization self-service administration, retention/export/deletion controls, billing, usage metering, and distributed rate limiting remain future work.
 - CI and PostgreSQL integration tests do not replace an independent security review, production load test, or restore exercise.
