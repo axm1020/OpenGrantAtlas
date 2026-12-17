@@ -3,6 +3,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import { scoreOpportunity } from "./matching.js";
 import { validateProject, validateOpportunity } from "./validation.js";
 import { OpportunityStore } from "./store.js";
@@ -47,17 +48,24 @@ const LIMIT = 60;
 const MAX_BUCKETS = 10_000;
 
 function rateLimited(ip) {
-  const now = Date.now();
+  const now = performance.now();
   const entry = buckets.get(ip);
-  if (!entry || now - entry.start >= WINDOW_MS) {
-    if (buckets.size >= MAX_BUCKETS) {
-      for (const [key, value] of buckets) if (now - value.start >= WINDOW_MS) buckets.delete(key);
-      if (buckets.size >= MAX_BUCKETS) buckets.delete(buckets.keys().next().value);
-    }
-    buckets.set(ip, { start: now, count: 1 }); return false;
+  if (entry && now - entry.start < WINDOW_MS) {
+    entry.count += 1;
+    return entry.count > LIMIT;
   }
-  entry.count += 1;
-  return entry.count > LIMIT;
+
+  if (entry) buckets.delete(ip);
+  if (buckets.size >= MAX_BUCKETS) {
+    for (const [key, value] of buckets) {
+      if (now - value.start >= WINDOW_MS) buckets.delete(key);
+    }
+    // Fail closed rather than evicting an active bucket and allowing limit bypass.
+    if (buckets.size >= MAX_BUCKETS) return true;
+  }
+
+  buckets.set(ip, { start: now, count: 1 });
+  return false;
 }
 function send(res, status, payload, extra = {}) {
   res.writeHead(status, {
@@ -76,15 +84,25 @@ function send(res, status, payload, extra = {}) {
   res.end(JSON.stringify(payload));
 }
 async function readJson(req, maxBytes = 32_768) {
-  let body = "";
+  const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
-    body += chunk;
-    if (Buffer.byteLength(body) > maxBytes) {
-      const error = new Error("payload_too_large"); error.status = 413; throw error;
+    size += chunk.length;
+    if (size > maxBytes) {
+      const error = new Error("payload_too_large");
+      error.status = 413;
+      throw error;
     }
+    chunks.push(chunk);
   }
-  try { return JSON.parse(body); }
-  catch { const error = new Error("invalid_json"); error.status = 400; throw error; }
+  try {
+    const body = Buffer.concat(chunks, size).toString("utf8");
+    return JSON.parse(body);
+  } catch {
+    const error = new Error("invalid_json");
+    error.status = 400;
+    throw error;
+  }
 }
 
 const server = http.createServer(async (req, res) => {
