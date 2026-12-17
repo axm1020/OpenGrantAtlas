@@ -152,7 +152,8 @@ test("consortium invitation migration binds acceptance to current tenant consent
   assert.match(sql, /nullif\(current_setting\('app\.organization_id', true\), ''\)::uuid = ANY\(c\.audience_organization_ids\)/);
   const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
   assert.match(grants, /GRANT SELECT, INSERT ON need_consortium_invitation_events TO opengrant_runtime/);
-  assert.match(grants, /GRANT SELECT ON need_consortium_consent_current TO opengrant_runtime/);
+  assert.match(grants, /GRANT EXECUTE ON FUNCTION is_current_consortium_consent_for_source\\(uuid, uuid, uuid, uuid\\) TO opengrant_runtime/);
+  assert.doesNotMatch(grants, /GRANT SELECT ON need_consortium_consent_current/);
   assert.match(grants, /GRANT EXECUTE ON FUNCTION is_current_consortium_consent\(uuid, uuid, uuid\) TO opengrant_runtime/);
   assert.doesNotMatch(grants, /UPDATE[^;]*need_consortium_invitation_events/);
 });
