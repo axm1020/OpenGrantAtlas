@@ -11,6 +11,7 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] PostgreSQL schema and tenant-aware persistence adapter.
 - [x] PostgreSQL-backed public catalogue listing, detail, and matching paths.
 - [x] Transactional curated-catalogue importer with source fingerprints and immutable snapshots.
+- [x] SSRF-resistant official-source reachability monitor with immutable HTTP response snapshots.
 - [x] OIDC RS256 token verification and tenant project API routes.
 - [x] Database row-level security policies and least-privilege runtime role bootstrap.
 - [x] Checksummed, advisory-locked, transactional migration runner.
@@ -21,7 +22,7 @@ This roadmap describes implementation status in the repository, not a promise of
 
 ## Next release gate — required before production tenant data
 
-1. Run the GitHub Actions matrix to completion and resolve any failures.
+1. Enable the scheduled source monitor only after a dedicated database maintenance secret and activation flag are configured.
 2. Apply migrations to a disposable PostgreSQL instance and run real cross-tenant isolation tests.
 3. Provision OIDC issuer/audience/JWKS and a first organization owner through a controlled bootstrap procedure.
 4. Verify runtime grants with a non-owner, non-superuser, non-BYPASSRLS database login.
@@ -32,6 +33,7 @@ This roadmap describes implementation status in the repository, not a promise of
 ## Funding intelligence
 
 - Source adapters for funders and official programme pages.
+- Reachability monitor is implemented; semantic extraction and human verification remain separate release gates.
 - Scheduled refresh jobs with conditional requests, content fingerprints, and immutable snapshots.
 - Human review queue for changed, ambiguous, or conflicting source content.
 - Explicit verification expiry and stale-record transitions.
