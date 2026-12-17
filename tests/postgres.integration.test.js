@@ -24,6 +24,7 @@ let reviewerPool;
 let store;
 const orgOne = "123e4567-e89b-42d3-a456-426614174000";
 const orgTwo = "123e4567-e89b-42d3-a456-426614174001";
+const orgThree = "123e4567-e89b-42d3-a456-426614174002";
 
 async function freePort() {
   const probe = createServer();
@@ -64,12 +65,12 @@ before(async () => {
   await admin.query("GRANT opengrant_reviewer TO opengrant_curator");
 
   await admin.query(
-    "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two')",
-    [orgOne, orgTwo]
+    "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two'),($3,'Tenant Three','tenant-three')",
+    [orgOne, orgTwo, orgThree]
   );
   await admin.query(
-    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor'),($2,'user-two-admin','admin')",
-    [orgOne, orgTwo]
+    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor'),($2,'user-two-admin','admin'),($3,'user-three','owner')",
+    [orgOne, orgTwo, orgThree]
   );
 
   const runtimeUrl = new URL(databaseUrl);
