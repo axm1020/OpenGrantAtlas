@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateProject } from "../src/validation.js";
+import { validateProject, validateOpportunity } from "../src/validation.js";
 import { scoreOpportunity } from "../src/matching.js";
 
 const opportunity = {
@@ -76,4 +76,35 @@ test("evidence URLs reject private address literals and reserved internal hosts"
   });
   assert.equal(result.value.evidence.length, 1);
   assert.equal(result.value.evidence[0].reference, "https://example.org/public");
+});
+
+
+test("application links are normalized only when they are safe public HTTPS URLs", () => {
+  const result = validateOpportunity({
+    id: "grant-1",
+    name: "Example grant",
+    sourceUrl: "https://funder.example.org/programme",
+    applicationUrl: "https://apply.example.org/form#start"
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.value.applicationUrl, "https://apply.example.org/form");
+});
+
+test("unsafe application links are discarded without invalidating the official source", () => {
+  for (const applicationUrl of [
+    "http://apply.example.org/form",
+    "https://user:pass@apply.example.org/form",
+    "https://127.0.0.1/form",
+    "https://service.internal/form",
+    "https://apply.example.org:8443/form"
+  ]) {
+    const result = validateOpportunity({
+      id: "grant-1",
+      name: "Example grant",
+      sourceUrl: "https://funder.example.org/programme",
+      applicationUrl
+    });
+    assert.equal(result.ok, true, applicationUrl);
+    assert.equal(result.value.applicationUrl, null, applicationUrl);
+  }
 });

@@ -33,25 +33,16 @@ export function prepareCatalogueRecord(input) {
   if (amountMin !== null && amountMax !== null && amountMax < amountMin) {
     throw new Error("grant_amount_range_invalid");
   }
-  const sourceLastChecked = item.lastChecked && /^\d{4}-\d{2}-\d{2}$/.test(item.lastChecked) &&
+  const sourceLastChecked = item.lastChecked && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(item.lastChecked) &&
     !Number.isNaN(Date.parse(`${item.lastChecked}T00:00:00Z`)) &&
     new Date(`${item.lastChecked}T00:00:00Z`).toISOString().slice(0, 10) === item.lastChecked
     ? item.lastChecked
     : null;
-  let applicationUrl = null;
-  if (item.applicationUrl) {
-    try {
-      const parsedApplicationUrl = new URL(item.applicationUrl);
-      if (parsedApplicationUrl.protocol === "https:" && !parsedApplicationUrl.username && !parsedApplicationUrl.password) {
-        applicationUrl = parsedApplicationUrl.href;
-      }
-    } catch {
-      applicationUrl = null;
-    }
-  }
+  const applicationUrl = item.applicationUrl || null;
   const snapshot = {
     ...item,
     sourceUrl: source.href,
+    applicationUrl,
     funder,
     sourceStatusLabel: rawStatus
   };
