@@ -25,7 +25,7 @@ export function queryOpportunities(items, params) {
     ? requestedSort
     : "deadline_asc";
   const filtered = items.filter(item => {
-    const haystack = [item.name, item.funder, ...(Array.isArray(item.themes) ? item.themes : [])]
+    const haystack = [item.name, item.summary, item.funder, item.sourceNote, ...(Array.isArray(item.themes) ? item.themes : [])]
       .filter(value => typeof value === "string")
       .join(" ")
       .toLocaleLowerCase();
