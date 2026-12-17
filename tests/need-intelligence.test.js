@@ -54,6 +54,37 @@ test("rejects malformed, insecure, and unverifiable evidence references", () => 
   assert.ok(result.errors.includes("evidence_records_invalid"));
 });
 
+test("normalizes Arabic and Turkish categories and capability phrases to shared concepts", () => {
+  const submitted = validateNeedSubmission({
+    title: "الوصول إلى مياه نظيفة",
+    problemStatement: "تحتاج العيادات الريفية إلى أنظمة موثوقة لمعالجة المياه لحماية المرضى وتحسين الوقاية من العدوى.",
+    category: "صحة",
+    geographies: ["KE"],
+    requestedCapabilities: ["معالجة المياه", "الصحة الريفية"],
+    evidence
+  });
+  assert.equal(submitted.ok, true);
+  assert.equal(submitted.value.category, "health");
+  assert.deepEqual(submitted.value.requestedCapabilities, ["rural health", "water treatment"]);
+
+  const arabic = need("ar-need", "org-ar", {
+    category: "الصحة",
+    title: "الوصول إلى مياه نظيفة للعيادات الريفية",
+    problemStatement: "تحتاج العيادات الريفية إلى أنظمة موثوقة لمعالجة المياه لحماية المرضى.",
+    requestedCapabilities: ["معالجة المياه", "الصحة الريفية"]
+  });
+  const turkish = need("tr-need", "org-tr", {
+    category: "sağlık",
+    title: "Kırsal klinikler için temiz su erişimi",
+    problemStatement: "Kırsal klinikler hastaları korumak için güvenilir su arıtma sistemlerine ihtiyaç duyuyor.",
+    requestedCapabilities: ["su arıtma", "kırsal sağlık"]
+  });
+  const result = clusterUnfundedNeeds([arabic, turkish]);
+  assert.equal(result.clusters.length, 1);
+  assert.equal(result.clusters[0].category, "health");
+  assert.deepEqual(result.clusters[0].requestedCapabilities, ["rural health", "water treatment"]);
+});
+
 test("clusters verified shareable needs across distinct organizations", () => {
   const result = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]);
   assert.equal(result.ok, true);
