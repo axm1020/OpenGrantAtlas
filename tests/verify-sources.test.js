@@ -109,7 +109,7 @@ test("accepts a conditional 304 response as reachable and unchanged", async () =
 test("reuses prior immutable snapshot on 304 without creating duplicate snapshot", async () => {
   const prior = {
     content_hash: "a".repeat(64),
-    extracted_content: { etag: '"v1"', lastModified: "Wed, 17 Dec 2026 10:00:00 GMT" }
+    extracted_content: { requestedUrl: "https://funding.example.org", etag: '"v1"', lastModified: "Wed, 17 Dec 2026 10:00:00 GMT" }
   };
   let passedValidators;
   let insertedSnapshot = false;
@@ -165,4 +165,33 @@ test("same-host redirects do not reuse validators for a different resource", asy
   assert.equal(seen.length, 2);
   assert.equal(seen[0].validators.etag, '"old-resource"');
   assert.deepEqual(seen[1].validators, {});
+});
+
+
+test("does not reuse validators after an opportunity source URL changes", async () => {
+  let passedValidators;
+  const client = {
+    async query() { return { rows: [] }; },
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-changed", source_url: "https://new-funder.example.org/programme" }] };
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [{
+        content_hash: "b".repeat(64),
+        source_url: "https://old-funder.example.org/programme",
+        extracted_content: { requestedUrl: "https://old-funder.example.org/programme", etag: '"old-etag"' }
+      }] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
+  };
+  await verifyDueSources(pool, {
+    fetcher: async (_url, options) => {
+      passedValidators = options.validators;
+      return { status: 200, contentType: "text/html", body: Buffer.from("new"), finalUrl: "https://new-funder.example.org/programme",
+        reachable: true, unsupportedContent: false, headers: {} };
+    }
+  });
+  assert.deepEqual(passedValidators, {});
 });
