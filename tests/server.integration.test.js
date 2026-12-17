@@ -58,6 +58,9 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     assert.equal(health.status, 200);
     assert.equal((await health.json()).status, "ok");
     assert.ok(health.headers.get("x-request-id"));
+    assert.equal(health.headers.get("x-frame-options"), "DENY");
+    assert.equal(health.headers.get("cross-origin-opener-policy"), "same-origin");
+    assert.match(health.headers.get("permissions-policy"), /camera=\(\)/);
 
     const readiness = await fetch(`${base}/api/ready`);
     assert.equal(readiness.status, 200);
