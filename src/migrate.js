@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { createPostgresPool } from "./postgres-store.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../db/migrations");
@@ -18,7 +19,7 @@ try {
     const files = (await readdir(root)).filter(name => /^\d+_[a-z0-9_-]+\.sql$/.test(name)).sort();
     for (const name of files) {
       const sql = await readFile(resolve(root, name), "utf8");
-      const checksum = (await import("node:crypto")).createHash("sha256").update(sql).digest("hex");
+      const checksum = createHash("sha256").update(sql).digest("hex");
       const existing = await client.query("SELECT checksum FROM schema_migrations WHERE version = $1", [name]);
       if (existing.rows[0]) {
         if (existing.rows[0].checksum !== checksum) throw new Error(`Applied migration checksum changed: ${name}`);
