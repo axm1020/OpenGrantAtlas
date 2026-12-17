@@ -38,7 +38,8 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Add draft funding-program concept generation with participant-consent and non-funded status safeguards.
 - [x] Add tenant-isolated PostgreSQL schema for needs, evidence references, organization capabilities, and draft program concepts.
 - [x] Add authenticated, idempotent need submission and tenant-scoped listing APIs; submitted evidence cannot self-verify.
-- [ ] Add independent curator verification and source-snapshot capture for need evidence.
+- [x] Add OIDC-allowlisted independent curator verification, immutable decisions, and an append-only review ledger for need evidence.
+- [ ] Capture immutable source snapshots and verify source hashes against fetched content.
 - [ ] Implement consent invitations, withdrawal, and auditable public/consortium sharing controls.
 - [ ] Implement privacy-preserving cross-tenant graph queries and minimum-cohort thresholds before global discovery.
 - [ ] Add partner capability discovery, invitations, acceptance, and conflict-of-interest declarations.
