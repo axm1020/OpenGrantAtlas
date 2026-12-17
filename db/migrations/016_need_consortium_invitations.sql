@@ -189,6 +189,20 @@ BEGIN
          OR NEW.invitation_expires_at > now() + interval ''30 days'' THEN
         RAISE EXCEPTION ''invitation_requires_current_consortium_consent'' USING ERRCODE = ''42501'';
       END IF;
+      IF EXISTS (
+        SELECT 1 FROM (
+          SELECT DISTINCT ON (invitation_id) action, invitation_expires_at
+            FROM need_consortium_invitation_events
+           WHERE source_organization_id = NEW.source_organization_id
+             AND need_id = NEW.need_id
+             AND consent_event_id = NEW.consent_event_id
+             AND recipient_organization_id = NEW.recipient_organization_id
+           ORDER BY invitation_id, created_at DESC, id DESC
+        ) current_invitations
+        WHERE action IN (''invited'', ''accepted'') AND invitation_expires_at > now()
+      ) THEN
+        RAISE EXCEPTION ''consortium_invitation_already_active'' USING ERRCODE = ''55000'';
+      END IF;
     ELSE
       SELECT e.* INTO latest_event
         FROM need_consortium_invitation_events e
