@@ -48,6 +48,58 @@ async function appendAuditEvent(client, {
   return inserted.rows[0];
 }
 
+
+export function verifyAuditEvents(rows, totalCount = rows.length) {
+  let previousHash = null;
+  let expectedSequence = 1n;
+  for (const row of rows) {
+    const sequence = BigInt(row.sequence_no);
+    if (sequence !== expectedSequence || row.previous_hash !== previousHash) {
+      return {
+        valid: false,
+        complete: false,
+        checked: expectedSequence - 1n,
+        total: totalCount,
+        firstInvalidSequence: String(sequence),
+        reason: sequence !== expectedSequence ? "sequence_gap" : "previous_hash_mismatch"
+      };
+    }
+    const event = {
+      organizationId: row.organization_id,
+      sequence: sequence.toString(),
+      principalId: row.actor_principal_id,
+      action: row.action,
+      resourceType: row.resource_type,
+      resourceId: String(row.resource_id),
+      requestId: row.request_id,
+      payload: row.payload,
+      previousHash: row.previous_hash,
+      occurredAt: new Date(row.occurred_at).toISOString()
+    };
+    const calculated = createHash("sha256").update(canonicalJson(event)).digest("hex");
+    if (calculated !== row.event_hash) {
+      return {
+        valid: false,
+        complete: false,
+        checked: expectedSequence - 1n,
+        total: totalCount,
+        firstInvalidSequence: String(sequence),
+        reason: "event_hash_mismatch"
+      };
+    }
+    previousHash = row.event_hash;
+    expectedSequence += 1n;
+  }
+  return {
+    valid: true,
+    complete: rows.length === totalCount,
+    checked: rows.length,
+    total: totalCount,
+    lastSequence: rows.length ? String(expectedSequence - 1n) : "0",
+    lastHash: previousHash
+  };
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function assertUuid(value, label) {
@@ -349,6 +401,30 @@ export class PostgresStore {
         payload: { algorithmVersion: record.algorithmVersion, resultCount: Array.isArray(record.results) ? record.results.length : 0 }
       });
       return result.rows[0];
+    });
+  }
+
+
+  async verifyAuditChain(principalId, organizationId, { maxEvents = 10_000 } = {}) {
+    const safeLimit = Number.isSafeInteger(maxEvents) ? Math.min(10_000, Math.max(1, maxEvents)) : 10_000;
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const [events, total] = await Promise.all([
+        client.query(
+          `SELECT organization_id, sequence_no, actor_principal_id, action,
+                  resource_type, resource_id, request_id, payload,
+                  previous_hash, event_hash, occurred_at
+             FROM audit_events
+            WHERE organization_id = $1
+            ORDER BY sequence_no ASC
+            LIMIT $2`,
+          [organizationId, safeLimit]
+        ),
+        client.query(
+          "SELECT count(*)::int AS count FROM audit_events WHERE organization_id = $1",
+          [organizationId]
+        )
+      ]);
+      return verifyAuditEvents(events.rows, total.rows[0]?.count ?? 0);
     });
   }
 
