@@ -8,7 +8,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/matching.js && node --check src/validation.js && node --check src/store.js && node --check src/query.js && node --check src/postgres-store.js && node --check src/migrate.js",
+    "check": "node --check src/server.js && node --check src/matching.js && node --check src/validation.js && node --check src/store.js && node --check src/query.js && node --check src/postgres-store.js && node --check src/migrate.js && node --check src/oidc.js",
     "db:migrate": "node src/migrate.js"
   },
   "engines": {
@@ -16,6 +16,7 @@
   },
   "license": "AGPL-3.0-or-later",
   "dependencies": {
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "jose": "^6.1.0"
   }
 }
