@@ -272,6 +272,118 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Evidence reference was already reviewed. }
         '422': { description: Invalid evidence review decision. }
+  /api/need-evidence/review-queue:
+    get:
+      tags: [Needs]
+      operationId: listNeedEvidenceReviewQueue
+      summary: List pending need evidence for independent curators
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Pending evidence references with organization and need context. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Authenticated principal is not in the curator allowlist. }
+        '503': { description: Curator database connection is not configured. }
+  /api/need-evidence/{evidenceId}/review:
+    patch:
+      tags: [Needs]
+      operationId: decideNeedEvidenceReview
+      summary: Record an independent evidence verification decision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, note]
+              properties:
+                decision: { type: string, enum: [verified, disputed, rejected] }
+                note: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { description: Immutable evidence review decision. }
+        '400': { description: Missing or invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Authenticated principal is not in the curator allowlist. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Evidence was already reviewed or idempotency key was reused. }
+        '422': { description: Invalid evidence review decision. }
+        '503': { description: Curator database connection is not configured. }
+  /api/needs:
+    get:
+      tags: [Needs]
+      operationId: listUnfundedNeeds
+      summary: List the authenticated organization's own unfunded needs
+      description: Sharing scope is recorded, but cross-tenant discovery is disabled until consent and privacy-preserving aggregation are implemented.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Tenant-scoped demand records and evidence review status. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Needs]
+      operationId: createUnfundedNeed
+      summary: Submit an evidence-referenced unfunded need
+      description: Evidence is always stored as pending and cannot be self-verified by the submitting organization. Requires a UUID Idempotency-Key header.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, problemStatement, category, geographies]
+              properties:
+                title: { type: string, minLength: 8, maxLength: 180 }
+                problemStatement: { type: string, minLength: 40, maxLength: 4000 }
+                category: { type: string, enum: [agriculture, climate, digital_inclusion, education, energy, governance, health, housing, humanitarian, mobility, research, water, other] }
+                geographies: { type: array, minItems: 1, maxItems: 30, items: { type: string, maxLength: 6, pattern: '^(GLOBAL|[A-Z]{2})' } }
+                requestedCapabilities: { type: array, maxItems: 30, items: { type: string, maxLength: 64 } }
+                urgency: { type: integer, minimum: 1, maximum: 5, default: 3 }
+                beneficiaryEstimate: { type: integer, minimum: 1, nullable: true }
+                budget:
+                  type: object
+                  nullable: true
+                  required: [currency, minimum, maximum, basis]
+                  properties:
+                    currency: { type: string, minLength: 3, maxLength: 3, pattern: '^[A-Z]{3}' }
+                    minimum: { type: number, minimum: 0 }
+                    maximum: { type: number, minimum: 0 }
+                    basis: { type: string, minLength: 8, maxLength: 1000 }
+                sharingScope: { type: string, enum: [private, consortium, public], default: private }
+                evidence:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [sourceUrl, contentHash, sourceType]
+                    properties:
+                      sourceUrl: { type: string, format: uri }
+                      contentHash: { type: string, minLength: 64, maxLength: 64, pattern: '^[a-fA-F0-9]{64}' }
+                      sourceType: { type: string, enum: [official, research, first_party, other] }
+                      observedAt: { type: string, format: date-time, nullable: true }
+      responses:
+        '201': { description: Need created; evidence remains pending verification. }
+        '200': { description: Idempotent replay of the original submission. }
+        '400': { description: Missing or invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Idempotency key was reused with a different payload. }
+        '422': { description: Need submission failed validation. }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/compliance/summary:
     get:
       tags: [Compliance]
