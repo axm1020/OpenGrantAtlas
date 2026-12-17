@@ -38,6 +38,27 @@ BEGIN
 END;
 ';
 
+INSERT INTO need_sharing_consent_current
+  (source_organization_id, need_id, sharing_scope, consent_event_id,
+   action, audience_organization_ids, expires_at, event_created_at, updated_at)
+SELECT DISTINCT ON (organization_id, need_id, sharing_scope)
+       organization_id, need_id, sharing_scope, id, action,
+       audience_organization_ids, expires_at, created_at, now()
+  FROM need_sharing_consent_events
+ WHERE sharing_scope IN ('consortium', 'public')
+ ORDER BY organization_id, need_id, sharing_scope, created_at DESC, id DESC
+ON CONFLICT (source_organization_id, need_id, sharing_scope)
+DO UPDATE SET
+  consent_event_id = EXCLUDED.consent_event_id,
+  action = EXCLUDED.action,
+  audience_organization_ids = EXCLUDED.audience_organization_ids,
+  expires_at = EXCLUDED.expires_at,
+  event_created_at = EXCLUDED.event_created_at,
+  updated_at = now()
+WHERE EXCLUDED.event_created_at > need_sharing_consent_current.event_created_at
+   OR (EXCLUDED.event_created_at = need_sharing_consent_current.event_created_at
+       AND EXCLUDED.consent_event_id > need_sharing_consent_current.consent_event_id);
+
 CREATE OR REPLACE FUNCTION is_current_consortium_consent(
   source_org uuid, target_need uuid, target_consent uuid
 ) RETURNS boolean
