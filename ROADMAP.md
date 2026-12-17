@@ -18,17 +18,17 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Project and catalogue fingerprints for persisted match runs.
 - [x] Tenant audit timeline with transactional, hash-chained append-only events.
 - [x] PostgreSQL readiness guard for superuser, BYPASSRLS, and protected-table ownership.
-- [x] Unit, contract, and HTTP process-level tests added to CI.
+- [x] Unit, contract, HTTP process-level, and PostgreSQL 16 integration tests in CI.
 
 ## Next release gate — required before production tenant data
 
-1. Enable the scheduled source monitor only after a dedicated database maintenance secret and activation flag are configured.
-2. Apply migrations to a disposable PostgreSQL instance and run real cross-tenant isolation tests.
-3. Provision OIDC issuer/audience/JWKS and a first organization owner through a controlled bootstrap procedure.
-4. Verify runtime grants with a non-owner, non-superuser, non-BYPASSRLS database login.
-5. Validate audit-chain continuity and immutable trigger behavior against a real PostgreSQL instance.
-6. Add backup/restore drills and database connection/timeout monitoring.
-7. Expand matching beyond the current 5,000-record safety cap using versioned, database-side scoring.
+1. Deploy migrations to a dedicated staging PostgreSQL instance and validate the actual managed-service version, TLS configuration, connection limits, and migration permissions.
+2. Configure a real OIDC issuer, audience, and JWKS endpoint; validate token rotation, expiry, issuer/audience rejection, and organization membership against staging identities.
+3. Provision the first organization owner through the controlled administrative procedure and verify the runtime login has only the intended grants.
+4. Configure managed backups, perform a restore into an isolated environment, and document recovery-point and recovery-time measurements.
+5. Configure centralized logs, metrics, alerting, distributed rate limiting, and operational runbooks before production traffic.
+6. Run an independent security review and load test against the deployed environment; do not infer production readiness from CI alone.
+7. Expand matching beyond the current 5,000-record safety cap using versioned, database-side scoring before catalogue growth requires it.
 
 ## Funding intelligence
 
