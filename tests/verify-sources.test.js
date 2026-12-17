@@ -31,6 +31,7 @@ test("rejects mixed public and private DNS answers to prevent rebinding paths", 
     { address: "10.0.0.1", family: 4 }
   ]), /non_public_address/);
   assert.equal(await resolvePublicIpv4("funding.example.org", async () => [
+    { address: "2606:4700:4700::1111", family: 6 },
     { address: "1.1.1.1", family: 4 }
   ]), "1.1.1.1");
 });
