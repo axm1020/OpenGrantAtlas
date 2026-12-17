@@ -281,6 +281,11 @@ const server = http.createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT || 4173);
+server.requestTimeout = 15_000;
+server.headersTimeout = 10_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 50;
+server.maxRequestsPerSocket = 1_000;
 server.listen(port, "0.0.0.0", () => process.stdout.write(`OpenGrant Atlas listening on ${port}\n`));
 
 async function shutdown() {
