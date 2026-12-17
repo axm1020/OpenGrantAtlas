@@ -60,7 +60,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const round = value => Math.round((value + Number.EPSILON) * 1000) / 1000;
 
 function tokenize(value) {
-  return new Set(cleanText(value).toLowerCase()
+  return new Set(canonicalizeConceptText(value)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .split(" ")
     .filter(token => token.length > 2));
@@ -105,7 +105,7 @@ export function validateNeedSubmission(input = {}) {
   const errors = [];
   const title = cleanText(input.title);
   const problemStatement = typeof input.problemStatement === "string" ? input.problemStatement.trim() : "";
-  const category = cleanText(input.category).toLowerCase();
+  const category = canonicalCategory(input.category);
   const geographies = Array.isArray(input.geographies) ? [...new Set(input.geographies.map(x => cleanText(x).toUpperCase()))] : [];
   const requestedCapabilities = Array.isArray(input.requestedCapabilities)
     ? uniqueStrings(input.requestedCapabilities) : [];
@@ -175,7 +175,7 @@ export function validateNeedSubmission(input = {}) {
 
 function isShareable(need, audience) {
   if (!isRecord(need) || typeof need.id !== "string" || typeof need.organizationId !== "string"
-    || !need.organizationId || !NEED_CATEGORIES.includes(need.category)
+    || !need.organizationId || !canonicalCategory(need.category)
     || !Array.isArray(need.geographies) || !Array.isArray(need.requestedCapabilities)) return false;
   const allowed = audience === "network" ? ["public", "consortium"] : ["public"];
   return allowed.includes(need.sharingScope)
@@ -185,7 +185,7 @@ function isShareable(need, audience) {
 }
 
 function compareNeeds(left, right) {
-  if (left.category !== right.category) return 0;
+  if (canonicalCategory(left.category) !== canonicalCategory(right.category)) return 0;
   const geography = overlapRatio(left.geographies, right.geographies);
   if (geography === 0 && !left.geographies.includes("GLOBAL") && !right.geographies.includes("GLOBAL")) return 0;
   const capability = overlapRatio(left.requestedCapabilities, right.requestedCapabilities);
@@ -248,7 +248,7 @@ export function clusterUnfundedNeeds(needs, { audience = "public", threshold = 0
   const clusters = [...groups.values()]
     .filter(group => new Set(group.map(need => need.organizationId)).size >= 2)
     .map(group => {
-      const categories = [...new Set(group.map(need => need.category))];
+      const categories = [...new Set(group.map(need => canonicalCategory(need.category)))];
       const geographies = [...new Set(group.flatMap(need => need.geographies))].sort();
       const capabilities = [...new Set(group.flatMap(need => need.requestedCapabilities))].sort();
       const knownBudgets = group.map(need => need.budget).filter(Boolean);
@@ -342,7 +342,7 @@ export function createFundingProgramConcept(cluster, { objective, proposedDurati
     || !Array.isArray(cluster.participatingOrganizations) || cluster.participatingOrganizations.length < 2
     || !Array.isArray(cluster.memberNeedIds) || cluster.memberNeedIds.length < 2
     || !Array.isArray(cluster.geographies) || !Array.isArray(cluster.requestedCapabilities)
-    || !NEED_CATEGORIES.includes(cluster.category) || !isRecord(cluster.budgetEnvelope)) {
+    || !canonicalCategory(cluster.category) || !isRecord(cluster.budgetEnvelope)) {
     return { ok: false, errors: ["multi_organization_candidate_cluster_required"] };
   }
   const cleanObjective = cleanText(objective);
@@ -355,7 +355,7 @@ export function createFundingProgramConcept(cluster, { objective, proposedDurati
     concept: {
       title: `Collaborative ${cluster.category} response across ${cluster.geographies.slice(0, 3).join(", ")}`,
       objective: cleanObjective,
-      category: cluster.category,
+      category: canonicalCategory(cluster.category),
       participatingOrganizationCount: cluster.participatingOrganizations.length,
       participatingOrganizationIds: [...cluster.participatingOrganizations],
       sourceNeedIds: [...cluster.memberNeedIds],
@@ -380,5 +380,6 @@ export const needIntelligenceLimits = Object.freeze({
   sharingScopes: [...SHARING_SCOPES],
   maxTags: MAX_TAGS,
   maxGeographies: MAX_GEOGRAPHIES,
-  algorithmVersion: "need-cluster-v1"
+  algorithmVersion: "need-cluster-v2-multilingual-aliases",
+  supportedAliasLanguages: ["ar", "en", "tr"]
 });
