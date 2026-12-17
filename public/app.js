@@ -15,7 +15,7 @@ const safeSource = value => {
     const url = new URL(value);
     const hostname = url.hostname.toLowerCase();
     const reservedSuffixes = [".localhost", ".local", ".internal", ".test", ".invalid", ".example", ".onion"];
-    const ipLiteral = /^[0-9]{1,3}(?:\\.[0-9]{1,3}){3}$/.test(hostname) || hostname.startsWith("[");
+    const ipLiteral = /^[0-9]{1,3}(?:[.][0-9]{1,3}){3}$/.test(hostname) || hostname.startsWith("[");
     if (url.protocol !== "https:" || url.username || url.password ||
         (url.port && url.port !== "443") || ipLiteral ||
         hostname === "localhost" || reservedSuffixes.some(suffix => hostname.endsWith(suffix))) {
