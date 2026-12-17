@@ -844,8 +844,10 @@ export class PostgresStore {
     });
   }
 
-  async listNeedConsortiumInvitations(principalId, sourceOrganizationId, needId) {
+  async listNeedConsortiumInvitations(principalId, sourceOrganizationId, needId, { limit = 50, offset = 0 } = {}) {
     assertUuid(needId, "need");
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     return this.withTenant(principalId, sourceOrganizationId, "administer", async client => {
       const result = await client.query(
         `SELECT DISTINCT ON (invitation_id)
@@ -857,14 +859,17 @@ export class PostgresStore {
                   )) AS access_granted
            FROM need_consortium_invitation_events
           WHERE source_organization_id = $1 AND need_id = $2
-          ORDER BY invitation_id, created_at DESC, id DESC`,
-        [sourceOrganizationId, needId]
+          ORDER BY invitation_id, created_at DESC, id DESC
+          LIMIT $3 OFFSET $4`,
+        [sourceOrganizationId, needId, safeLimit, safeOffset]
       );
       return result.rows;
     });
   }
 
-  async listIncomingNeedConsortiumInvitations(principalId, recipientOrganizationId) {
+  async listIncomingNeedConsortiumInvitations(principalId, recipientOrganizationId, { limit = 50, offset = 0 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     return this.withTenant(principalId, recipientOrganizationId, "administer", async client => {
       const result = await client.query(
         `SELECT DISTINCT ON (invitation_id)
@@ -874,8 +879,9 @@ export class PostgresStore {
                   AND is_current_consortium_consent(source_organization_id, need_id, consent_event_id)) AS pending
            FROM need_consortium_invitation_events
           WHERE recipient_organization_id = $1
-          ORDER BY invitation_id, created_at DESC, id DESC`,
-        [recipientOrganizationId]
+          ORDER BY invitation_id, created_at DESC, id DESC
+          LIMIT $2 OFFSET $3`,
+        [recipientOrganizationId, safeLimit, safeOffset]
       );
       return result.rows;
     });
