@@ -41,6 +41,7 @@ test("rejects unverified or malformed tenant context before acquiring a connecti
   const store = new PostgresStore(pool);
   await assert.rejects(() => store.listProjects("", org), /verified principal/);
   await assert.rejects(() => store.listProjects("principal-1", "not-a-uuid"), /UUID/);
+  await assert.rejects(() => store.getProject("principal-1", org, "not-a-project-id"), /project UUID/);
   assert.equal(pool.calls.length, 0);
 });
 
