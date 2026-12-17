@@ -254,14 +254,41 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
             fetched.reachable ? (fetched.unsupportedContent ? "unsupported_content" : "reachable") : "unreachable",
             fetched.status, sourceChanged, verificationExpired]
         );
-        if (!fetched.unchanged) {
+        if (sourceChanged || verificationExpired) {
           await client.query(
+            "UPDATE opportunity_signals SET is_current = false WHERE opportunity_id = $1 AND is_current = true",
+            [opportunity.id]
+          );
+        }
+        if (!fetched.unchanged) {
+          const insertedSnapshot = await client.query(
             `INSERT INTO opportunity_snapshots
               (opportunity_id, content_hash, source_url, extracted_content, extraction_version)
              VALUES ($1,$2,$3,$4::jsonb,'http-check-v1')
-             ON CONFLICT (opportunity_id, content_hash) DO NOTHING`,
+             ON CONFLICT (opportunity_id, content_hash) DO NOTHING
+             RETURNING id`,
             [opportunity.id, contentHash, fetched.finalUrl, JSON.stringify(snapshot)]
           );
+          const snapshotId = insertedSnapshot.rows[0]?.id ?? (await client.query(
+            "SELECT id FROM opportunity_snapshots WHERE opportunity_id = $1 AND content_hash = $2",
+            [opportunity.id, contentHash]
+          )).rows[0]?.id;
+          if (!snapshotId) throw new Error("source_snapshot_persistence_failed");
+          const extraction = snapshot.candidateExtraction;
+          if (Array.isArray(extraction?.candidates) && extraction.sourceTextSha256) {
+            for (const candidate of extraction.candidates) {
+              await client.query(
+                `INSERT INTO opportunity_signal_candidates
+                  (opportunity_id, source_snapshot_id, field, candidate_value, evidence_excerpt,
+                   extraction_method, extraction_version, source_content_hash, source_text_sha256)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+                 ON CONFLICT (source_snapshot_id, field, candidate_value) DO NOTHING`,
+                [opportunity.id, snapshotId, candidate.field, candidate.candidateValue,
+                  candidate.evidenceExcerpt, candidate.extractionMethod, extraction.schemaVersion,
+                  contentHash, extraction.sourceTextSha256]
+              );
+            }
+          }
         }
         await client.query("COMMIT");
       } catch (error) {
@@ -274,6 +301,10 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         unchanged: fetched.unchanged === true, sourceChanged });
     } catch (error) {
       const failureClass = sourceFailureClass(error);
+      await pool.query(
+        "UPDATE opportunity_signals SET is_current = false WHERE opportunity_id = $1 AND is_current = true",
+        [opportunity.id]
+      );
       await pool.query(
         `UPDATE opportunities
             SET source_health_status = $2,
