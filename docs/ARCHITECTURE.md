@@ -12,6 +12,7 @@ PostgreSQL tenant routes additionally require a configured OIDC issuer, audience
 ## Application modules
 
 - `src/server.js`: HTTP routing, request IDs, body limits, bounded in-memory IP rate limiting, static asset serving, and optional tenant API.
+- `src/client-ip.js`: fail-closed client IP resolution that ignores forwarded headers unless the direct socket peer is in the explicit `TRUSTED_PROXY_IPS` allowlist, and walks proxy chains from the trusted edge inward to resist spoofed leftmost values.
 - `src/validation.js`: allowlist-based project validation, public HTTPS evidence validation, and safe normalization of official/application URLs.
 - `src/matching.js`: deterministic, explainable project-fit score; legal and geographic eligibility are not inferred.
 - `src/query.js`: bounded JSON-catalogue search, filters, pagination, and deterministic sorting.
@@ -83,3 +84,8 @@ Tenant project creation, evidence registration, and match execution append audit
 - Semantic extraction and factual interpretation of changed programme content are not implemented. The new curator workflow records who reviewed a source snapshot and the workflow outcome, but a `reviewed` decision alone does not assert factual verification or update grant facts.
 - The source-review API is a secured operational interface; a dedicated browser curator console and full identity-provider login UX remain future work. Deadline/programme-change notifications, organization self-service administration, retention/export/deletion controls, billing, usage metering, and distributed rate limiting remain future work.
 - CI and PostgreSQL integration tests do not replace an independent security review, production load test, or restore exercise.
+
+
+## Reverse-proxy identity and rate limiting
+
+The HTTP process does not implicitly trust `X-Forwarded-For`. `TRUSTED_PROXY_IPS` is an optional comma-separated list of exact IPv4/IPv6 proxy addresses. Forwarded chains are bounded to 20 hops and 2,048 characters, every hop must parse as an IP address, and resolution walks from the socket peer toward the client until the first untrusted hop. Malformed chains fall back to the socket peer. The existing in-memory limiter is per process; horizontally scaled production deployments must also apply shared rate limiting at the trusted edge or API gateway.
