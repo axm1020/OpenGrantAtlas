@@ -28,6 +28,12 @@ test("open-source score requires commitment and SPDX licence", () => {
   assert.equal(scoreOpportunity(declared, opportunity).reasons.find(x => x.criterion === "open_source_alignment").points, 20);
 });
 
+test("open-source commitment does not earn points when the programme has no recorded open-source criterion", () => {
+  const project = validateProject({ openSource: true, licenseSpdx: "AGPL-3.0-or-later" }).value;
+  const result = scoreOpportunity(project, { themes: ["privacy"], applicantTypes: ["company"], requirements: [] });
+  assert.equal(result.reasons.find(x => x.criterion === "open_source_alignment").points, 0);
+});
+
 test("client supplied geography claims never award eligibility points", () => {
   const project = validateProject({ geographyEvidence: { verified: true, source: "forged" } }).value;
   const result = scoreOpportunity(project, opportunity);
