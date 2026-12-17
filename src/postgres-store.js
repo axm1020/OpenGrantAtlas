@@ -564,16 +564,23 @@ export class PostgresStore {
         `UPDATE compliance_tasks
             SET status = $4,
                 reviewer_approved_not_applicable = CASE WHEN $4 = 'not_applicable' THEN true ELSE false END,
-                owner = $5, due_date = $6, estimated_hours = $7,
-                estimated_effort_cost = $8, currency = $9,
-                version = version + 1, updated_by = $10, updated_at = now()
-          WHERE organization_id = $1 AND assessment_id = $2 AND id = $3 AND version = $11
+                owner = CASE WHEN $5 THEN $6 ELSE owner END,
+                due_date = CASE WHEN $7 THEN $8::date ELSE due_date END,
+                estimated_hours = CASE WHEN $9 THEN $10::numeric ELSE estimated_hours END,
+                estimated_effort_cost = CASE WHEN $11 THEN $12::numeric ELSE estimated_effort_cost END,
+                currency = CASE WHEN $13 THEN $14 ELSE currency END,
+                version = version + 1, updated_by = $15, updated_at = now()
+          WHERE organization_id = $1 AND assessment_id = $2 AND id = $3 AND version = $16
           RETURNING id, rule_id, title, actor, citation, applicability, status,
                     reviewer_approved_not_applicable, required_evidence, owner, due_date,
                     estimated_hours, estimated_effort_cost, currency, version, updated_by, updated_at`,
-        [organizationId, assessmentId, taskId, input.status, input.owner ?? null,
-          input.dueDate ?? null, input.estimatedHours ?? null, input.estimatedEffortCost ?? null,
-          input.currency ?? null, principalId, input.expectedVersion]
+        [organizationId, assessmentId, taskId, input.status,
+          Object.hasOwn(input, "owner"), input.owner ?? null,
+          Object.hasOwn(input, "dueDate"), input.dueDate ?? null,
+          Object.hasOwn(input, "estimatedHours"), input.estimatedHours ?? null,
+          Object.hasOwn(input, "estimatedEffortCost"), input.estimatedEffortCost ?? null,
+          Object.hasOwn(input, "currency"), input.currency ?? null,
+          principalId, input.expectedVersion]
       );
       if (!result.rows[0]) {
         const error = new Error("compliance_task_version_conflict");
