@@ -14,7 +14,8 @@ let store;
 const orgOne = "123e4567-e89b-42d3-a456-426614174000";
 const orgTwo = "123e4567-e89b-42d3-a456-426614174001";
 
-before({ skip: !enabled }, async () => {
+before(async () => {
+  if (!enabled) return;
   const migrated = spawnSync(process.execPath, ["src/migrate.js"], {
     cwd: process.cwd(),
     env: { ...process.env, DATABASE_URL: databaseUrl },
