@@ -11,7 +11,7 @@ OpenGrant Atlas helps teams discover funding programmes, assess project fit, ret
 - Strict input validation and HTTPS-only evidence references.
 - Server-owned opportunity data; client payloads cannot assert verified geography.
 - JSON-backed atomic persistence for the curated catalogue, with PostgreSQL as the catalogue and tenant data source when configured.
-- HTTP API with request IDs, bounded request bodies, basic IP rate limiting, secure response headers, and path traversal protections.
+- HTTP API with request IDs, bounded request bodies, IP rate limiting, secure response headers, and path traversal protections. Forwarded client IPs are honored only when the direct peer is explicitly allowlisted via `TRUSTED_PROXY_IPS`.
 - Automated tests for validation, anti-spoofing, filtering/pagination, PostgreSQL tenant isolation, and serialized JSON-store writes.
 - PostgreSQL catalogue import with immutable source snapshots and a guarded official-source reachability monitor.
 - A human source-review queue for changed, unsupported, blocked, and unreachable sources, with append-only review history and separate factual-verification state.\n- OIDC-protected curator API backed by a dedicated least-privilege PostgreSQL role; curator decisions cannot edit grant facts or mark them verified.
@@ -66,3 +66,7 @@ See [docs/DATABASE.md](docs/DATABASE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTU
 ## License
 
 AGPL-3.0-or-later.
+
+### Reverse proxy and rate-limit identity
+
+By default, the service ignores `X-Forwarded-For` and keys its in-process rate limiter to the TCP peer address. If the service is behind a reverse proxy, set `TRUSTED_PROXY_IPS` to a comma-separated allowlist of the proxy's exact IP addresses (IPv4 or IPv6). The resolver walks the forwarded chain from the trusted socket peer toward the client and selects the nearest untrusted hop; it ignores forwarding headers from untrusted peers and rejects malformed or oversized chains. Do not list client-controlled networks as trusted proxies. The rate limiter remains process-local; multi-instance deployments should enforce a shared edge/API-gateway rate limit as well.
