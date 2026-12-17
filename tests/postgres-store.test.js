@@ -191,3 +191,12 @@ test("audit migration makes the timeline tenant-scoped and immutable", async () 
   const bootstrap = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
   assert.match(bootstrap, /GRANT SELECT, INSERT ON audit_events TO opengrant_runtime/);
 });
+
+test("audit timeline pagination is bounded and remains tenant-scoped", async () => {
+  const pool = fakePool({ role: "viewer" });
+  const store = new PostgresStore(pool);
+  const rows = await store.listAuditEvents("principal-1", org, { limit: 1000, offset: 2_000_000 });
+  assert.deepEqual(rows, []);
+  const query = pool.calls.find(call => call.sql.includes("FROM audit_events") && call.sql.includes("LIMIT $2 OFFSET $3"));
+  assert.deepEqual(query.values, [org, 100, 1_000_000]);
+});
