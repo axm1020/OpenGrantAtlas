@@ -451,6 +451,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
     if (error.code === "COMPLIANCE_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_task_not_found", requestId });
+    if (error.code === "COMPLIANCE_PROJECT_NOT_FOUND") return send(res, 404, { error: "project_not_found", requestId });
     if (error.code === "COMPLIANCE_TASK_VERSION_CONFLICT") return send(res, 409, { error: "compliance_task_version_conflict", requestId });
     if (error.code === "IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
