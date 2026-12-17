@@ -140,6 +140,10 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   const created = await store.createUnfundedNeed("user-one", orgOne, input.value, key, "req-need-create");
   assert.equal(created.status, "submitted");
   assert.equal(created.sharing_scope, "private");
+  await assert.rejects(
+    () => runtime.query("UPDATE unfunded_needs SET sharing_scope = 'public' WHERE id = $1", [created.id]),
+    /permission denied/
+  );
   const consentInput = {
     sharingScope: "public",
     purpose: "Publish this verified need so eligible funders and delivery partners can discover it.",
