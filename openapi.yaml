@@ -209,6 +209,69 @@ paths:
           $ref: '#/components/responses/UnsupportedMedia'
         '422':
           description: Project input validation failed.
+  /api/compliance/assessments/{assessmentId}/tasks/{taskId}/evidence:
+    get:
+      tags: [Compliance]
+      operationId: listComplianceTaskEvidence
+      summary: List evidence references linked to a compliance task
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: assessmentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Tenant-scoped evidence references with source hash and review provenance. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Compliance]
+      operationId: linkComplianceTaskEvidence
+      summary: Link an existing organization project evidence record to a compliance task
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: assessmentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [evidenceId]
+              properties:
+                evidenceId: { type: string, format: uuid }
+      responses:
+        '201': { description: Evidence reference linked in pending review state. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/compliance/evidence/{linkId}/review:
+    patch:
+      tags: [Compliance]
+      operationId: reviewComplianceTaskEvidence
+      summary: Accept or reject a linked evidence reference (organization owner/admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: linkId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reviewStatus]
+              properties:
+                reviewStatus: { type: string, enum: [accepted, rejected] }
+                reviewNote: { type: string, maxLength: 2000, nullable: true }
+      responses:
+        '200': { description: Recorded reviewer decision and timestamp. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Evidence reference was already reviewed. }
+        '422': { description: Invalid evidence review decision. }
   /api/compliance/summary:
     get:
       tags: [Compliance]
