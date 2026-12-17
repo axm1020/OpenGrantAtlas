@@ -627,8 +627,18 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
       }]
     }
   };
-  const created = await store.createComplianceAssessment("user-one", orgOne, assessmentInput, "req-compliance-create");
+  const idempotencyKeyOne = "123e4567-e89b-42d3-a456-426614174010";
+  const created = await store.createComplianceAssessment("user-one", orgOne, { ...assessmentInput, idempotencyKey: idempotencyKeyOne }, "req-compliance-create");
   assert.equal(created.task_count, 1);
+  const replay = await store.createComplianceAssessment("user-one", orgOne, { ...assessmentInput, idempotencyKey: idempotencyKeyOne }, "req-compliance-retry");
+  assert.equal(replay.id, created.id);
+  assert.equal(replay.replayed, true);
+  await assert.rejects(
+    () => store.createComplianceAssessment("user-one", orgOne, {
+      ...assessmentInput, idempotencyKey: idempotencyKeyOne, actor: "grant_maker"
+    }, "req-compliance-conflict"),
+    error => error.code === "COMPLIANCE_IDEMPOTENCY_KEY_REUSED"
+  );
   const loaded = await store.getComplianceAssessment("user-one", orgOne, created.id);
   assert.equal(loaded.tasks.length, 1);
   assert.equal(loaded.tasks[0].status, "not_assessed");
@@ -662,7 +672,9 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
   );
   assert.equal(await store.getComplianceAssessment("user-two", orgTwo, created.id), null);
 
-  const editorAssessment = await store.createComplianceAssessment("user-two", orgTwo, assessmentInput, "req-compliance-editor-create");
+  const editorAssessment = await store.createComplianceAssessment("user-two", orgTwo, {
+    ...assessmentInput, idempotencyKey: "123e4567-e89b-42d3-a456-426614174011"
+  }, "req-compliance-editor-create");
   const editorLoaded = await store.getComplianceAssessment("user-two", orgTwo, editorAssessment.id);
   await assert.rejects(
     () => store.updateComplianceTask("user-two", orgTwo, editorAssessment.id, editorLoaded.tasks[0].id, {
