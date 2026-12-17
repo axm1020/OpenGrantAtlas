@@ -132,3 +132,10 @@ Run `db/bootstrap/maintenance-role.sql` once with a database administrator. Gran
 ## Current integration boundary
 
 GitHub Actions provisions PostgreSQL 16 and executes the migration, catalogue, RLS, pooled-connection isolation, runtime-role, source-monitor, and audit-chain integration tests. This proves the tested database behavior in an ephemeral CI environment; it does not prove that a production database, identity provider, secrets, backups, or deployment have been configured. Production rollout still requires staging validation with the actual managed database and identity-provider configuration.
+
+
+## Curator queue and review history API
+
+The allowlisted curator API uses `DATABASE_REVIEW_URL` and the non-login `opengrant_reviewer` role. `GET /api/source-reviews` supports bounded `limit` / `offset` pagination and exact `reason`, `sourceHealth`, and `verification` filters, plus a 2–120 character search over opportunity names and source URLs. Unsupported filter values return HTTP 400. Page rows and total count share the same parameterized predicates.
+
+`GET /api/source-reviews/:id/history` is read-only and paginated. It returns append-only review events and the linked immutable source snapshot identifier, URL, SHA-256 content hash, and capture timestamp. The reviewer role receives SELECT access only for the history tables; no grant facts or factual-verification fields are changed by queue filtering or history retrieval.
