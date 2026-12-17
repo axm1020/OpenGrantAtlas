@@ -26,6 +26,10 @@ The importer validates HTTPS sources, bounds record sizes and grant amounts, map
 
 With `STORAGE_DRIVER=postgres`, public listing, detail, and matching routes read from PostgreSQL; JSON seed data is not silently treated as the production catalogue. PostgreSQL catalogue matching is deliberately bounded to 5,000 records until a versioned database-side scoring strategy is introduced.
 
+
+
+Matching v2 returns a deterministic deadline signal (`expired`, `closing_soon`, `closing_later`, `no_deadline`, or `invalid_deadline`) alongside the project-fit score. The signal is intentionally excluded from the fit score: a deadline is a prioritisation cue, not proof that a programme is open or that an applicant is eligible. Persisted match snapshots fingerprint the deadline and source-verification state so changes to those inputs are distinguishable across runs.
+
 ## Official source reachability monitoring
 
 The source monitor is a separate privileged maintenance job. It checks at most 50 due HTTPS sources per run, pins DNS resolution to validated public IPv4 addresses, rejects private/reserved destinations, blocks cross-host redirects, enforces TLS certificate verification, limits response size and request time, and stores content hashes plus immutable response snapshots.

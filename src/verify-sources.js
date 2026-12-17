@@ -156,7 +156,7 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         );
         sourceChanged = Boolean(previousSnapshot.rows[0] &&
           previousSnapshot.rows[0].content_hash !== contentHash);
-        const verificationExpired = !fetched.reachable;
+        const verificationExpired = !fetched.reachable || fetched.unsupportedContent;
         await client.query(
           `UPDATE opportunities
               SET source_health_status = $2,

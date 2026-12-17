@@ -271,13 +271,17 @@ const server = http.createServer(async (req, res) => {
             themes: item.themes,
             applicantTypes: item.applicantTypes,
             requirements: item.requirements,
+            deadline: item.deadline,
+            verificationStatus: item.verificationStatus,
+            sourceHealthStatus: item.sourceHealthStatus,
+            lastVerifiedAt: item.lastVerifiedAt,
             status: item.status,
             lastChecked: item.lastChecked,
             updatedAt: item.updatedAt
           })).sort((a, b) => String(a.id).localeCompare(String(b.id)));
           const catalogueFingerprint = createHash("sha256").update(JSON.stringify(catalogueSnapshot)).digest("hex");
           const run = await postgresStore.recordMatchRun(principal.subject, organizationId, id, {
-            algorithmVersion: "matching-v1",
+            algorithmVersion: "matching-v2",
             inputFingerprint,
             catalogueFingerprint,
             results: matches
