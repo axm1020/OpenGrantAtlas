@@ -1,6 +1,7 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { isPublicIpv4, validateSourceUrl, resolvePublicIpv4, fetchOfficialSource } from "../src/verify-sources.js";
+import { isPublicIpv4, validateSourceUrl, resolvePublicIpv4, fetchOfficialSource, verifyDueSources } from "../src/verify-sources.js";
 
 test("rejects private, loopback, link-local, reserved and multicast IPv4 ranges", () => {
   for (const address of [
@@ -46,4 +47,42 @@ test("blocks redirects to a different hostname", async () => {
       body: Buffer.from("")
     })
   }), /source_url_not_allowed/);
+});
+
+
+test("unsupported source content expires prior factual verification", async () => {
+  const body = Buffer.from("%PDF-1.7");
+  const contentHash = createHash("sha256").update(body).digest("hex");
+  let updateParams;
+  const client = {
+    async query(sql, params = []) {
+      if (sql.includes("SELECT content_hash")) return { rows: [{ content_hash: contentHash }] };
+      if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-1", source_url: "https://funding.example.org" }] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
+  };
+  const result = await verifyDueSources(pool, {
+    fetcher: async () => ({
+      status: 200,
+      contentType: "application/pdf",
+      body,
+      finalUrl: "https://funding.example.org",
+      reachable: true,
+      unsupportedContent: true,
+      headers: {}
+    })
+  });
+  assert.equal(result.checked, 1);
+  assert.equal(result.results[0].reachable, true);
+  assert.equal(updateParams[1], "unsupported_content");
+  assert.equal(updateParams[3], false);
+  assert.equal(updateParams[4], true);
 });
