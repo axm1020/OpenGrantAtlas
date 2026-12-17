@@ -336,7 +336,7 @@ test("keeps a successful source check healthy when advisory extraction cannot de
       if (sql.includes("UPDATE opportunities")) { opportunityUpdate = params; return { rows: [] }; }
       if (sql.includes("INSERT INTO opportunity_snapshots")) {
         storedSnapshot = JSON.parse(params[3]);
-        return { rows: [] };
+        return { rows: [{ id: "snapshot-invalid-encoding" }] };
       }
       return { rows: [] };
     },
