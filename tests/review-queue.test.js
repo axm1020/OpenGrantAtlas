@@ -11,6 +11,7 @@ function reviewPool({ status = "pending", found = true, snapshotId = "snapshot-1
         return { rows: found ? [{ id: "opp-1", source_review_status: status, source_review_reason: "source_changed" }] : [] };
       }
       if (sql.includes("SELECT id FROM opportunity_snapshots")) return { rows: [{ id: snapshotId }] };
+      if (sql.includes("WHERE request_id = $1")) return { rows: [] };
       return { rows: [] };
     },
     release() { calls.push({ sql: "RELEASE", params: [] }); }
@@ -21,6 +22,7 @@ function reviewPool({ status = "pending", found = true, snapshotId = "snapshot-1
       async connect() { return client; },
       async query(sql, params = []) {
         calls.push({ sql, params });
+        if (sql.includes("WHERE request_id = $1")) return { rows: [] };
         return { rows: [{ id: "opp-1", source_review_status: "pending" }] };
       }
     }
@@ -39,7 +41,7 @@ test("lists only pending human review items with bounded pagination", async () =
 test("records a human review decision against the latest immutable source snapshot", async () => {
   const { pool, calls } = reviewPool();
   const result = await decideSourceReview(pool, {
-    opportunityId: "opp-1",
+    opportunityId: "opp-1", idempotencyKey: "123e4567-e89b-42d3-a456-426614174099",
     reviewer: "curator@example.org",
     decision: "reviewed",
     notes: "Compared the official call page with the stored catalogue facts."
@@ -57,7 +59,7 @@ test("records a human review decision against the latest immutable source snapsh
 test("does not allow review decisions to skip the pending state", async () => {
   const { pool, calls } = reviewPool({ status: "dismissed" });
   await assert.rejects(() => decideSourceReview(pool, {
-    opportunityId: "opp-1", reviewer: "curator", decision: "reviewed", notes: "Checked"
+    opportunityId: "opp-1", idempotencyKey: "123e4567-e89b-42d3-a456-426614174099", reviewer: "curator", decision: "reviewed", notes: "Checked"
   }), error => error.code === "INVALID_REVIEW_TRANSITION");
   assert.ok(calls.some(call => call.sql === "ROLLBACK"));
   assert.ok(!calls.some(call => call.sql.includes("INSERT INTO opportunity_review_events")));
@@ -66,7 +68,7 @@ test("does not allow review decisions to skip the pending state", async () => {
 test("reopening a completed review returns it to pending without changing factual verification", async () => {
   const { pool, calls } = reviewPool({ status: "reviewed" });
   const result = await decideSourceReview(pool, {
-    opportunityId: "opp-1", reviewer: "curator", decision: "reopened", notes: "New source change"
+    opportunityId: "opp-1", idempotencyKey: "123e4567-e89b-42d3-a456-426614174099", reviewer: "curator", decision: "reopened", notes: "New source change"
   });
   assert.equal(result.status, "pending");
   const update = calls.find(call => call.sql.includes("UPDATE opportunities"));
@@ -77,13 +79,13 @@ test("reopening a completed review returns it to pending without changing factua
 test("requires reviewer identity, a supported decision, and notes for completed decisions", async () => {
   const { pool } = reviewPool();
   await assert.rejects(() => decideSourceReview(pool, {
-    opportunityId: "opp-1", reviewer: "", decision: "reviewed", notes: "ok"
+    opportunityId: "opp-1", idempotencyKey: "123e4567-e89b-42d3-a456-426614174099", reviewer: "", decision: "reviewed", notes: "ok"
   }), /reviewer identity/);
   await assert.rejects(() => decideSourceReview(pool, {
-    opportunityId: "opp-1", reviewer: "curator", decision: "reviewed", notes: ""
+    opportunityId: "opp-1", idempotencyKey: "123e4567-e89b-42d3-a456-426614174099", reviewer: "curator", decision: "reviewed", notes: ""
   }), /non-empty notes/);
   await assert.rejects(() => decideSourceReview(pool, {
-    opportunityId: "opp-1", reviewer: "curator", decision: "approve", notes: "ok"
+    opportunityId: "opp-1", idempotencyKey: "123e4567-e89b-42d3-a456-426614174099", reviewer: "curator", decision: "approve", notes: "ok"
   }), /Decision must be/);
 });
 
@@ -126,7 +128,7 @@ test("rejects a curator decision when the official source snapshot changed after
   const latestSnapshotId = "123e4567-e89b-42d3-a456-426614174000";
   const { pool, calls } = reviewPool({ snapshotId: latestSnapshotId });
   await assert.rejects(() => decideSourceReview(pool, {
-    opportunityId: "opp-1",
+    opportunityId: "opp-1", idempotencyKey: "123e4567-e89b-42d3-a456-426614174099",
     reviewer: "curator",
     decision: "reviewed",
     notes: "Reviewed the previously loaded source evidence.",
@@ -140,11 +142,69 @@ test("rejects a curator decision when the official source snapshot changed after
 test("validates the expected immutable source snapshot identifier", async () => {
   const { pool, calls } = reviewPool();
   await assert.rejects(() => decideSourceReview(pool, {
-    opportunityId: "opp-1",
+    opportunityId: "opp-1", idempotencyKey: "123e4567-e89b-42d3-a456-426614174099",
     reviewer: "curator",
     decision: "reviewed",
     notes: "Review notes",
     expectedSnapshotId: "not-a-uuid"
   }), /Expected source snapshot ID must be a UUID/);
   assert.equal(calls.length, 0);
+});
+
+test("requires a UUID idempotency key before opening a database transaction", async () => {
+  const { pool, calls } = reviewPool();
+  await assert.rejects(() => decideSourceReview(pool, {
+    opportunityId: "opp-1",
+    reviewer: "curator",
+    decision: "reviewed",
+    notes: "Reviewed official source.",
+    expectedSnapshotId: "123e4567-e89b-42d3-a456-426614174000",
+    idempotencyKey: "not-a-uuid"
+  }), /UUID idempotency key/);
+  assert.equal(calls.length, 0);
+});
+
+test("replays an identical curator decision without creating a second audit event", async () => {
+  const key = "123e4567-e89b-42d3-a456-426614174099";
+  const snapshot = "123e4567-e89b-42d3-a456-426614174000";
+  const calls = [];
+  const client = {
+    async query(sql, params = []) {
+      calls.push({ sql, params });
+      if (sql.includes("SELECT id, source_review_status")) return { rows: [{ id: "opp-1", source_review_status: "reviewed", source_review_reason: "source_changed" }] };
+      if (sql.includes("WHERE request_id = $1")) return { rows: [{ opportunity_id: "opp-1", source_snapshot_id: snapshot, reviewer: "curator", decision: "reviewed", notes: "Reviewed official source." }] };
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = { async connect() { return client; } };
+  const result = await decideSourceReview(pool, {
+    opportunityId: "opp-1", reviewer: "curator", decision: "reviewed",
+    notes: "Reviewed official source.", expectedSnapshotId: snapshot, idempotencyKey: key
+  });
+  assert.equal(result.replayed, true);
+  assert.equal(result.status, "reviewed");
+  assert.equal(result.snapshotId, snapshot);
+  assert.ok(calls.some(call => call.sql === "COMMIT"));
+  assert.ok(!calls.some(call => call.sql.includes("INSERT INTO opportunity_review_events")));
+  assert.ok(!calls.some(call => call.sql.includes("UPDATE opportunities")));
+});
+
+test("rejects reuse of an idempotency key with a different payload", async () => {
+  const calls = [];
+  const client = {
+    async query(sql, params = []) {
+      calls.push({ sql, params });
+      if (sql.includes("SELECT id, source_review_status")) return { rows: [{ id: "opp-1", source_review_status: "reviewed", source_review_reason: "source_changed" }] };
+      if (sql.includes("WHERE request_id = $1")) return { rows: [{ opportunity_id: "opp-1", source_snapshot_id: null, reviewer: "curator", decision: "reviewed", notes: "Original notes" }] };
+      return { rows: [] };
+    },
+    release() {}
+  };
+  await assert.rejects(() => decideSourceReview({ async connect() { return client; } }, {
+    opportunityId: "opp-1", reviewer: "curator", decision: "reviewed",
+    notes: "Changed notes", idempotencyKey: "123e4567-e89b-42d3-a456-426614174099"
+  }), error => error.code === "IDEMPOTENCY_KEY_REUSED");
+  assert.ok(calls.some(call => call.sql === "ROLLBACK"));
+  assert.ok(!calls.some(call => call.sql.includes("INSERT INTO opportunity_review_events")));
 });
