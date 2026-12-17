@@ -2,63 +2,67 @@
 
 ## Runtime topology
 
-OpenGrant Atlas currently has two persistence boundaries:
+OpenGrant Atlas has two supported storage modes:
 
-- **Opportunity catalogue:** the default HTTP runtime reads and writes curated catalogue records through the atomic JSON store. Search, filtering, and pagination are bounded server-side.
-- **Tenant workspace:** an optional PostgreSQL adapter provides tenant-scoped organizations, projects, evidence, and match history. It activates only when `STORAGE_DRIVER=postgres` is configured with PostgreSQL and OIDC settings.
+- **JSON mode (default):** a curated opportunity catalogue is loaded from the seed file and maintained through serialized atomic JSON writes. This is suitable for local development and single-instance demonstrations, not concurrent multi-instance production writes.
+- **PostgreSQL mode (opt-in):** the public opportunity catalogue, funders, source snapshots, tenant organizations, projects, evidence, match history, and audit events are stored in PostgreSQL. Public catalogue listing, detail, and matching use PostgreSQL when `STORAGE_DRIVER=postgres` is configured.
 
-The tenant API is integrated into the HTTP server, but the catalogue is not yet migrated from JSON to PostgreSQL. No live database deployment is assumed.
+PostgreSQL tenant routes additionally require a configured OIDC issuer, audience, JWKS endpoint, and a database runtime role that does not own protected tables, run as superuser, or bypass row-level security. No production database, identity provider, or deployment is assumed to be connected merely because the code exists.
 
 ## Application modules
 
-- `src/server.js`: HTTP routing, request IDs, body limits, rate limiting, static asset serving, optional tenant API.
-- `src/validation.js`: allowlist-based project input validation and HTTPS evidence checks.
+- `src/server.js`: HTTP routing, request IDs, body limits, bounded in-memory IP rate limiting, static asset serving, and optional tenant API.
+- `src/validation.js`: allowlist-based project validation, public HTTPS evidence validation, and safe normalization of official/application URLs.
 - `src/matching.js`: deterministic, explainable project-fit score; legal and geographic eligibility are not inferred.
-- `src/query.js`: bounded catalogue search, status filters, and pagination.
-- `src/store.js`: serialized atomic JSON persistence for curated opportunity records.
+- `src/query.js`: bounded JSON-catalogue search, filters, pagination, and deterministic sorting.
+- `src/store.js`: serialized atomic JSON persistence for the default catalogue.
 - `src/postgres-store.js`: parameterized PostgreSQL access, transaction-local tenant context, role checks, evidence storage, match history, and hash-chained audit events.
 - `src/oidc.js`: RS256 JWT verification against an HTTPS JWKS endpoint with exact issuer/audience checks.
 - `src/migrate.js`: advisory-locked, checksummed, transactional schema migration runner.
-- `db/migrations`: relational schema, row-level tenant policies, and match catalogue fingerprints.
-- `db/bootstrap/runtime-role.sql`: separate least-privilege runtime role bootstrap.
-- `public/`: responsive catalogue and project-fit interface.
+- `src/import-catalogue.js`: privileged, transactional import of curated catalogue records and immutable source snapshots.
+- `src/verify-sources.js`: guarded official-source reachability checks with DNS/IP validation, pinned IPv4 requests, redirect restrictions, bounded responses, content hashes, and immutable snapshots.
+- `public/`: responsive opportunity catalogue, filters, pagination, and project-fit interface.
 
 ## Tenant request flow
 
 1. The client presents a bearer access token and selects an organization using `x-organization-id`.
 2. The server verifies the token signature, issuer, audience, expiry, and subject using the configured OIDC JWKS.
 3. The PostgreSQL adapter opens a transaction and sets principal and organization context transaction-locally.
-4. The adapter verifies organization membership and required role.
-5. PostgreSQL row-level security independently checks membership and role for protected rows.
+4. The adapter verifies the principal's organization membership and required role.
+5. PostgreSQL row-level security independently enforces tenant context and membership policies for protected rows.
 6. The operation commits or rolls back before the connection returns to the pool.
 
 The organization header is only a selector. It is never treated as proof of membership.
 
-## Match provenance
+## Match provenance and decision integrity
 
 The matcher returns criterion-level reasons and explicit review blockers. Persisted tenant match runs record:
 
 - the algorithm version;
 - a SHA-256 fingerprint of the project input;
 - a SHA-256 fingerprint of the opportunity catalogue state used;
-- the resulting match rows. Project creation, evidence additions, and matching operations append a per-organization audit event in the same transaction.
+- the resulting match rows.
 
-A match score is a prioritisation aid, not a legal eligibility decision or funding prediction.
+A match score is a prioritisation aid, not a legal eligibility decision or funding prediction. Geographic eligibility, programme status, and deadline validity require official-source review. A reachable HTTP source is not equivalent to factual verification.
+
+## Audit integrity
+
+Tenant project creation, evidence registration, and match execution append audit events in the same database transaction as the underlying mutation. Events are linked by a per-organization SHA-256 hash chain; database triggers enforce sequence continuity and reject update/delete operations. The audit verification endpoint reports whether the inspected range is valid and whether the full chain was checked. This is tamper-evident within the configured runtime trust boundary, not protection against a privileged database administrator.
 
 ## Trust boundaries
 
 1. Browser input is untrusted; unknown project fields are discarded.
-2. Browser-provided verification flags are never authoritative.
+2. Browser-supplied verification and geography claims are never authoritative.
 3. Geography and legal eligibility remain manual review items until a trusted verification process exists.
-4. Official source and evidence URLs must use HTTPS.
+4. Official sources, application destinations, and project evidence are normalized through public HTTPS URL validation; unsafe optional application links are discarded.
 5. Tenant access requires a verified identity and a database-verified organization membership.
 6. The runtime database role must not own protected tables or bypass RLS.
-7. Opportunity write endpoints remain disabled until maintainer authentication and an audit workflow are implemented.
+7. Opportunity write endpoints remain disabled until maintainer authentication and an auditable review workflow are implemented.
 
-## Known architecture gaps
+## Known architecture gaps and release gates
 
-- The catalogue still uses JSON by default and is not suitable for multi-instance concurrent writes.
-- PostgreSQL catalogue migration and live database integration tests are not complete.
-- Organization creation and first-owner provisioning require a controlled administrative workflow.
-- Append-only audit events are not yet implemented.
-- Source ingestion, source snapshots, review scheduling, deadline alerts, notifications, billing, distributed rate limiting, and centralized observability remain future work.
+- The default JSON catalogue is not suitable for multi-instance concurrent writes; production deployments should use PostgreSQL.
+- Staging deployment against the intended managed PostgreSQL service, real OIDC identity-provider validation, owner provisioning, backup/restore drills, and operational monitoring remain deployment gates.
+- Semantic extraction and human review of changed programme facts are not implemented; the source monitor checks reachability and content changes only.
+- Deadline/programme-change notifications, maintainer catalogue workflows, organization self-service administration, retention/export/deletion controls, billing, usage metering, and distributed rate limiting remain future work.
+- CI and PostgreSQL integration tests do not replace an independent security review, production load test, or restore exercise.
