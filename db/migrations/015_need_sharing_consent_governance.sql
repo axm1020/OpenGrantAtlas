@@ -4,7 +4,7 @@ UPDATE unfunded_needs SET sharing_scope = 'private' WHERE sharing_scope <> 'priv
 
 CREATE FUNCTION uuid_array_has_duplicates(input_ids uuid[]) RETURNS boolean
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS '
-  SELECT cardinality(input_ids) <> (SELECT count(DISTINCT value)::integer FROM unnest(input_ids) AS value)
+  SELECT cardinality(input_ids) <> (SELECT count(DISTINCT element)::integer FROM unnest(input_ids) AS elements(element))
 ';
 
 CREATE TABLE need_sharing_consent_events (
