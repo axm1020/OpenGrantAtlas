@@ -315,7 +315,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Optimistic concurrency conflict. }
-        '422': { description: Invalid task status, metadata, or reviewer approval. }
+        '422': { description: 'Invalid task status, metadata, or reviewer approval.' }
   /api/projects:
     get:
       tags: [Tenant]
