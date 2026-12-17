@@ -233,6 +233,9 @@ const server = http.createServer(async (req, res) => {
           }
           const opportunityId = decodeURIComponent(reviewParts[2]);
           const body = await readJson(req, 8_192);
+          if (typeof body.expectedSnapshotId !== "string") {
+            return send(res, 400, { error: "expected_source_snapshot_required", requestId });
+          }
           const result = await decideSourceReview(sourceReviewPool, {
             opportunityId,
             reviewer: principal.subject,
