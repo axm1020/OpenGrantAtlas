@@ -104,6 +104,11 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   const page = await store.listOpportunities({ query: "open-source", limit: 10, offset: 0 });
   assert.equal(page.count, 3);
   assert.ok(page.data.some(item => item.id === "nlnet-open-call-2027-01"));
+  const sortedPage = await store.listOpportunities({ sort: "name_asc", limit: 10 });
+  assert.deepEqual(
+    sortedPage.data.map(item => item.name),
+    [...sortedPage.data.map(item => item.name)].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }))
+  );
   const nlnet = await store.getOpportunity("nlnet-open-call-2027-01");
   assert.equal(nlnet.funder, "NLnet Foundation");
   assert.equal(nlnet.verificationStatus, "unverified");
