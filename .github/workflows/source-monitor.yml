@@ -1,0 +1,28 @@
+name: Source freshness monitor
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-freshness-monitor
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: ${{ secrets.DATABASE_ADMIN_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+      - run: npm run db:verify-sources
+        env:
+          DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
