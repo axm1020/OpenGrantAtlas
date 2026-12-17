@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
+import { countSourceReviewQueue, decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
 
 function reviewPool({ status = "pending", found = true } = {}) {
   const calls = [];
@@ -85,4 +85,39 @@ test("requires reviewer identity, a supported decision, and notes for completed 
   await assert.rejects(() => decideSourceReview(pool, {
     opportunityId: "opp-1", reviewer: "curator", decision: "approve", notes: "ok"
   }), /Decision must be/);
+});
+
+test("curator queue applies parameterized reason, source health, verification and text filters consistently", async () => {
+  const calls = [];
+  const pool = {
+    async query(sql, params = []) {
+      calls.push({ sql, params });
+      return { rows: sql.includes("count(*)") ? [{ count: 4 }] : [{ id: "opp-1" }] };
+    }
+  };
+  const filters = {
+    reason: "source_changed",
+    sourceHealth: "reachable",
+    verification: "stale",
+    q: "Climate Fund"
+  };
+  const rows = await listSourceReviewQueue(pool, { ...filters, limit: 10, offset: 20 });
+  const count = await countSourceReviewQueue(pool, filters);
+  assert.equal(rows.length, 1);
+  assert.equal(count, 4);
+  assert.deepEqual(calls[0].params, ["source_changed", "reachable", "stale", "%Climate Fund%", 10, 20]);
+  assert.deepEqual(calls[1].params, ["source_changed", "reachable", "stale", "%Climate Fund%"]);
+  assert.match(calls[0].sql, /source_review_reason = \$1/);
+  assert.match(calls[0].sql, /source_health_status = \$2/);
+  assert.match(calls[0].sql, /verification_status = \$3/);
+  assert.match(calls[0].sql, /ILIKE \$4/);
+  assert.match(calls[1].sql, /source_review_status = 'pending'/);
+});
+
+test("curator queue rejects unsupported filter values and unbounded search terms", async () => {
+  const pool = { async query() { throw new Error("query_must_not_run"); } };
+  await assert.rejects(() => listSourceReviewQueue(pool, { sourceHealth: "healthy" }), /Invalid source health/);
+  await assert.rejects(() => countSourceReviewQueue(pool, { verification: "approved" }), /Invalid verification/);
+  await assert.rejects(() => listSourceReviewQueue(pool, { reason: "source changed; DROP TABLE opportunities" }), /Invalid source review reason/);
+  await assert.rejects(() => listSourceReviewQueue(pool, { q: "x" }), /2-120 characters/);
 });
