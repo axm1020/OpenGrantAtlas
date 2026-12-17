@@ -28,7 +28,7 @@ test("source review history returns immutable event and source snapshot provenan
   assert.equal(result.count, 3);
   assert.equal(result.hasMore, true);
   assert.equal(result.data[0].snapshot_content_hash, "a".repeat(64));
-  assert.deepEqual(pool.calls[2].params, ["uuid-1", 100, 0]);
+  assert.deepEqual(pool.calls[1].params, ["uuid-1", 100, 0]);
 });
 
 test("source review history rejects unknown opportunities", async () => {
