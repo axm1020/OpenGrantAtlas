@@ -229,6 +229,11 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     const outgoingInvitations = await fetch(`${base}/api/needs/123e4567-e89b-42d3-a456-426614174000/consortium-invitations`);
     assert.equal(outgoingInvitations.status, 503);
     assert.equal((await outgoingInvitations.json()).error, "tenant_storage_not_configured");
+    const acceptInvitation = await fetch(`${base}/api/consortium-invitations/123e4567-e89b-42d3-a456-426614174002/accept`, {
+      method: "POST",
+      headers: { "idempotency-key": "123e4567-e89b-42d3-a456-426614174003" }
+    });
+    assert.equal(acceptInvitation.status, 503);
     const revokeConsent = await fetch(`${base}/api/needs/123e4567-e89b-42d3-a456-426614174000/sharing-consents/public/revoke`, {
       method: "POST",
       headers: { "idempotency-key": "123e4567-e89b-42d3-a456-426614174001" }
