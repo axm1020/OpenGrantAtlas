@@ -424,7 +424,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Only an organization owner or admin may invite partners. }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Consent is inactive, recipient is not in its audience, or an active invitation already exists. }
+        '409': { description: 'Consent is inactive, recipient is not in its audience, or an active invitation already exists.' }
   /api/consortium-invitations:
     get:
       tags: [Needs]
@@ -454,7 +454,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Only a recipient organization owner or admin may respond. }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Invitation expired, already resolved, or source consent is no longer active. }
+        '409': { description: 'Invitation expired, already resolved, or source consent is no longer active.' }
   /api/needs/{needId}/consortium-invitations/{invitationId}/revoke:
     post:
       tags: [Needs]
