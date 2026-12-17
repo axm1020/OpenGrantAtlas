@@ -140,6 +140,45 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   const created = await store.createUnfundedNeed("user-one", orgOne, input.value, key, "req-need-create");
   assert.equal(created.status, "submitted");
   assert.equal(created.sharing_scope, "private");
+  const consentInput = {
+    sharingScope: "public",
+    purpose: "Publish this verified need so eligible funders and delivery partners can discover it.",
+    expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    audienceOrganizationIds: []
+  };
+  const consentKey = "123e4567-e89b-42d3-a456-426614174095";
+  const grantedConsent = await store.grantNeedSharingConsent("user-one", orgOne, created.id, consentInput, consentKey, "req-consent-grant");
+  assert.equal(grantedConsent.action, "granted");
+  assert.equal(grantedConsent.sharing_scope, "public");
+  assert.equal(grantedConsent.replayed, false);
+  const consentReplay = await store.grantNeedSharingConsent("user-one", orgOne, created.id, consentInput, consentKey, "req-consent-replay");
+  assert.equal(consentReplay.id, grantedConsent.id);
+  assert.equal(consentReplay.replayed, true);
+  const activeConsent = await store.listNeedSharingConsents("user-one", orgOne, created.id);
+  assert.equal(activeConsent.find(item => item.sharing_scope === "public").active, true);
+  await assert.rejects(
+    () => store.grantNeedSharingConsent("user-two", orgTwo, created.id, consentInput, "123e4567-e89b-42d3-a456-426614174094"),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  const revokedConsent = await store.revokeNeedSharingConsent(
+    "user-one", orgOne, created.id, "public", "123e4567-e89b-42d3-a456-426614174093", "req-consent-revoke"
+  );
+  assert.equal(revokedConsent.action, "revoked");
+  const revokedReplay = await store.revokeNeedSharingConsent(
+    "user-one", orgOne, created.id, "public", "123e4567-e89b-42d3-a456-426614174093", "req-consent-revoke-replay"
+  );
+  assert.equal(revokedReplay.replayed, true);
+  const revokedState = await store.listNeedSharingConsents("user-one", orgOne, created.id);
+  assert.equal(revokedState.find(item => item.sharing_scope === "public").active, false);
+  assert.equal(revokedState.find(item => item.sharing_scope === "public").action, "revoked");
+  await assert.rejects(
+    () => runtime.query("UPDATE need_sharing_consent_events SET action = 'granted'"),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => store.revokeNeedSharingConsent("user-one", orgOne, created.id, "public", "123e4567-e89b-42d3-a456-426614174092"),
+    error => error.code === "NEED_SHARING_CONSENT_NOT_ACTIVE"
+  );
   assert.equal(created.evidence.length, 1);
   assert.equal(created.evidence[0].review_status, "pending");
   const replay = await store.createUnfundedNeed("user-one", orgOne, input.value, key, "req-need-replay");
