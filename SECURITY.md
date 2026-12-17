@@ -15,6 +15,7 @@ Report vulnerabilities privately to the repository owner before public disclosur
 - Separate least-privilege runtime database role bootstrap; runtime role is non-login, non-owner, and must not bypass RLS.
 - Checksummed, advisory-locked, transactionally applied database migrations.
 - Match history stores algorithm version, project-input fingerprint, and catalogue fingerprint.
+- Tenant mutations append hash-chained audit events in the same transaction; database triggers enforce sequence continuity and reject update/delete operations.
 
 ## Deployment requirements
 
@@ -30,4 +31,4 @@ Report vulnerabilities privately to the repository owner before public disclosur
 - The JSON-backed opportunity catalogue remains the default and is not suitable for multi-instance concurrent writes.
 - No identity-provider tenant provisioning UI, maintainer catalogue write API, source crawler/scheduler, deadline notification pipeline, billing, or distributed rate limiter is included yet.
 - The optional PostgreSQL adapter and tenant routes have automated unit/contract tests, but no live database integration or production deployment has been exercised in this repository.
-- No production security certification or penetration test is claimed.
+- No production security certification or penetration test is claimed. Audit hash chaining is tamper-evident for the configured runtime path; privileged database administrators remain within the trusted computing boundary.
