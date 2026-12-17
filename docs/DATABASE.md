@@ -7,7 +7,7 @@
 Set `DATABASE_URL` and install dependencies before running migrations:
 
 ```bash
-npm ci
+npm install
 npm run db:migrate
 ```
 
