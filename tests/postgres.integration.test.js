@@ -104,6 +104,10 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   const page = await store.listOpportunities({ query: "open-source", limit: 10, offset: 0 });
   assert.equal(page.count, 3);
   assert.ok(page.data.some(item => item.id === "nlnet-open-call-2027-01"));
+  const literalPercent = await store.listOpportunities({ query: "%", limit: 10 });
+  const literalUnderscore = await store.listOpportunities({ query: "_", limit: 10 });
+  assert.equal(literalPercent.count, 0, "percent signs must be treated as literal search text");
+  assert.equal(literalUnderscore.count, 0, "underscores must be treated as literal search text");
   const sortedPage = await store.listOpportunities({ sort: "name_asc", limit: 10 });
   assert.deepEqual(
     sortedPage.data.map(item => item.name),
