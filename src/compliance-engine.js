@@ -62,6 +62,8 @@ export function assessGrantCompliance(input = {}) {
   if (hasEffortCost && (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency))) errors.push("iso_currency_required_for_effort_cost");
   for (const [ruleId, value] of Object.entries(input.taskStatuses ?? {})) {
     if (!isRecord(value)) { errors.push(`taskStatuses.${ruleId}_must_be_object`); continue; }
+    if (value.status !== undefined && !VALID_STATUSES.has(value.status)) errors.push(`taskStatuses.${ruleId}_invalid_status`);
+    if (value.reviewerApprovedNotApplicable !== undefined && typeof value.reviewerApprovedNotApplicable !== "boolean") errors.push(`taskStatuses.${ruleId}_invalid_reviewer_approval`);
     if (value.owner !== undefined && (typeof value.owner !== "string" || value.owner.trim().length > 120)) errors.push(`taskStatuses.${ruleId}_invalid_owner`);
     if (value.dueDate !== undefined && (typeof value.dueDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.dueDate) || !Number.isFinite(Date.parse(value.dueDate + "T00:00:00Z")) || new Date(value.dueDate + "T00:00:00Z").toISOString().slice(0,10) !== value.dueDate)) errors.push(`taskStatuses.${ruleId}_invalid_due_date`);
     for (const key of ["estimatedHours", "hourlyRate"]) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isFinite(value[key]) || value[key] < 0 || value[key] > 1000000000)) errors.push(`taskStatuses.${ruleId}_invalid_${key}`);
