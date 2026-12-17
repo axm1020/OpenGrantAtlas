@@ -642,6 +642,25 @@ export class PostgresStore {
         error.code = "NEED_CONSORTIUM_CONSENT_NOT_ACTIVE";
         throw error;
       }
+      const existing = await client.query(
+        `SELECT invitation_id, action, invitation_expires_at
+           FROM (
+             SELECT DISTINCT ON (invitation_id)
+                    invitation_id, action, invitation_expires_at, created_at, id
+               FROM need_consortium_invitation_events
+              WHERE source_organization_id = $1 AND need_id = $2
+                AND consent_event_id = $3 AND recipient_organization_id = $4
+              ORDER BY invitation_id, created_at DESC, id DESC
+           ) current_invitations
+          WHERE action IN ('invited', 'accepted') AND invitation_expires_at > now()
+          ORDER BY created_at DESC, id DESC LIMIT 1`,
+        [sourceOrganizationId, needId, consentEventId, recipientOrganizationId]
+      );
+      if (existing.rows[0]) {
+        const error = new Error("need_consortium_invitation_already_active");
+        error.code = "NEED_CONSORTIUM_INVITATION_ALREADY_ACTIVE";
+        throw error;
+      }
       const invitationExpiresAt = new Date(Math.min(
         new Date(consentRow.expires_at).getTime(),
         Date.now() + 30 * 24 * 60 * 60 * 1000
