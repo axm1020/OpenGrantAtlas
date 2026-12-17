@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { PostgresStore } from "../src/postgres-store.js";
+import { importCatalogue } from "../src/import-catalogue.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -24,6 +25,10 @@ before(async () => {
   assert.equal(migrated.status, 0, `migration failed: ${migrated.stderr || migrated.stdout}`);
 
   admin = new Pool({ connectionString: databaseUrl, max: 2 });
+  const seed = JSON.parse(await readFile("data/opportunities.json", "utf8"));
+  const imported = await importCatalogue(admin, seed);
+  assert.equal(imported.imported, seed.length);
+
   await admin.query("CREATE ROLE opengrant_app LOGIN PASSWORD 'integration-only-secret'");
   const bootstrap = await readFile("db/bootstrap/runtime-role.sql", "utf8");
   await admin.query(bootstrap);
@@ -70,6 +75,23 @@ test("every organization-owned table has enabled and forced row-level security",
     assert.equal(table.relrowsecurity, true, `${table.relname} must enable RLS`);
     assert.equal(table.relforcerowsecurity, true, `${table.relname} must force RLS`);
   }
+});
+
+test("PostgreSQL catalogue import persists provenance and serves normalized public records", { skip: !enabled }, async () => {
+  const page = await store.listOpportunities({ query: "open-source", limit: 10, offset: 0 });
+  assert.equal(page.count, 3);
+  assert.ok(page.data.some(item => item.id === "nlnet-open-call-2027-01"));
+  const nlnet = await store.getOpportunity("nlnet-open-call-2027-01");
+  assert.equal(nlnet.funder, "NLnet Foundation");
+  assert.equal(nlnet.verificationStatus, "unverified");
+  assert.equal(nlnet.minGrantEur, 5000);
+  assert.equal(nlnet.sourceUrl, "https://nlnet.nl/propose/");
+  const snapshots = await runtime.query("SELECT count(*)::int AS count FROM opportunity_snapshots");
+  assert.equal(snapshots.rows[0].count, 3);
+  await assert.rejects(
+    () => runtime.query("UPDATE opportunity_snapshots SET extraction_version = 'tampered' WHERE opportunity_id = (SELECT id FROM opportunities LIMIT 1)"),
+    error => error.code === "42501"
+  );
 });
 
 test("real PostgreSQL RLS isolates tenants over a reused pooled connection", { skip: !enabled }, async () => {
