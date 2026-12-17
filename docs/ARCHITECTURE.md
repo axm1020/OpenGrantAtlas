@@ -89,3 +89,8 @@ Tenant project creation, evidence registration, and match execution append audit
 ## Reverse-proxy identity and rate limiting
 
 The HTTP process does not implicitly trust `X-Forwarded-For`. `TRUSTED_PROXY_IPS` is an optional comma-separated list of exact IPv4/IPv6 proxy addresses. Forwarded chains are bounded to 20 hops and 2,048 characters, every hop must parse as an IP address, and resolution walks from the socket peer toward the client until the first untrusted hop. Malformed chains fall back to the socket peer. The existing in-memory limiter is per process; horizontally scaled production deployments must also apply shared rate limiting at the trusted edge or API gateway.
+
+
+## API contract governance
+
+`/openapi.yaml` is the OpenAPI 3.1 contract for the currently implemented HTTP routes. It documents public catalogue/matching APIs separately from PostgreSQL/OIDC tenant and curator APIs, including the curator snapshot precondition and `Idempotency-Key` replay contract. Treat implementation behavior and integration tests as authoritative; update the contract in the same change whenever route paths, request headers, payloads, or response semantics change. The specification does not imply that PostgreSQL, OIDC, or production infrastructure is configured.
