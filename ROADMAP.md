@@ -41,6 +41,15 @@ This roadmap describes implementation status in the repository, not a promise of
 - Deadline and programme-change notifications.
 - Source health, freshness, and extraction-quality dashboards.
 
+## US and UK competitive intelligence
+
+- [x] Grant Economics Engine: transparent award, match, project-cost, funding-gap, unallocated-headroom, and reimbursement-delay scenarios.
+- [x] Initial Compliance Burden Engine: versioned US federal recipient obligations and UK GovS 015 grant-maker/general-grants checklist, with source references, applicability gates, evidence requirements, owner, due date, and optional effort-cost estimates.
+- [ ] Expand US agency-specific deviations and award-term ingestion; maintain effective dates and regulatory change history.
+- [ ] Expand UK local guidance, grant agreement clauses, and recipient-side obligation extraction without misattributing grant-maker duties to recipients.
+- [ ] Add persistent task ownership, reminders, evidence uploads, approval workflow, and audit history.
+- [ ] Validate rulesets with grant administrators, auditors, and recipient organisations before production compliance use.
+
 ## Enterprise capabilities
 
 - Organization onboarding and owner/member administration.
