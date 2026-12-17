@@ -87,6 +87,10 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     const tenant = await fetch(`${base}/api/projects`);
     assert.equal(tenant.status, 503);
 
+    const audit = await fetch(`${base}/api/audit`);
+    assert.equal(audit.status, 503);
+    assert.equal((await audit.json()).error, "tenant_storage_not_configured");
+
     const badJson = await fetch(`${base}/api/match`, {
       method: "POST",
       headers: { "content-type": "application/json" },
