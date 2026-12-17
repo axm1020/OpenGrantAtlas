@@ -66,9 +66,11 @@ async function loadOpportunities(query = search.value) {
   const verification = document.querySelector("#verificationFilter").value;
   const sourceHealth = document.querySelector("#sourceHealthFilter").value;
   const applicantType = document.querySelector("#applicantFilter").value;
+  const sort = document.querySelector("#sortFilter").value;
   if (verification) params.set("verification", verification);
   if (sourceHealth) params.set("sourceHealth", sourceHealth);
   if (applicantType) params.set("applicantType", applicantType);
+  if (sort) params.set("sort", sort);
 
   try {
     const response = await fetch(`/api/opportunities?${params}`, {
@@ -91,7 +93,7 @@ search.addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => loadOpportunities(search.value), 250);
 });
-for (const filter of ["#verificationFilter", "#sourceHealthFilter", "#applicantFilter"]) {
+for (const filter of ["#verificationFilter", "#sourceHealthFilter", "#applicantFilter", "#sortFilter"]) {
   document.querySelector(filter).addEventListener("change", () => loadOpportunities());
 }
 
