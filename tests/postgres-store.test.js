@@ -192,6 +192,24 @@ test("public network insights suppress cohorts below five and return only coarse
   assert.match(grants, /GRANT EXECUTE ON FUNCTION is_public_shared_need\(uuid, uuid\) TO opengrant_runtime/);
 });
 
+test("funding signal candidates are curator-governed and only current verified projections are public", async () => {
+  const sql = await readFile(resolve("db/migrations/019_opportunity_signal_review.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE opportunity_signal_candidates/);
+  assert.match(sql, /CREATE TABLE opportunity_signal_review_events/);
+  assert.match(sql, /CREATE TABLE opportunity_signals/);
+  assert.match(sql, /opportunity_signal_review_events_are_append_only/);
+  assert.match(sql, /opportunity_signal_candidate_review_is_immutable/);
+  assert.match(sql, /opportunity_signals_one_current_field_idx/);
+  assert.match(sql, /opportunity_signals_verified_public_read/);
+  const maintenance = await readFile(resolve("db/bootstrap/maintenance-role.sql"), "utf8");
+  assert.match(maintenance, /GRANT INSERT ON opportunity_signal_candidates TO opengrant_maintenance/);
+  const reviewer = await readFile(resolve("db/bootstrap/reviewer-role.sql"), "utf8");
+  assert.match(reviewer, /GRANT SELECT, INSERT ON opportunity_signal_review_events TO opengrant_reviewer/);
+  const runtime = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(runtime, /GRANT SELECT ON opportunity_signals TO opengrant_runtime/);
+  assert.doesNotMatch(runtime, /GRANT SELECT ON opportunity_signal_candidates/);
+});
+
 test("database migration enforces tenant membership in row policies", async () => {
   const sql = await readFile(resolve("db/migrations/002_tenant_policy_hardening.sql"), "utf8");
   assert.match(sql, /projects_member_read[\s\S]*membership\.principal_id = current_setting\('app\.principal_id', true\)/);
