@@ -107,7 +107,7 @@ test("records match runs through the write capability, not viewer read access", 
   const pool = fakePool({ role: "viewer" });
   const store = new PostgresStore(pool);
   await assert.rejects(
-    () => store.recordMatchRun("principal-1", org, "project-1", {
+    () => store.recordMatchRun("principal-1", org, "123e4567-e89b-42d3-a456-426614174002", {
       algorithmVersion: "v1",
       inputFingerprint: "a".repeat(64),
       results: []
