@@ -16,6 +16,7 @@ import { listSourceReviewHistory } from "./source-review-history.js";
 import { getSourceReviewSummary } from "./source-review-summary.js";
 import { getSourceReviewSnapshot } from "./source-review-snapshot.js";
 import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
+import { parseTrustedProxyIps, resolveClientIp } from "./client-ip.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
@@ -36,6 +37,7 @@ const sourceReviewPool = storageDriver === "postgres" && process.env.DATABASE_RE
   : null;
 const verifyAccessToken = postgresStore ? createOidcVerifier() : null;
 const sourceReviewerSubjects = parseSourceReviewerSubjects(process.env.SOURCE_REVIEWER_SUBJECTS);
+const trustedProxyIps = parseTrustedProxyIps(process.env.TRUSTED_PROXY_IPS);
 if (storageDriver === "json") {
   await store.init();
   const seed = JSON.parse(await readFile(seedPath, "utf8"));
@@ -131,7 +133,7 @@ async function readJson(req, maxBytes = 32_768) {
 const server = http.createServer(async (req, res) => {
   const requestId = randomUUID();
   res.setHeader("x-request-id", requestId);
-  const ip = req.socket.remoteAddress || "unknown";
+  const ip = resolveClientIp(req.socket.remoteAddress, req.headers["x-forwarded-for"], trustedProxyIps);
   const retryAfter = rateLimitRetryAfter(ip);
   if (retryAfter) return send(res, 429, { error: "rate_limit_exceeded", requestId }, { "retry-after": String(retryAfter) });
 
