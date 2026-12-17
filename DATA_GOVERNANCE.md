@@ -39,7 +39,7 @@ Allowed verification states:
 
 A record may be marked verified only after a reviewer or trusted ingestion workflow has checked the official source and recorded the verification time. A successful HTTP fetch alone is not proof that a deadline, amount, or eligibility rule is correct.
 
-The database schema supports source snapshots, fingerprints, and review timestamps. Automated crawling, stale transitions, and the human review queue are not yet implemented.
+The database schema supports source snapshots, fingerprints, and review timestamps. An opt-in HTTP reachability monitor stores immutable response snapshots and marks previously verified records stale when the captured response changes or the source becomes unreachable. It does not semantically extract facts or automatically re-verify deadlines, amounts, or eligibility; a human review queue remains unimplemented.
 
 ## Source provenance
 
