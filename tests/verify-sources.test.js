@@ -195,3 +195,40 @@ test("does not reuse validators after an opportunity source URL changes", async 
   });
   assert.deepEqual(passedValidators, {});
 });
+
+
+test("classifies transient source network failures as unreachable, not policy blocked", async () => {
+  let updateParams;
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-network", source_url: "https://funding.example.org" }] };
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+      if (sql.includes("UPDATE opportunities")) { updateParams = arguments[1]; return { rows: [] }; }
+      return { rows: [] };
+    },
+    async connect() { throw new Error("unused"); }
+  };
+  const result = await verifyDueSources(pool, {
+    fetcher: async () => { throw Object.assign(new Error("connect ECONNRESET"), { code: "ECONNRESET" }); }
+  });
+  assert.equal(updateParams[1], "unreachable");
+  assert.equal(result.results[0].failureClass, "unreachable");
+  assert.equal(result.results[0].reachable, false);
+});
+
+test("classifies rejected private-address destinations as blocked", async () => {
+  let updateParams;
+  const pool = {
+    async query(sql, params = []) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-private", source_url: "https://funding.example.org" }] };
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+      if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
+      return { rows: [] };
+    }
+  };
+  const result = await verifyDueSources(pool, {
+    fetcher: async () => { throw new Error("source_host_resolves_to_non_public_address"); }
+  });
+  assert.equal(updateParams[1], "blocked");
+  assert.equal(result.results[0].failureClass, "blocked");
+});
