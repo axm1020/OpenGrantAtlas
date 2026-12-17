@@ -676,7 +676,7 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
   }, "req-compliance-task-complete");
   assert.equal(completed.version, 3);
   assert.equal(completed.owner, "Finance Lead", "omitted PATCH fields must preserve existing task metadata");
-  assert.equal(completed.due_date, "2027-03-15");
+  assert.equal(new Date(completed.due_date).toISOString().slice(0, 10), "2027-03-15");
   await assert.rejects(
     () => store.updateComplianceTask("user-one", orgOne, created.id, loaded.tasks[0].id, {
       status: "in_progress", expectedVersion: 1
