@@ -151,6 +151,24 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
       body: JSON.stringify({ description: "x".repeat(40_000) })
     });
     assert.equal(oversized.status, 413);
+
+    const malformedUtf8 = await fetch(`${base}/api/match`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: new Uint8Array([0x7b, 0xff, 0x7d])
+    });
+    assert.equal(malformedUtf8.status, 400);
+
+    let rateLimitObserved = false;
+    for (let attempt = 0; attempt < 70; attempt += 1) {
+      const response = await fetch(`${base}/api/health`);
+      if (response.status === 429) {
+        rateLimitObserved = true;
+        assert.equal(response.headers.get("retry-after"), "60");
+        break;
+      }
+    }
+    assert.equal(rateLimitObserved, true, "the per-IP request budget must be enforced");
   } finally {
     child.kill("SIGTERM");
     await new Promise(resolve => {
