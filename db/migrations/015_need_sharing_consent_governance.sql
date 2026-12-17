@@ -2,6 +2,11 @@
 -- that a submitter can set while creating a need.
 UPDATE unfunded_needs SET sharing_scope = 'private' WHERE sharing_scope <> 'private';
 
+CREATE FUNCTION uuid_array_has_duplicates(input_ids uuid[]) RETURNS boolean
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS '
+  SELECT cardinality(input_ids) <> (SELECT count(DISTINCT value)::integer FROM unnest(input_ids) AS value)
+';
+
 CREATE TABLE need_sharing_consent_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid NOT NULL,
@@ -20,7 +25,7 @@ CREATE TABLE need_sharing_consent_events (
     REFERENCES unfunded_needs(organization_id, id) ON DELETE CASCADE,
   UNIQUE (organization_id, id),
   UNIQUE (organization_id, idempotency_key),
-  CHECK (expires_at > created_at),
+  CHECK (action = 'revoked' OR expires_at > created_at),
   CHECK (cardinality(audience_organization_ids) <= 50),
   CHECK (array_position(audience_organization_ids, NULL) IS NULL),
   CHECK (
@@ -28,10 +33,7 @@ CREATE TABLE need_sharing_consent_events (
     OR
     (sharing_scope = 'consortium' AND cardinality(audience_organization_ids) BETWEEN 1 AND 50)
   ),
-  CHECK (
-    cardinality(audience_organization_ids) =
-      (SELECT count(DISTINCT audience_id) FROM unnest(audience_organization_ids) AS audience_id)
-  )
+  CHECK (NOT uuid_array_has_duplicates(audience_organization_ids))
 );
 
 CREATE INDEX need_sharing_consent_history_idx
