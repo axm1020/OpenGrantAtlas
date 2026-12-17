@@ -265,17 +265,33 @@ export class PostgresStore {
     });
   }
 
-  async listProjects(principalId, organizationId) {
+  async listProjects(principalId, organizationId, { limit = 50, offset = 0 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     return this.withTenant(principalId, organizationId, "read", async client => {
-      const result = await client.query(
-        `SELECT id, name, description, applicant_type, country_code, themes,
-                open_source, license_spdx, created_at, updated_at
-           FROM projects
-          WHERE organization_id = $1
-          ORDER BY updated_at DESC, id ASC`,
-        [organizationId]
-      );
-      return result.rows;
+      const [page, total] = await Promise.all([
+        client.query(
+          `SELECT id, name, description, applicant_type, country_code, themes,
+                  open_source, license_spdx, created_at, updated_at
+             FROM projects
+            WHERE organization_id = $1
+            ORDER BY updated_at DESC, id ASC
+            LIMIT $2 OFFSET $3`,
+          [organizationId, safeLimit, safeOffset]
+        ),
+        client.query(
+          "SELECT count(*)::int AS count FROM projects WHERE organization_id = $1",
+          [organizationId]
+        )
+      ]);
+      const count = total.rows[0]?.count ?? 0;
+      return {
+        data: page.rows,
+        count,
+        limit: safeLimit,
+        offset: safeOffset,
+        hasMore: safeOffset + page.rows.length < count
+      };
     });
   }
 
