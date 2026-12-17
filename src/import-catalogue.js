@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { validateOpportunity } from "./validation.js";
 
@@ -189,7 +190,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   main().catch(error => {
     process.stderr.write(`catalogue_import_failed: ${error.message}\n`);
     process.exitCode = 1;
