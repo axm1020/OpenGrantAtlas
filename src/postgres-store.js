@@ -81,7 +81,7 @@ export function verifyAuditEvents(rows, totalCount = rows.length) {
       return {
         valid: false,
         complete: false,
-        checked: expectedSequence - 1n,
+        checked: Number(expectedSequence - 1n),
         total: totalCount,
         firstInvalidSequence: String(sequence),
         reason: "event_hash_mismatch"
