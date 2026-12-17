@@ -125,3 +125,14 @@ test("migration runner records a migration only inside its transaction", async (
   assert.match(source, /await client\.query\("BEGIN"\)[\s\S]*await client\.query\(sql\)[\s\S]*INSERT INTO schema_migrations[\s\S]*await client\.query\("COMMIT"\)/);
   assert.match(source, /await client\.query\("ROLLBACK"\)/);
 });
+
+test("individual SQL migrations do not nest transactions inside the runner", async () => {
+  for (const name of [
+    "001_initial_schema.sql",
+    "002_tenant_policy_hardening.sql",
+    "003_match_catalogue_fingerprint.sql"
+  ]) {
+    const source = await readFile(resolve("db/migrations", name), "utf8");
+    assert.doesNotMatch(source, /^\s*(BEGIN|COMMIT);\s*$/m);
+  }
+});
