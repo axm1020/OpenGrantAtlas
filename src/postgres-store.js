@@ -455,7 +455,7 @@ export class PostgresStore {
           JSON.stringify(input.assessment), principalId, input.idempotencyKey, requestFingerprint]
       );
       if (!inserted.rows[0]) {
-        const existing = await client.query("SELECT id, organization_id, project_id, jurisdiction, actor, ruleset_version, scope_status, created_by, created_at, updated_at, request_fingerprint, (SELECT count(*)::int FROM compliance_tasks t WHERE t.assessment_id = compliance_assessments.id) AS task_count FROM compliance_assessments WHERE organization_id = $1 AND idempotency_key = $2", [organizationId, input.idempotencyKey]);
+        const existing = await client.query("SELECT id, organization_id, project_id, jurisdiction, actor, ruleset_version, scope_status, created_by, created_at, updated_at, request_fingerprint, (SELECT count(*)::int FROM compliance_tasks t WHERE t.assessment_id = compliance_assessments.id) AS task_count FROM compliance_assessments WHERE organization_id = $1 AND idempotency_key = $2 AND created_by = $3", [organizationId, input.idempotencyKey, principalId]);
         if (!existing.rows[0] || existing.rows[0].request_fingerprint !== requestFingerprint) {
           const error = new Error("compliance_idempotency_key_reused");
           error.code = "COMPLIANCE_IDEMPOTENCY_KEY_REUSED";
