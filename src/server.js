@@ -66,6 +66,10 @@ function send(res, status, payload, extra = {}) {
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "cross-origin-resource-policy": "same-origin",
+    "cross-origin-opener-policy": "same-origin",
+    "x-frame-options": "DENY",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    "origin-agent-cluster": "?1",
     "content-security-policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'",
     ...extra
   });
@@ -254,7 +258,12 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, {
       "content-type": mime[extname(actual)] || "application/octet-stream",
       "x-content-type-options": "nosniff",
-      "referrer-policy": "strict-origin-when-cross-origin",
+      "referrer-policy": "no-referrer",
+      "cross-origin-resource-policy": "same-origin",
+      "cross-origin-opener-policy": "same-origin",
+      "x-frame-options": "DENY",
+      "permissions-policy": "camera=(), microphone=(), geolocation=()",
+      "origin-agent-cluster": "?1",
       "content-security-policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"
     });
     return res.end(req.method === "HEAD" ? undefined : body);
