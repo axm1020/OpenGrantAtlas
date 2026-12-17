@@ -384,6 +384,7 @@ paths:
         '409': { description: Idempotency key was reused with a different payload. }
         '422': { description: Need submission failed validation. }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/compliance/summary:
     get:
       tags: [Compliance]
       operationId: getComplianceOperationsSummary
