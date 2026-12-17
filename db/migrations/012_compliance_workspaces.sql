@@ -11,6 +11,7 @@ CREATE TABLE compliance_assessments (
   created_by text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (organization_id, id),
   FOREIGN KEY (organization_id, project_id)
     REFERENCES projects(organization_id, id) ON DELETE CASCADE
 );
