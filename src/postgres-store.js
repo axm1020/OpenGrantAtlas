@@ -8,9 +8,13 @@ const REQUIRED_ROLE = Object.freeze({
 
 export function createPostgresPool(env = process.env) {
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required for PostgreSQL mode");
+  const configuredMax = env.PG_POOL_MAX === undefined ? 10 : Number(env.PG_POOL_MAX);
+  if (!Number.isInteger(configuredMax) || configuredMax < 1 || configuredMax > 50) {
+    throw new Error("PG_POOL_MAX must be an integer between 1 and 50");
+  }
   return new Pool({
     connectionString: env.DATABASE_URL,
-    max: Number(env.PG_POOL_MAX || 10),
+    max: configuredMax,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
     statement_timeout: 15_000,
@@ -152,7 +156,7 @@ export class PostgresStore {
   }
 
   async recordMatchRun(principalId, organizationId, projectId, record) {
-    return this.withTenant(principalId, organizationId, "read", async client => {
+    return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(
         `INSERT INTO match_runs
           (organization_id, project_id, algorithm_version, input_fingerprint, results, created_by)
