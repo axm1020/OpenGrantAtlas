@@ -145,6 +145,29 @@ function sourceFailureClass(error) {
   return "unreachable";
 }
 
+function buildCandidateExtraction(sourceText, fetched) {
+  if (!fetched.reachable || fetched.unsupportedContent) {
+    return {
+      schemaVersion: "source-candidates-v1",
+      candidateCount: 0,
+      candidates: [],
+      skippedReason: fetched.unsupportedContent ? "unsupported_content" : "source_not_reachable"
+    };
+  }
+  try {
+    return extractSourceCandidates(sourceText);
+  } catch {
+    // Candidate extraction is advisory and must never turn a successful source
+    // reachability check into a failed monitor run.
+    return {
+      schemaVersion: "source-candidates-v1",
+      candidateCount: 0,
+      candidates: [],
+      skippedReason: "extraction_failed"
+    };
+  }
+}
+
 export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOfficialSource } = {}) {
   const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
   const due = await pool.query(
@@ -187,14 +210,7 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         etag: fetched.headers?.etag || validators.etag,
         lastModified: fetched.headers?.["last-modified"] || validators.lastModified,
         bodyPreview: preview,
-        candidateExtraction: !fetched.reachable || fetched.unsupportedContent
-          ? {
-              schemaVersion: "source-candidates-v1",
-              candidateCount: 0,
-              candidates: [],
-              skippedReason: fetched.unsupportedContent ? "unsupported_content" : "source_not_reachable"
-            }
-          : extractSourceCandidates(sourceText),
+        candidateExtraction: buildCandidateExtraction(sourceText, fetched),
         checkedAt: new Date().toISOString()
       };
       const sourceChanged = Boolean(previousSnapshot && previousSnapshot.content_hash !== contentHash);
