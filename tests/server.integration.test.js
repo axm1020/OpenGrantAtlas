@@ -130,6 +130,47 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     assert.equal(match.status, 200);
     assert.ok(Array.isArray((await match.json()).data));
 
+
+    const complianceScope = await fetch(`${base}/api/compliance/assess`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jurisdiction: "US_FEDERAL", actor: "recipient" })
+    });
+    const scopePayload = await complianceScope.json();
+    assert.equal(complianceScope.status, 200);
+    assert.equal(scopePayload.data.scopeStatus, "scope_confirmation_required");
+    assert.equal(scopePayload.data.tasks.length, 0);
+
+    const compliance = await fetch(`${base}/api/compliance/assess`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jurisdiction: "US_FEDERAL",
+        actor: "recipient",
+        context: { federalAward: true, hasSubawards: true, hasProcurement: false, awardClosing: false }
+      })
+    });
+    const compliancePayload = await compliance.json();
+    assert.equal(compliance.status, 200);
+    assert.equal(compliancePayload.data.rulesetVersion, "us-federal-2cfr200-2026-09");
+    assert.ok(compliancePayload.data.tasks.some(task => task.id === "us-subrecipient-monitoring" && task.applicability === "applicable"));
+    assert.ok(compliancePayload.data.tasks.some(task => task.id === "us-procurement" && task.applicability === "not_applicable"));
+    assert.ok(compliancePayload.data.tasks.every(task => task.humanReviewRequired));
+
+    const invalidCompliance = await fetch(`${base}/api/compliance/assess`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jurisdiction: "UNKNOWN", actor: "recipient" })
+    });
+    assert.equal(invalidCompliance.status, 422);
+
+    const wrongComplianceType = await fetch(`${base}/api/compliance/assess`, {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "{}"
+    });
+    assert.equal(wrongComplianceType.status, 415);
+
     const reviewQueue = await fetch(`${base}/api/source-reviews`);
     assert.equal(reviewQueue.status, 503);
     assert.equal((await reviewQueue.json()).error, "source_review_storage_not_configured");
