@@ -20,7 +20,37 @@ function validateReviewInput({ opportunityId, reviewer, decision, notes = "" }) 
   return { opportunityId: opportunityId.trim(), reviewer: reviewer.trim(), decision, notes: notes.trim() };
 }
 
-export async function listSourceReviewQueue(pool, { limit = 50, offset = 0 } = {}) {
+function buildQueueFilters({ reason, sourceHealth, verification, q } = {}) {
+  const conditions = ["opportunity.source_review_status = 'pending'"];
+  const values = [];
+  const add = (column, value) => {
+    values.push(value);
+    conditions.push(`${column} = ${values.length}`);
+  };
+
+  if (reason !== undefined && reason !== "") {
+    if (typeof reason !== "string" || !/^[a-z][a-z0-9_]{0,79}$/.test(reason)) {
+      throw new TypeError("Invalid source review reason filter");
+    }
+    add("opportunity.source_review_reason", reason);
+  }
+  if (sourceHealth !== undefined && sourceHealth !== "") {
+    if (!["reachable", "unreachable", "blocked", "unsupported_content"].includes(sourceHealth)) {
+      throw new TypeError("Invalid source health filter");
+    }
+    add("opportunity.source_health_status", sourceHealth);
+  }
+  if (verification !== undefined && verification !== "") {
+    if (!["unverified", "verified", "stale", "disputed"].includes(verification)) {
+      throw new TypeError("Invalid verification filter");
+    }
+    add("opportunity.verification_status", verification);
+  }
+  if (q !== undefined && q !== "") {
+    if (typeof q !== "string" || q.trim().length < 2 || q.trim().length > 120) {
+      throw new TypeError("Search query must contain 2-120 characters");
+    }
+    values.push(`%${q.trim().replace(/[\\\\%_]/g, "\\\\export async function listSourceReviewQueue(pool, { limit = 50, offset = 0 } = {}) {
   const safeLimit = boundedInteger(limit, 50, 1, 100);
   const safeOffset = boundedInteger(offset, 0, 0, 1_000_000);
   const result = await pool.query(
@@ -44,6 +74,48 @@ export async function listSourceReviewQueue(pool, { limit = 50, offset = 0 } = {
     [safeLimit, safeOffset]
   );
   return result.rows;
+}")} %`.replace(" %", "%"));
+    conditions.push(`(opportunity.name ILIKE ${values.length} ESCAPE '\\\\' OR opportunity.source_url ILIKE ${values.length} ESCAPE '\\\\')`);
+  }
+  return { where: conditions.join(" AND "), values };
+}
+
+export async function listSourceReviewQueue(pool, { limit = 50, offset = 0, ...filters } = {}) {
+  const safeLimit = boundedInteger(limit, 50, 1, 100);
+  const safeOffset = boundedInteger(offset, 0, 0, 1_000_000);
+  const built = buildQueueFilters(filters);
+  const result = await pool.query(
+    `SELECT opportunity.id, opportunity.external_id, opportunity.name,
+            opportunity.source_url, opportunity.verification_status,
+            opportunity.source_health_status, opportunity.source_review_status,
+            opportunity.source_review_reason, opportunity.next_review_at,
+            opportunity.last_source_check_at, latest.id AS latest_snapshot_id,
+            latest.captured_at AS latest_snapshot_at
+       FROM opportunities opportunity
+       LEFT JOIN LATERAL (
+         SELECT id, captured_at
+           FROM opportunity_snapshots
+          WHERE opportunity_id = opportunity.id
+          ORDER BY captured_at DESC, id DESC
+          LIMIT 1
+       ) latest ON true
+      WHERE ${built.where}
+      ORDER BY opportunity.next_review_at ASC NULLS FIRST, opportunity.id ASC
+      LIMIT ${built.values.length + 1} OFFSET ${built.values.length + 2}`,
+    [...built.values, safeLimit, safeOffset]
+  );
+  return result.rows;
+}
+
+export async function countSourceReviewQueue(pool, filters = {}) {
+  const built = buildQueueFilters(filters);
+  const result = await pool.query(
+    `SELECT count(*)::int AS count
+       FROM opportunities opportunity
+      WHERE ${built.where}`,
+    built.values
+  );
+  return result.rows[0]?.count ?? 0;
 }
 
 export async function decideSourceReview(pool, input) {
