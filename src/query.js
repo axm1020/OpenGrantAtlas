@@ -4,6 +4,10 @@ export function queryOpportunities(items, params) {
   const verification = String(params.get("verification") || "").trim().toLocaleLowerCase().slice(0, 40);
   const sourceHealth = String(params.get("sourceHealth") || "").trim().toLocaleLowerCase().slice(0, 40);
   const applicantType = String(params.get("applicantType") || "").trim().toLocaleLowerCase().slice(0, 40);
+  const requestedSort = String(params.get("sort") || "deadline_asc").trim().toLocaleLowerCase();
+  const sort = ["deadline_asc", "deadline_desc", "updated_desc", "name_asc"].includes(requestedSort)
+    ? requestedSort
+    : "deadline_asc";
   const filtered = items.filter(item => {
     const haystack = [item.name, item.funder, ...(Array.isArray(item.themes) ? item.themes : [])]
       .filter(value => typeof value === "string")
@@ -25,11 +29,31 @@ export function queryOpportunities(items, params) {
   };
   const limit = integerParam("limit", 25, 1, 100);
   const offset = integerParam("offset", 0, 0, Number.MAX_SAFE_INTEGER);
+  const timestamp = value => {
+    if (!value) return null;
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const ordered = [...filtered].sort((a, b) => {
+    if (sort === "name_asc") {
+      const byName = String(a.name || "").localeCompare(String(b.name || ""), "en", { sensitivity: "base" });
+      return byName || String(a.id || "").localeCompare(String(b.id || ""));
+    }
+    const aDate = timestamp(sort === "updated_desc" ? a.updatedAt : a.deadline);
+    const bDate = timestamp(sort === "updated_desc" ? b.updatedAt : b.deadline);
+    if (aDate === null && bDate !== null) return 1;
+    if (bDate === null && aDate !== null) return -1;
+    if (aDate !== null && bDate !== null && aDate !== bDate) {
+      return sort === "deadline_desc" ? bDate - aDate : aDate - bDate;
+    }
+    return String(a.id || "").localeCompare(String(b.id || ""));
+  });
   return {
-    data: filtered.slice(offset, offset + limit),
+    data: ordered.slice(offset, offset + limit),
     count: filtered.length,
     limit,
     offset,
-    hasMore: offset + limit < filtered.length
+    hasMore: offset + limit < ordered.length,
+    sort
   };
 }
