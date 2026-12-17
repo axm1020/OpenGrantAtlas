@@ -18,11 +18,11 @@ Before querying tenant-owned rows, the application must:
 1. Authenticate the principal using a trusted identity provider.
 2. Resolve and authorize the principal's organization membership and role.
 3. Begin a database transaction.
-4. Set `app.organization_id` with `SET LOCAL app.organization_id = '<authorized UUID>'`.
+4. Set `app.principal_id` and `app.organization_id` with transaction-local `SET LOCAL` statements using values derived from the verified identity and membership.
 5. Perform all tenant-scoped reads and writes in that transaction.
 6. Commit or roll back before returning the connection to the pool.
 
-Never accept an organization ID from an untrusted request body as authorization. The organization context must be derived from the authenticated principal's verified membership.
+Never accept an organization ID from an untrusted request body as authorization. The principal and organization contexts must be derived from the authenticated principal's verified membership. Membership reads are constrained to the current principal; membership administration must use a separately authorized service path.
 
 ## Deployment status
 
