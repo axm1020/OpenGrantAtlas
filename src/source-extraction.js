@@ -84,7 +84,7 @@ export function extractSourceCandidates(source) {
     addCandidate(candidates, seen, "programme_status_signal", match[0], text, start, start + match[0].length);
   }
 
-  const eligibilityPattern = /\b(?:eligible applicants?|applicants? must|only (?:\s*)?applicants? from|eligibility requirements?|who can apply)\b/gi;
+  const eligibilityPattern = /\b(?:eligible applicants?|applicants? must|only applicants? from|eligibility requirements?|who can apply)\b/gi;
   for (const match of text.matchAll(eligibilityPattern)) {
     const start = match.index ?? 0;
     const sentenceEnd = text.indexOf(".", start);
