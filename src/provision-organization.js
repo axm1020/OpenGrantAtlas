@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { fileURLToPath } from "node:url";
 
 export function parseProvisioningArgs(args) {
   const values = new Map();
@@ -78,7 +79,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   main().catch(error => {
     process.stderr.write(`organization_provisioning_failed: ${error.message}\n`);
     process.exitCode = 1;
