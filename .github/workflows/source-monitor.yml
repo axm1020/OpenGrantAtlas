@@ -14,9 +14,11 @@ concurrency:
 
 jobs:
   verify:
-    if: ${{ secrets.DATABASE_ADMIN_URL != '' }}
+    if: ${{ vars.ENABLE_SOURCE_MONITOR == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,5 +26,3 @@ jobs:
           node-version: 24
       - run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
       - run: npm run db:verify-sources
-        env:
-          DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
