@@ -14,7 +14,8 @@ OpenGrant Atlas helps teams discover funding programmes, assess project fit, ret
 - HTTP API with request IDs, bounded request bodies, IP rate limiting, secure response headers, and path traversal protections. Forwarded client IPs are honored only when the direct peer is explicitly allowlisted via `TRUSTED_PROXY_IPS`.
 - Automated tests for validation, anti-spoofing, filtering/pagination, PostgreSQL tenant isolation, and serialized JSON-store writes.
 - PostgreSQL catalogue import with immutable source snapshots and a guarded official-source reachability monitor.
-- A human source-review queue for changed, unsupported, blocked, and unreachable sources, with append-only review history and separate factual-verification state.\n- OIDC-protected curator API backed by a dedicated least-privilege PostgreSQL role; curator decisions cannot edit grant facts or mark them verified.
+- A human source-review queue for changed, unsupported, blocked, and unreachable sources, with append-only review history and separate factual-verification state.
+- OIDC-protected curator API backed by a dedicated least-privilege PostgreSQL role; curator decisions cannot edit grant facts or mark them verified.
 
 ## Requirements
 
@@ -45,7 +46,8 @@ Open http://localhost:4173.
 - `GET /api/source-reviews/:id/snapshots/:snapshotId` — inspect the exact immutable source snapshot linked to a review, restricted to that opportunity.
 - Curator decisions must include `expectedSnapshotId` from the queue item; stale evidence returns HTTP 409 and requires reloading the queue before deciding. Decision POSTs also require a UUID `Idempotency-Key` header so safe client retries replay the original outcome without duplicate audit events.
 - `GET /api/source-reviews/summary` — curator-only operational totals for pending reviews, overdue work, source health, verification freshness, and review reasons.
-- Curator queue filters: `reason`, `sourceHealth`, `verification`, and `q` (2–120 characters); the response count uses the same filters as the result page.\n- `POST /api/source-reviews/:id/decision` — record a `reviewed`, `dismissed`, or `reopened` decision with notes and verified OIDC subject.
+- Curator queue filters: `reason`, `sourceHealth`, `verification`, and `q` (2–120 characters); the response count uses the same filters as the result page.
+- `POST /api/source-reviews/:id/decision` — record a `reviewed`, `dismissed`, or `reopened` decision with notes and verified OIDC subject.
 
 The matching endpoint accepts JSON with `themes`, `applicantType`, `openSource`, `licenseSpdx`, and HTTPS evidence references. Unknown fields are discarded. Geography is always a manual review blocker until a trusted, server-side source verification workflow is implemented.
 
