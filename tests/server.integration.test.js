@@ -155,7 +155,7 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     const malformedUtf8 = await fetch(`${base}/api/match`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: new Uint8Array([0x7b, 0xff, 0x7d])
+      body: new Uint8Array([0x7b, 0x22, 0x76, 0x61, 0x6c, 0x75, 0x65, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d])
     });
     assert.equal(malformedUtf8.status, 400);
 
