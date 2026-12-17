@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
+
+function reviewPool({ status = "pending", found = true } = {}) {
+  const calls = [];
+  const client = {
+    async query(sql, params = []) {
+      calls.push({ sql, params });
+      if (sql.includes("SELECT id, source_review_status")) {
+        return { rows: found ? [{ id: "opp-1", source_review_status: status, source_review_reason: "source_changed" }] : [] };
+      }
+      if (sql.includes("SELECT id FROM opportunity_snapshots")) return { rows: [{ id: "snapshot-1" }] };
+      return { rows: [] };
+    },
+    release() { calls.push({ sql: "RELEASE", params: [] }); }
+  };
+  return {
+    calls,
+    pool: {
+      async connect() { return client; },
+      async query(sql, params = []) {
+        calls.push({ sql, params });
+        return { rows: [{ id: "opp-1", source_review_status: "pending" }] };
+      }
+    }
+  };
+}
+
+test("lists only pending human review items with bounded pagination", async () => {
+  const { pool, calls } = reviewPool();
+  const rows = await listSourceReviewQueue(pool, { limit: 500, offset: -1 });
+  assert.equal(rows.length, 1);
+  assert.deepEqual(calls[0].params, [100, 0]);
+  assert.match(calls[0].sql, /source_review_status = 'pending'/);
+  assert.match(calls[0].sql, /opportunity_snapshots/);
+});
+
+test("records a human review decision against the latest immutable source snapshot", async () => {
+  const { pool, calls } = reviewPool();
+  const result = await decideSourceReview(pool, {
+    opportunityId: "opp-1",
+    reviewer: "curator@example.org",
+    decision: "reviewed",
+    notes: "Compared the official call page with the stored catalogue facts."
+  });
+  assert.equal(result.status, "reviewed");
+  assert.equal(result.snapshotId, "snapshot-1");
+  assert.ok(calls.some(call => call.sql.includes("INSERT INTO opportunity_review_events")));
+  assert.ok(calls.some(call => call.sql.includes("UPDATE opportunities")));
+  assert.equal(calls.at(-2).sql, "COMMIT");
+  const update = calls.find(call => call.sql.includes("UPDATE opportunities"));
+  assert.equal(update.params[1], "reviewed");
+  assert.equal(update.params[2], "curator@example.org");
+});
+
+test("does not allow review decisions to skip the pending state", async () => {
+  const { pool, calls } = reviewPool({ status: "dismissed" });
+  await assert.rejects(() => decideSourceReview(pool, {
+    opportunityId: "opp-1", reviewer: "curator", decision: "reviewed", notes: "Checked"
+  }), error => error.code === "INVALID_REVIEW_TRANSITION");
+  assert.ok(calls.some(call => call.sql === "ROLLBACK"));
+  assert.ok(!calls.some(call => call.sql.includes("INSERT INTO opportunity_review_events")));
+});
+
+test("reopening a completed review returns it to pending without changing factual verification", async () => {
+  const { pool, calls } = reviewPool({ status: "reviewed" });
+  const result = await decideSourceReview(pool, {
+    opportunityId: "opp-1", reviewer: "curator", decision: "reopened", notes: "New source change"
+  });
+  assert.equal(result.status, "pending");
+  const update = calls.find(call => call.sql.includes("UPDATE opportunities"));
+  assert.equal(update.params[1], "pending");
+  assert.match(update.sql, /source_reviewed_at = CASE WHEN \$2 = 'pending' THEN NULL/);
+});
+
+test("requires reviewer identity, a supported decision, and notes for completed decisions", async () => {
+  const { pool } = reviewPool();
+  await assert.rejects(() => decideSourceReview(pool, {
+    opportunityId: "opp-1", reviewer: "", decision: "reviewed", notes: "ok"
+  }), /reviewer identity/);
+  await assert.rejects(() => decideSourceReview(pool, {
+    opportunityId: "opp-1", reviewer: "curator", decision: "reviewed", notes: ""
+  }), /non-empty notes/);
+  await assert.rejects(() => decideSourceReview(pool, {
+    opportunityId: "opp-1", reviewer: "curator", decision: "approve", notes: "ok"
+  }), /Decision must be/);
+});
