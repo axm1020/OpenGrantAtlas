@@ -108,3 +108,51 @@ test("ruleset versions and primary sources are explicit", () => {
   assert.match(COMPLIANCE_RULESETS.US_FEDERAL.source, /^https:\/\/www\.ecfr\.gov/);
   assert.match(COMPLIANCE_RULESETS.UK_GOVERNMENT.source, /^https:\/\/www\.gov\.uk/);
 });
+
+test("supports task ownership, due dates, effort estimates, and transparent cost estimates", () => {
+  const input = {
+    jurisdiction: "UK_GOVERNMENT", actor: "grant_maker",
+    context: { awardType: "general_grant" }, currency: "GBP",
+    taskStatuses: {
+      "uk-maker-business-case": {
+        status: "in_progress", owner: "Finance Lead", dueDate: "2027-02-15",
+        estimatedHours: 12, hourlyRate: 45
+      }
+    }
+  };
+  const result = assessGrantCompliance(input);
+  const task = result.tasks.find(item => item.id === "uk-maker-business-case");
+  assert.equal(task.owner, "Finance Lead");
+  assert.equal(task.dueDate, "2027-02-15");
+  assert.equal(task.estimatedHours, 12);
+  assert.equal(task.estimatedEffortCost, 540);
+  assert.equal(task.currency, "GBP");
+});
+
+test("rejects malformed task dates, negative effort, and cost estimates without currency", () => {
+  const base = {
+    jurisdiction: "UK_GOVERNMENT", actor: "grant_maker",
+    context: { awardType: "general_grant" }
+  };
+  const invalidDate = assessGrantCompliance({
+    ...base, taskStatuses: { "uk-maker-business-case": { dueDate: "2027-02-31" } }
+  });
+  assert.ok(invalidDate.errors.includes("taskStatuses.uk-maker-business-case_invalid_due_date"));
+  const negative = assessGrantCompliance({
+    ...base, taskStatuses: { "uk-maker-business-case": { estimatedHours: -1 } }
+  });
+  assert.ok(negative.errors.includes("taskStatuses.uk-maker-business-case_invalid_estimatedHours"));
+  const noCurrency = assessGrantCompliance({
+    ...base, taskStatuses: { "uk-maker-business-case": { estimatedHours: 2, hourlyRate: 30 } }
+  });
+  assert.ok(noCurrency.errors.includes("iso_currency_required_for_effort_cost"));
+});
+
+test("does not claim GovS 015 detailed general-grants requirements cover formula grants or grant-in-aid", () => {
+  const result = assessGrantCompliance({
+    jurisdiction: "UK_GOVERNMENT", actor: "grant_maker",
+    context: { awardType: "grant_in_aid" }
+  });
+  assert.equal(result.scopeStatus, "outside_general_grants_minimum_requirements_scope");
+  assert.match(result.notice, /GovS 015 and other framework or local requirements may still apply/);
+});
