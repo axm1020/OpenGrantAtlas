@@ -12,6 +12,7 @@ import { queryOpportunities } from "./query.js";
 import { createPostgresPool, PostgresStore } from "./postgres-store.js";
 import { createOidcVerifier, authenticateBearer } from "./oidc.js";
 import { listSourceReviewQueue, decideSourceReview } from "./review-queue.js";
+import { listSourceReviewHistory } from "./source-review-history.js";
 import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -180,6 +181,15 @@ const server = http.createServer(async (req, res) => {
         }
         if (!isSourceReviewer(principal.subject, sourceReviewerSubjects)) {
           return send(res, 403, { error: "source_reviewer_access_denied", requestId });
+        }
+        const historyParts = url.pathname.split("/").filter(Boolean);
+        if (req.method === "GET" && historyParts.length === 4 &&
+            historyParts[0] === "api" && historyParts[1] === "source-reviews" && historyParts[3] === "history") {
+          const opportunityId = decodeURIComponent(historyParts[2]);
+          const limit = queryInteger(url.searchParams.get("limit"), 50, 1, 100);
+          const offset = queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000);
+          const history = await listSourceReviewHistory(sourceReviewPool, opportunityId, { limit, offset });
+          return send(res, 200, { ...history, requestId });
         }
         if (req.method === "GET" && url.pathname === "/api/source-reviews") {
           const limit = queryInteger(url.searchParams.get("limit"), 50, 1, 100);

@@ -66,6 +66,9 @@ Completed decisions require a reviewer identity and non-empty notes. Each decisi
 The HTTP API requires PostgreSQL, OIDC, and `DATABASE_REVIEW_URL`. Configure `SOURCE_REVIEWER_SUBJECTS` as a comma-separated allowlist of exact OIDC `sub` claim values. The API derives the reviewer identity only from the verified bearer token; clients cannot choose or override the reviewer field. An empty allowlist disables the routes (503), and a valid non-allowlisted identity receives 403.
 
 - `GET /api/source-reviews?limit=50&offset=0` returns the pending review queue.
+- `GET /api/source-reviews/{opportunity-id}/history?limit=50&offset=0` returns the append-only event history, including reviewer, decision, reason, notes, event timestamp, and the immutable source snapshot URL, content hash, and capture timestamp when a snapshot is linked.
+
+History access uses the same verified OIDC subject allowlist and dedicated least-privilege review connection. Pagination is bounded to 100 events per page; unknown opportunity identifiers return 404. The history endpoint is read-only and never mutates review or factual-verification state.
 - `POST /api/source-reviews/{opportunity-id}/decision` accepts JSON `{ "decision": "reviewed" | "dismissed" | "reopened", "notes": "..." }`.
 
 The API uses the dedicated review connection rather than the tenant runtime connection. Curator access is separately controlled by the explicit subject allowlist; it is not inferred from organization membership or client-supplied headers. Decisions are recorded with the verified subject and immutable snapshot reference; they remain workflow-only and do not mark catalogue facts verified.

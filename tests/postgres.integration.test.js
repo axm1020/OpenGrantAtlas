@@ -9,6 +9,7 @@ import { PostgresStore } from "../src/postgres-store.js";
 import { importCatalogue } from "../src/import-catalogue.js";
 import { verifyDueSources } from "../src/verify-sources.js";
 import { decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
+import { listSourceReviewHistory } from "../src/source-review-history.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -500,7 +501,23 @@ test("human source review queue is auditable and never silently verifies catalog
   assert.equal(events.rows[0].reviewer, "system");
   assert.equal(events.rows[1].decision, "reviewed");
   assert.equal(events.rows[1].reviewer, "integration-curator");
+
   assert.ok(events.rows.every(event => event.source_snapshot_id));
+  const history = await listSourceReviewHistory(reviewerPool, opportunity.id, { limit: 1, offset: 0 });
+  assert.equal(history.count, 2);
+  assert.equal(history.data.length, 1);
+  assert.equal(history.hasMore, true);
+  assert.equal(history.data[0].decision, "reviewed");
+  assert.equal(history.data[0].reviewer, "integration-curator");
+  assert.ok(history.data[0].snapshot_source_url.startsWith("https://"));
+  assert.match(history.data[0].snapshot_content_hash, /^[a-f0-9]{64}$/);
+  const secondHistoryPage = await listSourceReviewHistory(reviewerPool, opportunity.id, { limit: 1, offset: 1 });
+  assert.equal(secondHistoryPage.data.length, 1);
+  assert.equal(secondHistoryPage.hasMore, false);
+  await assert.rejects(
+    () => listSourceReviewHistory(reviewerPool, "missing-opportunity"),
+    error => error.code === "OPPORTUNITY_NOT_FOUND"
+  );
   await assert.rejects(
     () => reviewerPool.query("UPDATE opportunities SET amount_min = 123 WHERE id = $1", [opportunity.id]),
     /permission denied/
