@@ -174,6 +174,8 @@ test("shared-needs access requires active consent, verified evidence, and accept
   assert.match(grants, /GRANT EXECUTE ON FUNCTION can_access_shared_need\(uuid, uuid\) TO opengrant_runtime/);
   assert.doesNotMatch(grants, /GRANT SELECT ON need_sharing_consent_current/);
   assert.doesNotMatch(grants, /GRANT SELECT ON need_consortium_invitation_current/);
+  const reviewerGrants = await readFile(resolve("db/bootstrap/reviewer-role.sql"), "utf8");
+  assert.match(reviewerGrants, /GRANT EXECUTE ON FUNCTION can_access_shared_need\\(uuid, uuid\\) TO opengrant_reviewer/);
 });
 
 test("database migration enforces tenant membership in row policies", async () => {
