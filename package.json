@@ -13,7 +13,8 @@
     "test:postgres": "node --test tests/postgres.integration.test.js",
     "db:provision-org": "node src/provision-organization.js",
     "db:import-catalogue": "node src/import-catalogue.js",
-    "db:verify-sources": "node src/verify-sources.js"
+    "db:verify-sources": "node src/verify-sources.js",
+    "db:review-queue": "node src/review-queue.js"
   },
   "engines": {
     "node": ">=20"
