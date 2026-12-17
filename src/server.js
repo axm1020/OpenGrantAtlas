@@ -204,6 +204,8 @@ const server = http.createServer(async (req, res) => {
     return res.end(req.method === "HEAD" ? undefined : body);
   } catch (error) {
     if (error.code === "ORGANIZATION_ACCESS_DENIED") return send(res, 403, { error: "organization_access_denied", requestId });
+    if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
+    if (error.code === "23505") return send(res, 409, { error: "resource_conflict", requestId });
     if (error instanceof TypeError) return send(res, 400, { error: "invalid_request", requestId });
     if (error.status) return send(res, error.status, { error: error.message, requestId });
     process.stderr.write(JSON.stringify({ level: "error", requestId, message: error.message }) + "\n");
