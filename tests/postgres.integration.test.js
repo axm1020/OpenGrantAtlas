@@ -13,6 +13,7 @@ const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
 let admin;
 let runtime;
+let monitorPool;
 let store;
 const orgOne = "123e4567-e89b-42d3-a456-426614174000";
 const orgTwo = "123e4567-e89b-42d3-a456-426614174001";
@@ -46,6 +47,10 @@ before(async () => {
   const bootstrap = await readFile("db/bootstrap/runtime-role.sql", "utf8");
   await admin.query(bootstrap);
   await admin.query("GRANT opengrant_runtime TO opengrant_app");
+  await admin.query("CREATE ROLE opengrant_monitor LOGIN PASSWORD 'monitor-only-secret'");
+  const maintenanceRole = await readFile("db/bootstrap/maintenance-role.sql", "utf8");
+  await admin.query(maintenanceRole);
+  await admin.query("GRANT opengrant_maintenance TO opengrant_monitor");
 
   await admin.query(
     "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two')",
@@ -60,11 +65,16 @@ before(async () => {
   runtimeUrl.username = "opengrant_app";
   runtimeUrl.password = "integration-only-secret";
   runtime = new Pool({ connectionString: runtimeUrl.toString(), max: 1 });
+  const monitorUrl = new URL(databaseUrl);
+  monitorUrl.username = "opengrant_monitor";
+  monitorUrl.password = "monitor-only-secret";
+  monitorPool = new Pool({ connectionString: monitorUrl.toString(), max: 1 });
   store = new PostgresStore(runtime);
 });
 
 after(async () => {
   await runtime?.end();
+  await monitorPool?.end();
   await admin?.end();
 });
 
@@ -101,7 +111,7 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   assert.equal(nlnet.sourceUrl, "https://nlnet.nl/propose/");
   const snapshots = await runtime.query("SELECT count(*)::int AS count FROM opportunity_snapshots");
   assert.equal(snapshots.rows[0].count, 3);
-  const monitor = await verifyDueSources(admin, {
+  const monitor = await verifyDueSources(monitorPool, {
     limit: 1,
     fetcher: async sourceUrl => ({
       status: 200,
@@ -129,7 +139,7 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
     "UPDATE opportunities SET verification_status = 'verified', last_verified_at = now(), next_review_at = now() WHERE id = $1",
     [monitor.results[0].id]
   );
-  const changedCheck = await verifyDueSources(admin, {
+  const changedCheck = await verifyDueSources(monitorPool, {
     limit: 1,
     fetcher: async sourceUrl => ({
       status: 200,
