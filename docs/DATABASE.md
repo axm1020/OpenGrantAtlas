@@ -40,6 +40,21 @@ Reachability is not factual verification: a successful HTTP response never chang
 
 To enable the scheduled GitHub Actions workflow, configure the repository secret `DATABASE_MONITOR_URL` for the dedicated least-privilege monitor login and repository variable `ENABLE_SOURCE_MONITOR=true`. The monitor is intentionally disabled until those privileged credentials and an explicit activation flag are configured.
 
+## Human source review governance
+
+Migration 009 adds a separate source-review workflow to the global catalogue. A source change, unsupported response, or failed source check places the opportunity in the `pending` review queue with a machine-readable reason. The queue status is independent from `verification_status` and `source_health_status`: neither an HTTP success nor a curator workflow decision automatically proves grant facts, eligibility, or programme status.
+
+Use the privileged review command with a dedicated administrative connection:
+
+```bash
+DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db:review-queue -- list 50
+DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> reviewed <reviewer-id> "Compared the official source snapshot and checked the recorded facts."
+DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> dismissed <reviewer-id> "No actionable programme change was found."
+DATABASE_ADMIN_URL='postgres://catalogue-admin:…@db-host/opengrant' npm run db:review-queue -- decide <opportunity-id> reopen <reviewer-id> "New evidence requires another review."
+```
+
+Completed decisions require a reviewer identity and non-empty notes. Each decision records the latest immutable source snapshot ID in `opportunity_review_events`; event rows reject updates and deletes. Reopening returns the item to `pending`. These actions update workflow metadata only and deliberately do not set `verification_status` to `verified`. Keep the administrative connection out of the public application runtime.
+
 ## Tenant transaction boundary
 
 Every tenant operation runs in one checked-out connection and one transaction. The adapter sets both identity values with transaction-local `set_config(..., true)`, checks the principal's membership and role, performs the operation, and commits or rolls back before releasing the connection. SQL statements are parameterized.
