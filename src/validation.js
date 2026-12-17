@@ -16,6 +16,12 @@ function isPublicHttpsUrl(value) {
     return false;
   }
 }
+function normalizePublicHttpsUrl(value) {
+  if (!isPublicHttpsUrl(value)) return null;
+  const url = new URL(value);
+  url.hash = "";
+  return url.href;
+}
 const cleanString = (value, max = 200) => typeof value === "string" ? value.trim().slice(0, max) : "";
 const stringArray = (value, maxItems = 30, maxLength = 80) =>
   Array.isArray(value) ? [...new Set(value.filter(x => typeof x === "string").map(x => cleanString(x, maxLength).toLowerCase()).filter(Boolean))].slice(0, maxItems) : [];
@@ -33,16 +39,9 @@ export function validateProject(input) {
       const rawReference = cleanString(item.reference, 300);
       const title = cleanString(item.title, 160);
       if (!type || !rawReference) continue;
-      try {
-        if (!isPublicHttpsUrl(rawReference)) continue;
-        const url = new URL(rawReference);
-        url.hash = "";
-        const reference = url.href;
-        if (!evidenceByReference.has(reference)) {
-          evidenceByReference.set(reference, { type, reference, title });
-        }
-      } catch {
-        continue;
+      const reference = normalizePublicHttpsUrl(rawReference);
+      if (reference && !evidenceByReference.has(reference)) {
+        evidenceByReference.set(reference, { type, reference, title });
       }
       if (evidenceByReference.size >= 30) break;
     }
@@ -67,16 +66,15 @@ export function validateOpportunity(input) {
   if (!isRecord(input)) return { ok: false, errors: ["opportunity_must_be_object"] };
   const id = cleanString(input.id, 100);
   const name = cleanString(input.name, 200);
-  let sourceUrl;
-  try {
-    if (!isPublicHttpsUrl(input.sourceUrl)) throw new Error();
-    const url = new URL(input.sourceUrl);
-    sourceUrl = url.href;
-  } catch {
-    return { ok: false, errors: ["official_https_source_required"] };
-  }
+  const sourceUrl = normalizePublicHttpsUrl(input.sourceUrl);
+  if (!sourceUrl) return { ok: false, errors: ["official_https_source_required"] };
   if (!id || !name) return { ok: false, errors: ["id_and_name_required"] };
-  return { ok: true, value: { ...input, id, name, sourceUrl } };
+  // Application URLs are optional navigation targets. Invalid or unsafe values are
+  // discarded rather than allowed to override the trusted official source.
+  const applicationUrl = input.applicationUrl == null || input.applicationUrl === ""
+    ? null
+    : normalizePublicHttpsUrl(input.applicationUrl);
+  return { ok: true, value: { ...input, id, name, sourceUrl, applicationUrl } };
 }
 
 export { isRecord, cleanString, stringArray };
