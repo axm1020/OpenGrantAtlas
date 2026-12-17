@@ -144,6 +144,8 @@ CREATE INDEX need_consortium_invitation_recipient_idx
   ON need_consortium_invitation_events(recipient_organization_id, created_at DESC, id DESC);
 CREATE INDEX need_consortium_invitation_state_idx
   ON need_consortium_invitation_events(invitation_id, created_at DESC, id DESC);
+CREATE UNIQUE INDEX need_consortium_invitation_single_invite_idx
+  ON need_consortium_invitation_events(invitation_id) WHERE action = 'invited';
 CREATE FUNCTION guard_need_consortium_invitation_insert() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
 DECLARE
