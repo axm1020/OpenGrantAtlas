@@ -620,19 +620,12 @@ export class PostgresStore {
         return { ...event, replayed: true };
       }
       const consent = await client.query(
-        `SELECT c.id, c.expires_at, c.audience_organization_ids,
-                (c.expires_at > now()
-                  AND $4 = ANY(c.audience_organization_ids)
-                  AND NOT EXISTS (
-                    SELECT 1 FROM need_sharing_consent_events later
-                     WHERE later.organization_id = c.organization_id
-                       AND later.need_id = c.need_id
-                       AND later.sharing_scope = c.sharing_scope
-                       AND (later.created_at > c.created_at OR (later.created_at = c.created_at AND later.id > c.id))
-                  )) AS current
-           FROM need_sharing_consent_events c
-          WHERE c.organization_id = $1 AND c.need_id = $2 AND c.id = $3
-            AND c.action = 'granted' AND c.sharing_scope = 'consortium'`,
+        `SELECT c.consent_event_id AS id, c.expires_at, c.audience_organization_ids,
+                (c.action = 'granted' AND c.expires_at > now()
+                  AND $4 = ANY(c.audience_organization_ids)) AS current
+           FROM need_consortium_consent_current c
+          WHERE c.source_organization_id = $1 AND c.need_id = $2
+            AND c.consent_event_id = $3 AND c.action = 'granted'`,
         [sourceOrganizationId, needId, consentEventId, recipientOrganizationId]
       );
       const consentRow = consent.rows[0];
@@ -861,19 +854,12 @@ export class PostgresStore {
                 actor_principal_id, action, invitation_expires_at, created_at,
                 (action = 'accepted' AND invitation_expires_at > now()
                   AND EXISTS (
-                    SELECT 1 FROM need_sharing_consent_events c
-                     WHERE c.organization_id = need_consortium_invitation_events.source_organization_id
+                    SELECT 1 FROM need_consortium_consent_current c
+                     WHERE c.source_organization_id = need_consortium_invitation_events.source_organization_id
                        AND c.need_id = need_consortium_invitation_events.need_id
-                       AND c.id = need_consortium_invitation_events.consent_event_id
-                       AND c.action = 'granted' AND c.sharing_scope = 'consortium'
-                       AND c.expires_at > now()
+                       AND c.consent_event_id = need_consortium_invitation_events.consent_event_id
+                       AND c.action = 'granted' AND c.expires_at > now()
                        AND need_consortium_invitation_events.recipient_organization_id = ANY(c.audience_organization_ids)
-                       AND NOT EXISTS (
-                         SELECT 1 FROM need_sharing_consent_events later
-                          WHERE later.organization_id = c.organization_id AND later.need_id = c.need_id
-                            AND later.sharing_scope = c.sharing_scope
-                            AND (later.created_at > c.created_at OR (later.created_at = c.created_at AND later.id > c.id))
-                       )
                   )) AS access_granted
            FROM need_consortium_invitation_events
           WHERE source_organization_id = $1 AND need_id = $2
