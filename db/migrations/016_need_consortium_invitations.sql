@@ -30,7 +30,6 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
   );
 ';
 REVOKE ALL ON FUNCTION is_current_consortium_consent(uuid, uuid, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION is_current_consortium_consent(uuid, uuid, uuid) TO opengrant_runtime;
 
 CREATE TABLE need_consortium_invitation_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
