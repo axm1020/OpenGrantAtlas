@@ -6,22 +6,32 @@ export function createOidcVerifier({
   jwksUrl = process.env.OIDC_JWKS_URL,
   keySet = null
 } = {}) {
-  if (typeof issuer !== "string" || !issuer.startsWith("https://")) {
-    throw new Error("OIDC_ISSUER must be an HTTPS issuer URL");
+  let issuerUrl;
+  try {
+    issuerUrl = new URL(issuer);
+    if (issuerUrl.protocol !== "https:" || issuerUrl.username || issuerUrl.password) throw new Error();
+  } catch {
+    throw new Error("OIDC_ISSUER must be a valid HTTPS issuer URL");
   }
   if (typeof audience !== "string" || !audience.trim()) {
     throw new Error("OIDC_AUDIENCE is required");
   }
-  let keyUrl;
-  try {
-    keyUrl = new URL(jwksUrl);
-    if (keyUrl.protocol !== "https:") throw new Error();
-  } catch {
-    throw new Error("OIDC_JWKS_URL must be a valid HTTPS URL");
+
+  let jwks = keySet;
+  if (jwks !== null && typeof jwks !== "function") {
+    throw new Error("OIDC keySet must be a JOSE key resolver");
   }
-  const jwks = createRemoteJWKSet(keyUrl, {
-    timeoutDuration: 5_000,
-    cooldownDuration: 30_000,
+  if (!jwks) {
+    let keyUrl;
+    try {
+      keyUrl = new URL(jwksUrl);
+      if (keyUrl.protocol !== "https:" || keyUrl.username || keyUrl.password) throw new Error();
+    } catch {
+      throw new Error("OIDC_JWKS_URL must be a valid HTTPS URL");
+    }
+    jwks = createRemoteJWKSet(keyUrl, {
+      timeoutDuration: 5_000,
+      cooldownDuration: 30_000,
       cacheMaxAge: 600_000
     });
   }
@@ -31,7 +41,7 @@ export function createOidcVerifier({
       throw new Error("invalid_access_token");
     }
     const { payload } = await jwtVerify(token, jwks, {
-      issuer,
+      issuer: issuerUrl.href.replace(/\/$/, "") === "https://" + issuerUrl.host ? issuerUrl.href : issuerUrl.href,
       audience,
       algorithms: ["RS256"]
     });
