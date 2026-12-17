@@ -32,7 +32,7 @@ The source monitor is a separate privileged maintenance job. It checks at most 5
 
 Reachability is not factual verification: a successful HTTP response never changes `verification_status` to `verified`, and the monitor never changes grant amounts, deadlines, eligibility, or programme status. A reachable source is scheduled for a seven-day recheck; failed or unsupported sources are reviewed sooner.
 
-To enable the scheduled GitHub Actions workflow, configure the repository secret `DATABASE_ADMIN_URL` and repository variable `ENABLE_SOURCE_MONITOR=true`. The monitor is intentionally disabled until those privileged credentials and an explicit activation flag are configured.
+To enable the scheduled GitHub Actions workflow, configure the repository secret `DATABASE_MONITOR_URL` for the dedicated least-privilege monitor login and repository variable `ENABLE_SOURCE_MONITOR=true`. The monitor is intentionally disabled until those privileged credentials and an explicit activation flag are configured.
 
 ## Tenant transaction boundary
 
@@ -75,6 +75,10 @@ GRANT opengrant_runtime TO opengrant_app;
 ```
 
 Replace `opengrant_app` with the actual login role. That login must not own protected tables, must not be a superuser, and must not have `BYPASSRLS`. The runtime role is deliberately non-login and receives only the table privileges required by the adapter. Keep the migration owner and application login separate.
+
+## Source-monitor database role
+
+Run `db/bootstrap/maintenance-role.sql` once with a database administrator. Grant the resulting non-login `opengrant_maintenance` role to a dedicated login and use that login only for the scheduled source monitor. It can read the catalogue and snapshots, update only source-health and review fields, and append source snapshots; it cannot edit grant facts, memberships, projects, or audit history.
 
 ## Deployment requirements
 
