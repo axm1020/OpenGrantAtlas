@@ -4,7 +4,7 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const VALID_STATUSES = new Set(["complete", "in_progress", "missing", "not_applicable"]);
 const STATUS_WEIGHT = Object.freeze({ complete: 1, in_progress: 0.5, missing: 0, not_applicable: null });
 
-function assessRule(rule, context, supplied) {
+function assessRule(rule, context, supplied, currency) {
   const applies = COMPLIANCE_CONDITIONS[rule.condition](context);
   const applicability = applies === true ? "applicable" : applies === false ? "not_applicable" : "needs_confirmation";
   const status = supplied?.status && VALID_STATUSES.has(supplied.status) ? supplied.status : "not_assessed";
@@ -31,6 +31,13 @@ function assessRule(rule, context, supplied) {
     weight: rule.weight,
     readinessContribution: score === null ? null : score * rule.weight,
     requiredEvidence: [...rule.requiredEvidence],
+    owner: typeof supplied?.owner === "string" ? supplied.owner.trim() : null,
+    dueDate: supplied?.dueDate ?? null,
+    estimatedHours: supplied?.estimatedHours ?? null,
+    estimatedEffortCost: Number.isFinite(supplied?.estimatedHours) && Number.isFinite(supplied?.hourlyRate)
+      ? Math.round((supplied.estimatedHours * supplied.hourlyRate + Number.EPSILON) * 100) / 100
+      : null,
+    currency: Number.isFinite(supplied?.hourlyRate) ? currency : null,
     humanReviewRequired: true
   };
 }
@@ -50,6 +57,17 @@ export function assessGrantCompliance(input = {}) {
   if (!isRecord(input.taskStatuses ?? {})) errors.push("taskStatuses_must_be_object");
   if (errors.length) return { ok: false, errors };
 
+  const hasEffortCost = Object.values(input.taskStatuses ?? {}).some(value => isRecord(value) && value.hourlyRate !== undefined);
+  const currency = input.currency;
+  if (hasEffortCost && (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency))) errors.push("iso_currency_required_for_effort_cost");
+  for (const [ruleId, value] of Object.entries(input.taskStatuses ?? {})) {
+    if (!isRecord(value)) { errors.push(`taskStatuses.${ruleId}_must_be_object`); continue; }
+    if (value.owner !== undefined && (typeof value.owner !== "string" || value.owner.trim().length > 120)) errors.push(`taskStatuses.${ruleId}_invalid_owner`);
+    if (value.dueDate !== undefined && (typeof value.dueDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value.dueDate) || !Number.isFinite(Date.parse(value.dueDate + "T00:00:00Z")) || new Date(value.dueDate + "T00:00:00Z").toISOString().slice(0,10) !== value.dueDate)) errors.push(`taskStatuses.${ruleId}_invalid_due_date`);
+    for (const key of ["estimatedHours", "hourlyRate"]) if (value[key] !== undefined && (typeof value[key] !== "number" || !Number.isFinite(value[key]) || value[key] < 0 || value[key] > 1000000000)) errors.push(`taskStatuses.${ruleId}_invalid_${key}`);
+  }
+  if (errors.length) return { ok: false, errors };
+
   const ruleset = COMPLIANCE_RULESETS[input.jurisdiction];
   const context = input.context ?? {};
   if (input.jurisdiction === "UK_GOVERNMENT") {
@@ -61,11 +79,11 @@ export function assessGrantCompliance(input = {}) {
         ok: true,
         ruleset: ruleset.title,
         rulesetVersion: ruleset.version,
-        scopeStatus: "outside_this_general_grants_ruleset",
+        scopeStatus: "outside_general_grants_minimum_requirements_scope",
         tasks: [],
         summary: { total: 0, applicable: 0, needsConfirmation: 0, completed: 0, missing: 0, inProgress: 0 },
         readiness: "not_assessed",
-        notice: "The selected award type is outside the GovS 015 general-grants minimum-requirements guidance represented by this ruleset. Check the applicable framework and local guidance."
+        notice: "The selected award type is outside the detailed general-grants minimum-requirements guidance represented here. GovS 015 and other framework or local requirements may still apply; confirm the correct route with the grant-making body."
       };
     }
     if (context.awardType === "unknown" || !context.awardType) {
@@ -99,7 +117,7 @@ export function assessGrantCompliance(input = {}) {
   const tasks = applicableRules.map(rule => assessRule(rule, {
     ...context,
     rulesetSource: ruleset.source
-  }, input.taskStatuses?.[rule.id]));
+  }, input.taskStatuses?.[rule.id], currency));
 
   const applicable = tasks.filter(task => task.applicability === "applicable");
   const needsConfirmation = tasks.filter(task => task.applicability === "needs_confirmation");
