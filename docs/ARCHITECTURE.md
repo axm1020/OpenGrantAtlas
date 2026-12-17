@@ -21,7 +21,8 @@ PostgreSQL tenant routes additionally require a configured OIDC issuer, audience
 - `src/migrate.js`: advisory-locked, checksummed, transactional schema migration runner.
 - `src/import-catalogue.js`: privileged, transactional import of curated catalogue records and immutable source snapshots.
 - `src/verify-sources.js`: guarded official-source reachability checks with DNS/IP validation, pinned IPv4 requests, redirect restrictions, conditional HTTP validators, explicit transient-versus-policy failure classification, bounded responses, content hashes, immutable snapshots, and review-queue triggers.
-- `src/review-queue.js`: transactional curator queue with reviewer identity, notes, immutable snapshot references, and append-only decision history.\n- `src/source-review-auth.js`: fail-closed exact-subject allowlist for OIDC curator access.
+- `src/review-queue.js`: transactional curator queue with reviewer identity, notes, immutable snapshot references, and append-only decision history.
+- `src/source-review-auth.js`: fail-closed exact-subject allowlist for OIDC curator access.
 - `public/`: responsive opportunity catalogue, filters, pagination, and project-fit interface.
 
 ## Tenant request flow
