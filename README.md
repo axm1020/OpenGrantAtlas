@@ -1,0 +1,54 @@
+# OpenGrant Atlas
+
+Evidence-first funding intelligence for open-source and public-interest technology.
+
+OpenGrant Atlas helps teams discover funding programmes, assess project fit, retain evidence, and monitor opportunity information. It deliberately separates **project-fit scoring** from **legal eligibility**: the platform does not claim that a project is eligible merely because a score is high.
+
+## Current platform baseline
+
+- Opportunity catalogue with official HTTPS source links and explicit verification status.
+- Explainable matching across themes, applicant type, open-source commitment, and documentary readiness.
+- Strict input validation and HTTPS-only evidence references.
+- Server-owned opportunity data; client payloads cannot assert verified geography.
+- JSON-backed atomic persistence for curated opportunity records.
+- HTTP API with request IDs, bounded request bodies, basic IP rate limiting, secure response headers, and path traversal protections.
+- Automated unit tests for validation and anti-spoofing behavior.
+
+## Requirements
+
+Node.js 20 or newer.
+
+```bash
+npm test
+npm run check
+npm start
+```
+
+Open http://localhost:4173.
+
+## API
+
+- `GET /api/health` — service health.
+- `GET /api/opportunities` — list opportunities; optional `?q=` search.
+- `GET /api/opportunities/:id` — retrieve one opportunity.
+- `POST /api/match` — calculate explainable project fit.
+
+The matching endpoint accepts JSON with `themes`, `applicantType`, `openSource`, `licenseSpdx`, and HTTPS evidence references. Unknown fields are discarded. Geography is always a manual review blocker until a trusted, server-side source verification workflow is implemented.
+
+Opportunity write endpoints are intentionally disabled until maintainer authentication, audit logging, and role-based access control are implemented.
+
+## Architecture and roadmap
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), and [SECURITY.md](SECURITY.md).
+
+## Data integrity
+
+- Every opportunity must have an official HTTPS source.
+- Deadlines and amounts must be rechecked against the programme's current official page.
+- A match score is a prioritisation aid, not legal advice or a funding prediction.
+- Do not infer eligibility from country alone.
+- Do not fabricate evidence, endorsements, programme status, or outcomes.
+
+## License
+
+AGPL-3.0-or-later.
