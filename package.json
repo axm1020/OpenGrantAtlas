@@ -1,0 +1,15 @@
+{
+  "name": "opengrant-atlas",
+  "version": "1.0.0",
+  "private": false,
+  "description": "Evidence-first funding intelligence and opportunity matching platform",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test",
+    "check": "node --check src/server.js && node --check src/matching.js && node --check src/validation.js && node --check src/store.js"
+  },
+  "engines": { "node": ">=20" },
+  "license": "AGPL-3.0-or-later"
+}
