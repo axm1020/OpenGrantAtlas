@@ -302,14 +302,11 @@ const server = http.createServer(async (req, res) => {
           return send(res, 201, { data, requestId });
         }
         const complianceParts = url.pathname.split("/").filter(Boolean);
-        if (complianceParts.length === 3 && complianceParts[0] === "api" && complianceParts[1] === "compliance" && complianceParts[2] !== "assessments" && req.method === "GET") {
-          return send(res, 404, { error: "not_found", requestId });
-        }
         if (complianceParts.length === 4 && complianceParts[0] === "api" && complianceParts[1] === "compliance" && complianceParts[2] === "assessments" && req.method === "GET") {
           const data = await postgresStore.getComplianceAssessment(principal.subject, organizationId, decodeURIComponent(complianceParts[3]));
           return data ? send(res, 200, { data, requestId }) : send(res, 404, { error: "not_found", requestId });
         }
-        if (complianceParts.length === 6 && complianceParts[0] === "api" && complianceParts[1] === "compliance" && complianceParts[2] === "assessments" && complianceParts[4] === "tasks" && complianceParts[5] === "status" && req.method === "PATCH") {
+        if (complianceParts.length === 7 && complianceParts[0] === "api" && complianceParts[1] === "compliance" && complianceParts[2] === "assessments" && complianceParts[4] === "tasks" && complianceParts[6] === "status" && req.method === "PATCH") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const body = await readJson(req, 8_192);
           const statuses = ["complete","in_progress","missing","not_applicable"];
@@ -324,7 +321,7 @@ const server = http.createServer(async (req, res) => {
           if (errors.length) return send(res, 422, { error: "validation_failed", details: errors, requestId });
           const data = await postgresStore.updateComplianceTask(
             principal.subject, organizationId, decodeURIComponent(complianceParts[3]),
-            decodeURIComponent(complianceParts[4] === "tasks" ? complianceParts[5] : ""),
+            decodeURIComponent(complianceParts[5]),
             { ...body, owner: body.owner?.trim() || null }, requestId
           );
           return send(res, 200, { data, requestId });
