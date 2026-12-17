@@ -212,11 +212,11 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
 }
 
 async function main() {
-  if (!process.env.DATABASE_ADMIN_URL) {
-    throw new Error("DATABASE_ADMIN_URL is required for the privileged source monitor");
+  if (!process.env.DATABASE_MONITOR_URL) {
+    throw new Error("DATABASE_MONITOR_URL is required for the least-privilege source monitor");
   }
   const pool = new Pool({
-    connectionString: process.env.DATABASE_ADMIN_URL,
+    connectionString: process.env.DATABASE_MONITOR_URL,
     max: 2,
     connectionTimeoutMillis: 5_000,
     statement_timeout: 20_000,
