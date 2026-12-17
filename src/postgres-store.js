@@ -428,7 +428,9 @@ export class PostgresStore {
 
 
   async createComplianceAssessment(principalId, organizationId, input, requestId = null) {
+    assertUuid(input.idempotencyKey, "idempotency key");
     return this.withTenant(principalId, organizationId, "write", async client => {
+      const requestFingerprint = createHash("sha256").update(canonicalJson({ projectId: input.projectId || null, jurisdiction: input.jurisdiction, actor: input.actor, assessment: input.assessment })).digest("hex");
       if (input.projectId) {
         assertUuid(input.projectId, "project");
         const project = await client.query(
@@ -443,14 +445,27 @@ export class PostgresStore {
       }
       const inserted = await client.query(
         `INSERT INTO compliance_assessments
-          (organization_id, project_id, jurisdiction, actor, ruleset_version, scope_status, assessment, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)
+          (organization_id, project_id, jurisdiction, actor, ruleset_version, scope_status, assessment, created_by, idempotency_key, request_fingerprint)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10)
+         ON CONFLICT (organization_id, idempotency_key) DO NOTHING
          RETURNING id, organization_id, project_id, jurisdiction, actor, ruleset_version,
                    scope_status, created_by, created_at, updated_at`,
         [organizationId, input.projectId || null, input.jurisdiction, input.actor,
           input.assessment.rulesetVersion, input.assessment.scopeStatus,
-          JSON.stringify(input.assessment), principalId]
+          JSON.stringify(input.assessment), principalId, input.idempotencyKey, requestFingerprint]
       );
+      if (!inserted.rows[0]) {
+        const existing = await client.query("SELECT id, organization_id, project_id, jurisdiction, actor, ruleset_version, scope_status, created_by, created_at, updated_at, request_fingerprint, (SELECT count(*)::int FROM compliance_tasks t WHERE t.assessment_id = compliance_assessments.id) AS task_count FROM compliance_assessments WHERE organization_id = $1 AND idempotency_key = $2", [organizationId, input.idempotencyKey]);
+        if (!existing.rows[0] || existing.rows[0].request_fingerprint !== requestFingerprint) {
+          const error = new Error("compliance_idempotency_key_reused");
+          error.code = "COMPLIANCE_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        const replayed = { ...existing.rows[0] };
+        delete replayed.request_fingerprint;
+        replayed.replayed = true;
+        return replayed;
+      }
       const assessment = inserted.rows[0];
       const tasks = input.assessment.tasks || [];
       for (const task of tasks) {
