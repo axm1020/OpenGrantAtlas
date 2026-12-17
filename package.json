@@ -8,7 +8,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/matching.js && node --check src/validation.js && node --check src/store.js"
+    "check": "node --check src/server.js && node --check src/matching.js && node --check src/validation.js && node --check src/store.js && node --check src/query.js"
   },
   "engines": { "node": ">=20" },
   "license": "AGPL-3.0-or-later"
