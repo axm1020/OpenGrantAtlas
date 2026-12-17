@@ -121,10 +121,29 @@ CREATE TABLE match_runs (
     REFERENCES projects(organization_id, id) ON DELETE CASCADE
 );
 
+-- Tenant identity and organization membership are checked inside PostgreSQL.
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organization_memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
+ALTER TABLE organization_memberships FORCE ROW LEVEL SECURITY;
+CREATE POLICY memberships_self_read ON organization_memberships
+  FOR SELECT
+  USING (principal_id = current_setting('app.principal_id', true));
+CREATE POLICY organizations_member_read ON organizations
+  FOR SELECT
+  USING (EXISTS (
+    SELECT 1 FROM organization_memberships membership
+    WHERE membership.organization_id = organizations.id
+      AND membership.principal_id = current_setting('app.principal_id', true)
+  ));
+
 -- Tenant tables are protected in the database, not only in application query code.
 ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE project_evidence ENABLE ROW LEVEL SECURITY;
 ALTER TABLE match_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projects FORCE ROW LEVEL SECURITY;
+ALTER TABLE project_evidence FORCE ROW LEVEL SECURITY;
+ALTER TABLE match_runs FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY projects_tenant_isolation ON projects
   USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
