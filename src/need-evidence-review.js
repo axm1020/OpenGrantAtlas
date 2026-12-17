@@ -8,7 +8,7 @@ function validateInput(input) {
   if (typeof input.evidenceId !== "string" || !UUID.test(input.evidenceId)) throw new TypeError("A valid evidence UUID is required");
   if (typeof input.reviewer !== "string" || !input.reviewer.trim() || input.reviewer.length > 255) throw new TypeError("A reviewer identity is required");
   if (!DECISIONS.has(input.decision)) throw new TypeError("Decision must be verified, disputed, or rejected");
-  if (typeof input.note !== "string" || input.note.trim().length < 1 || input.note.length > 4000) throw new TypeError("A review note of 1-4,000 characters is required");
+  if (typeof input.note !== "string" || input.note.trim().length < 1 || input.note.length > 2000) throw new TypeError("A review note of 1-4,000 characters is required");
   if (typeof input.idempotencyKey !== "string" || !UUID.test(input.idempotencyKey)) throw new TypeError("A UUID idempotency key is required");
   return {
     evidenceId: input.evidenceId,
@@ -83,17 +83,14 @@ export async function decideNeedEvidence(pool, input) {
       throw error;
     }
     await client.query(
+      "SELECT set_config('app.need_evidence_review_request_id', $1, true), set_config('app.need_evidence_reviewer', $2, true)",
+      [review.idempotencyKey, review.reviewer]
+    );
+    await client.query(
       `UPDATE need_evidence
           SET review_status = $2, reviewed_by = $3, reviewed_at = now(), review_note = $4
         WHERE id = $1 AND review_status = 'pending'`,
       [review.evidenceId, review.decision, review.reviewer, review.note]
-    );
-    await client.query(
-      `INSERT INTO need_evidence_review_events
-        (organization_id, evidence_id, reviewer, decision, note, source_content_hash, request_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [evidence.organization_id, evidence.id, review.reviewer, review.decision,
-        review.note, evidence.content_hash, review.idempotencyKey]
     );
     await client.query("COMMIT");
     return { evidenceId: evidence.id, decision: review.decision, reviewer: review.reviewer, replayed: false };
