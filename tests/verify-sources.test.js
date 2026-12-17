@@ -200,10 +200,10 @@ test("does not reuse validators after an opportunity source URL changes", async 
 test("classifies transient source network failures as unreachable, not policy blocked", async () => {
   let updateParams;
   const pool = {
-    async query(sql) {
+    async query(sql, params = []) {
       if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-network", source_url: "https://funding.example.org" }] };
       if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
-      if (sql.includes("UPDATE opportunities")) { updateParams = arguments[1]; return { rows: [] }; }
+      if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
       return { rows: [] };
     },
     async connect() { throw new Error("unused"); }
