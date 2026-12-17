@@ -11,7 +11,7 @@ import { OpportunityStore } from "./store.js";
 import { queryOpportunities } from "./query.js";
 import { createPostgresPool, PostgresStore } from "./postgres-store.js";
 import { createOidcVerifier, authenticateBearer } from "./oidc.js";
-import { listSourceReviewQueue, decideSourceReview } from "./review-queue.js";
+import { listSourceReviewQueue, countSourceReviewQueue, decideSourceReview } from "./review-queue.js";
 import { listSourceReviewHistory } from "./source-review-history.js";
 import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
 
@@ -194,11 +194,22 @@ const server = http.createServer(async (req, res) => {
         if (req.method === "GET" && url.pathname === "/api/source-reviews") {
           const limit = queryInteger(url.searchParams.get("limit"), 50, 1, 100);
           const offset = queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000);
-          const [data, total] = await Promise.all([
-            listSourceReviewQueue(sourceReviewPool, { limit, offset }),
-            sourceReviewPool.query("SELECT count(*)::int AS count FROM opportunities WHERE source_review_status = 'pending'")
-          ]);
-          return send(res, 200, { data, count: total.rows[0]?.count ?? 0, limit, offset, hasMore: offset + data.length < (total.rows[0]?.count ?? 0), requestId });
+          const filters = {
+            reason: url.searchParams.get("reason") || undefined,
+            sourceHealth: url.searchParams.get("sourceHealth") || undefined,
+            verification: url.searchParams.get("verification") || undefined,
+            q: url.searchParams.get("q") || undefined
+          };
+          try {
+            const [data, count] = await Promise.all([
+              listSourceReviewQueue(sourceReviewPool, { limit, offset, ...filters }),
+              countSourceReviewQueue(sourceReviewPool, filters)
+            ]);
+            return send(res, 200, { data, count, limit, offset, hasMore: offset + data.length < count, filters, requestId });
+          } catch (error) {
+            if (error instanceof TypeError) return send(res, 400, { error: "invalid_source_review_filter", requestId });
+            throw error;
+          }
         }
         const reviewParts = url.pathname.split("/").filter(Boolean);
         if (req.method === "POST" && reviewParts.length === 4 &&
