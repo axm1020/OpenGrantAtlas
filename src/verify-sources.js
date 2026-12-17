@@ -143,6 +143,7 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         bodyPreview: preview,
         checkedAt: new Date().toISOString()
       };
+      let sourceChanged = false;
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
@@ -152,7 +153,7 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
             ORDER BY captured_at DESC, id DESC LIMIT 1`,
           [opportunity.id]
         );
-        const sourceChanged = Boolean(previousSnapshot.rows[0] &&
+        sourceChanged = Boolean(previousSnapshot.rows[0] &&
           previousSnapshot.rows[0].content_hash !== contentHash);
         const verificationExpired = !fetched.reachable;
         await client.query(
