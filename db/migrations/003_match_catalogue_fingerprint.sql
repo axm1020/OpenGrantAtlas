@@ -1,5 +1,4 @@
 -- Preserve the exact catalogue state used for each match execution.
-BEGIN;
 
 ALTER TABLE match_runs
   ADD COLUMN catalogue_fingerprint text
