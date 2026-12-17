@@ -478,6 +478,22 @@ paths:
         '403': { description: Only the source organization owner or admin may revoke an invitation. }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Invitation is already resolved or idempotency key was reused. }
+  /api/shared-needs:
+    get:
+      tags: [Needs]
+      operationId: listConsentAuthorizedSharedNeeds
+      summary: List public needs and consortium needs accepted by the authenticated organization
+      description: Returns only submitted needs with active consent and at least one independently verified evidence reference. Consortium records require an accepted invitation tied to the current consent event. Only verified evidence references are returned.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Consent-authorized shared needs and verified evidence references. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/needs:
     get:
       tags: [Needs]
