@@ -4,6 +4,7 @@ import { PostgresStore, createPostgresPool } from "../src/postgres-store.js";
 
 function fakePool({ role = "editor", failOperation = false } = {}) {
   const calls = [];
+  const auditEvents = [];
   const client = {
     async query(sql, values = []) {
       calls.push({ sql, values });
@@ -16,6 +17,23 @@ function fakePool({ role = "editor", failOperation = false } = {}) {
       }
       if (sql.startsWith("INSERT INTO match_runs")) {
         return { rows: [{ id: "run-1", algorithm_version: values[2], input_fingerprint: values[3], catalogue_fingerprint: values[4] }] };
+      }
+      if (sql.startsWith("SELECT pg_advisory_xact_lock")) return { rows: [] };
+      if (sql.startsWith("SELECT sequence_no, event_hash FROM audit_events")) {
+        const previous = auditEvents.at(-1);
+        return { rows: previous ? [{ sequence_no: previous.sequence_no, event_hash: previous.event_hash }] : [] };
+      }
+      if (sql.startsWith("INSERT INTO audit_events")) {
+        const event = {
+          id: `audit-${auditEvents.length + 1}`,
+          sequence_no: values[1],
+          action: values[3],
+          request_id: values[6],
+          previous_hash: values[8],
+          event_hash: values[9]
+        };
+        auditEvents.push(event);
+        return { rows: [event] };
       }
       if (sql === "COMMIT" || sql === "ROLLBACK" || sql === "BEGIN") return { rows: [] };
       if (sql.startsWith("SELECT set_config")) return { rows: [] };
@@ -57,6 +75,11 @@ test("sets tenant identity transaction-locally and commits authorized writes", a
   assert.ok(pool.calls.some(call => call.sql.startsWith("SELECT set_config") &&
     call.values[0] === "principal-1" && call.values[1] === org));
   assert.ok(pool.calls.some(call => call.sql === "COMMIT"));
+  const auditInsert = pool.calls.find(call => call.sql.startsWith("INSERT INTO audit_events"));
+  assert.ok(auditInsert);
+  assert.equal(auditInsert.values[3], "project.created");
+  assert.equal(auditInsert.values[6], null);
+  assert.match(auditInsert.values[9], /^[a-f0-9]{64}$/);
   assert.equal(pool.calls.at(-1).sql, "RELEASE");
 });
 
@@ -135,4 +158,27 @@ test("individual SQL migrations do not nest transactions inside the runner", asy
     const source = await readFile(resolve("db/migrations", name), "utf8");
     assert.doesNotMatch(source, /^\s*(BEGIN|COMMIT);\s*$/m);
   }
+});
+
+test("hash-chains consecutive audit events and binds request identifiers", async () => {
+  const pool = fakePool({ role: "editor" });
+  const store = new PostgresStore(pool);
+  await store.createProject("principal-1", org, { name: "One" }, "req-1");
+  await store.createProject("principal-1", org, { name: "Two" }, "req-2");
+  const events = pool.calls.filter(call => call.sql.startsWith("INSERT INTO audit_events"));
+  assert.equal(events.length, 2);
+  assert.equal(events[0].values[1], "1");
+  assert.equal(events[1].values[1], "2");
+  assert.equal(events[1].values[8], events[0].values[9]);
+  assert.equal(events[1].values[6], "req-2");
+});
+
+test("audit migration makes the timeline tenant-scoped and immutable", async () => {
+  const sql = await readFile(resolve("db/migrations/004_append_only_audit_events.sql"), "utf8");
+  assert.match(sql, /ALTER TABLE audit_events FORCE ROW LEVEL SECURITY/);
+  assert.match(sql, /CREATE POLICY audit_member_read/);
+  assert.match(sql, /CREATE POLICY audit_editor_insert/);
+  assert.match(sql, /BEFORE UPDATE OR DELETE ON audit_events/);
+  const bootstrap = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(bootstrap, /GRANT SELECT, INSERT ON audit_events TO opengrant_runtime/);
 });
