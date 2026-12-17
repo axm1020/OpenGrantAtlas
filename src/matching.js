@@ -55,7 +55,7 @@ export function scoreOpportunity(project = {}, opportunity = {}, { now = new Dat
   const openSourceRequired = requirements.some(x => /open.?source|free\/libre|osi-approved/.test(x));
   const license = clean(project.licenseSpdx);
   const openSourceConfirmed = project.openSource === true && Boolean(license);
-  const openSourcePoints = openSourceRequired && openSourceConfirmed ? WEIGHTS.openSource : 0;
+  const openSourcePoints = !openSourceRequired || openSourceConfirmed ? WEIGHTS.openSource : 0;
   score += openSourcePoints;
   reasons.push({ criterion: "open_source_alignment", points: openSourcePoints, max: WEIGHTS.openSource,
     evidence: openSourceRequired ? [openSourceConfirmed ? `commitment declared; license ${license}` : "open-source commitment and SPDX license required"] : ["no explicit open-source requirement recorded"] });
