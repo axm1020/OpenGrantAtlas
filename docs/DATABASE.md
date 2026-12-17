@@ -142,3 +142,6 @@ The allowlisted curator API uses `DATABASE_REVIEW_URL` and the non-login `opengr
 
 
 `GET /api/source-reviews/summary` performs read-only aggregate queries through `DATABASE_REVIEW_URL`. It returns overall review totals, due-review count, earliest pending review time, grouped pending reasons, source-health counts, and verification-state counts. It requires the same verified OIDC subject allowlist and reviewer role as the queue/history endpoints.
+
+
+`GET /api/source-reviews/:id/snapshots/:snapshotId` retrieves a single immutable source snapshot only when its `opportunity_id` matches the requested opportunity. It returns snapshot provenance and stored extracted content through the read-only reviewer role. A missing or cross-opportunity snapshot returns the same 404 response, avoiding resource-existence disclosure. Snapshot contents remain untrusted data and must not be rendered as executable HTML.
