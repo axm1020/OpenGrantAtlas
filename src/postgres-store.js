@@ -425,7 +425,7 @@ export class PostgresStore {
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Consent input must be an object");
     const sharingScope = input.sharingScope;
     if (!["consortium", "public"].includes(sharingScope)) throw new TypeError("Sharing scope must be consortium or public");
-    const purpose = typeof input.purpose === "string" ? input.purpose.trim() : "";
+    const purpose = typeof input.purpose === "string" ? input.purpose.normalize("NFKC").trim() : "";
     if (purpose.length < 20 || purpose.length > 1000) throw new TypeError("Consent purpose must contain 20 to 1,000 characters");
     if (typeof input.expiresAt !== "string" || !Number.isFinite(Date.parse(input.expiresAt))) {
       throw new TypeError("A valid consent expiry timestamp is required");
@@ -434,6 +434,10 @@ export class PostgresStore {
     const now = Date.now();
     if (expiresAt.getTime() <= now || expiresAt.getTime() > now + 366 * 24 * 60 * 60 * 1000) {
       throw new TypeError("Consent expiry must be within the next 366 days");
+    }
+    if (sharingScope === "public" && input.audienceOrganizationIds !== undefined
+      && (!Array.isArray(input.audienceOrganizationIds) || input.audienceOrganizationIds.length !== 0)) {
+      throw new TypeError("Public consent cannot name a restricted audience");
     }
     const audienceOrganizationIds = sharingScope === "public" ? [] : input.audienceOrganizationIds;
     if (!Array.isArray(audienceOrganizationIds) || (sharingScope === "consortium" && (audienceOrganizationIds.length < 1 || audienceOrganizationIds.length > 50))) {
