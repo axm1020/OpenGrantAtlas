@@ -194,7 +194,7 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   assert.equal(consortiumGrant.sharing_scope, "consortium");
   assert.deepEqual(consortiumGrant.audience_organization_ids, [orgTwo]);
   const consentProjectionGranted = await admin.query(
-    "SELECT action, consent_event_id FROM need_consortium_consent_current WHERE source_organization_id = $1 AND need_id = $2",
+    "SELECT action, consent_event_id FROM need_sharing_consent_current WHERE source_organization_id = $1 AND need_id = $2",
     [orgOne, created.id]
   );
   assert.equal(consentProjectionGranted.rows[0].action, "granted");
@@ -250,7 +250,7 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   );
   assert.equal(consortiumRevoke.action, "revoked");
   const consentProjectionRevoked = await admin.query(
-    "SELECT action FROM need_consortium_consent_current WHERE source_organization_id = $1 AND need_id = $2",
+    "SELECT action FROM need_sharing_consent_current WHERE source_organization_id = $1 AND need_id = $2",
     [orgOne, created.id]
   );
   assert.equal(consentProjectionRevoked.rows[0].action, "revoked");
