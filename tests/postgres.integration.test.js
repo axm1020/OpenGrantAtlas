@@ -11,6 +11,7 @@ import { verifyDueSources } from "../src/verify-sources.js";
 import { countSourceReviewQueue, decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
 import { listSourceReviewHistory } from "../src/source-review-history.js";
 import { getSourceReviewSummary } from "../src/source-review-summary.js";
+import { getSourceReviewSnapshot } from "../src/source-review-snapshot.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -521,6 +522,12 @@ test("human source review queue is auditable and never silently verifies catalog
   assert.equal(history.data[0].reviewer, "integration-curator");
   assert.ok(history.data[0].snapshot_source_url.startsWith("https://"));
   assert.match(history.data[0].snapshot_content_hash, /^[a-f0-9]{64}$/);
+  const inspectedSnapshot = await getSourceReviewSnapshot(
+    reviewerPool, opportunity.id, history.data[0].source_snapshot_id
+  );
+  assert.equal(inspectedSnapshot.id, history.data[0].source_snapshot_id);
+  assert.match(inspectedSnapshot.content_hash, /^[a-f0-9]{64}$/);
+  assert.ok(inspectedSnapshot.extracted_content && typeof inspectedSnapshot.extracted_content === "object");
   const secondHistoryPage = await listSourceReviewHistory(reviewerPool, opportunity.id, { limit: 1, offset: 1 });
   assert.equal(secondHistoryPage.data.length, 1);
   assert.equal(secondHistoryPage.hasMore, false);
