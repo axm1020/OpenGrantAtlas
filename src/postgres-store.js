@@ -307,6 +307,9 @@ export class PostgresStore {
     assertUuid(idempotencyKey, "idempotency key");
     return this.withTenant(principalId, organizationId, "write", async client => {
       const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `need-submit:${organizationId}:${idempotencyKey}`
+      ]);
       const prior = await client.query(
         `SELECT id, request_fingerprint FROM unfunded_needs
           WHERE organization_id = $1 AND idempotency_key = $2`,
