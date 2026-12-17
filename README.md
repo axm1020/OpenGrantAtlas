@@ -12,7 +12,7 @@ OpenGrant Atlas helps teams discover funding programmes, assess project fit, ret
 - Server-owned opportunity data; client payloads cannot assert verified geography.
 - JSON-backed atomic persistence for curated opportunity records.
 - HTTP API with request IDs, bounded request bodies, basic IP rate limiting, secure response headers, and path traversal protections.
-- Automated unit tests for validation and anti-spoofing behavior.
+- Automated tests for validation, anti-spoofing, filtering/pagination, and serialized JSON-store writes.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ Open http://localhost:4173.
 ## API
 
 - `GET /api/health` — service health.
-- `GET /api/opportunities` — list opportunities; optional `?q=` search.
+- `GET /api/opportunities` — list opportunities with bounded `q` and `status` filters plus `limit` (1–100) and `offset` pagination.
 - `GET /api/opportunities/:id` — retrieve one opportunity.
 - `POST /api/match` — calculate explainable project fit.
 
