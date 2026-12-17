@@ -483,7 +483,7 @@ paths:
       tags: [Needs]
       operationId: listConsentAuthorizedSharedNeeds
       summary: List public needs and consortium needs accepted by the authenticated organization
-      description: Returns only submitted needs with active consent and at least one independently verified evidence reference. Consortium records require an accepted invitation tied to the current consent event. Only verified evidence references are returned.
+      description: Returns only submitted needs with active consent and at least one independently verified evidence reference. Public scope means discoverable to authenticated organizations, not anonymous internet access. Consortium records require an accepted invitation tied to the current consent event. Only verified evidence references are returned.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
