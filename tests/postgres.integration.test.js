@@ -171,6 +171,27 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   const revokedState = await store.listNeedSharingConsents("user-one", orgOne, created.id);
   assert.equal(revokedState.find(item => item.sharing_scope === "public").active, false);
   assert.equal(revokedState.find(item => item.sharing_scope === "public").action, "revoked");
+  const consortiumInput = {
+    sharingScope: "consortium",
+    purpose: "Share this need only with the named delivery consortium organizations.",
+    expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+    audienceOrganizationIds: [orgTwo]
+  };
+  await assert.rejects(
+    () => store.grantNeedSharingConsent("user-one", orgOne, created.id, {
+      ...consortiumInput, audienceOrganizationIds: [orgTwo, orgTwo]
+    }, "123e4567-e89b-42d3-a456-426614174088"),
+    /unique and cannot include/
+  );
+  const consortiumGrant = await store.grantNeedSharingConsent(
+    "user-one", orgOne, created.id, consortiumInput, "123e4567-e89b-42d3-a456-426614174087"
+  );
+  assert.equal(consortiumGrant.sharing_scope, "consortium");
+  assert.deepEqual(consortiumGrant.audience_organization_ids, [orgTwo]);
+  const consortiumRevoke = await store.revokeNeedSharingConsent(
+    "user-one", orgOne, created.id, "consortium", "123e4567-e89b-42d3-a456-426614174086"
+  );
+  assert.equal(consortiumRevoke.action, "revoked");
   await assert.rejects(
     () => runtime.query("UPDATE need_sharing_consent_events SET action = 'granted'"),
     /permission denied/
