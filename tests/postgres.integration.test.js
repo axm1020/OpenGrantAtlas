@@ -596,3 +596,75 @@ test("human source review queue is auditable and never silently verifies catalog
     /opportunity_review_events_are_append_only/
   );
 });
+
+
+test("compliance workspaces persist tenant-isolated tasks with optimistic concurrency and audited updates", { skip: !enabled }, async () => {
+  const assessmentInput = {
+    jurisdiction: "US_FEDERAL",
+    actor: "recipient",
+    assessment: {
+      rulesetVersion: "us-federal-test-v1",
+      scopeStatus: "in_scope_candidate",
+      tasks: [{
+        id: "us-financial-management",
+        title: "Maintain award-level financial management records",
+        actor: "recipient",
+        citation: "2 CFR § 200.302",
+        applicability: "applicable",
+        status: "not_assessed",
+        requiredEvidence: ["Award-level ledger", "Reconciliation records"]
+      }]
+    }
+  };
+  const created = await store.createComplianceAssessment("user-one", orgOne, assessmentInput, "req-compliance-create");
+  assert.equal(created.task_count, 1);
+  const loaded = await store.getComplianceAssessment("user-one", orgOne, created.id);
+  assert.equal(loaded.tasks.length, 1);
+  assert.equal(loaded.tasks[0].status, "not_assessed");
+  assert.equal(loaded.tasks[0].version, 1);
+
+  const updated = await store.updateComplianceTask("user-one", orgOne, created.id, loaded.tasks[0].id, {
+    status: "in_progress",
+    expectedVersion: 1,
+    owner: "Finance Lead",
+    dueDate: "2027-03-15",
+    estimatedHours: 8,
+    estimatedEffortCost: 360,
+    currency: "USD"
+  }, "req-compliance-task-update");
+  assert.equal(updated.status, "in_progress");
+  assert.equal(updated.version, 2);
+  assert.equal(updated.owner, "Finance Lead");
+  assert.equal(Number(updated.estimated_effort_cost), 360);
+
+  await assert.rejects(
+    () => store.updateComplianceTask("user-one", orgOne, created.id, loaded.tasks[0].id, {
+      status: "complete", expectedVersion: 1
+    }),
+    error => error.code === "COMPLIANCE_TASK_VERSION_CONFLICT"
+  );
+  assert.equal(await store.getComplianceAssessment("user-two", orgTwo, created.id), null);
+
+  const editorAssessment = await store.createComplianceAssessment("user-two", orgTwo, assessmentInput, "req-compliance-editor-create");
+  const editorLoaded = await store.getComplianceAssessment("user-two", orgTwo, editorAssessment.id);
+  await assert.rejects(
+    () => store.updateComplianceTask("user-two", orgTwo, editorAssessment.id, editorLoaded.tasks[0].id, {
+      status: "not_applicable",
+      reviewerApprovedNotApplicable: true,
+      expectedVersion: 1
+    }),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  await assert.rejects(
+    () => store.updateComplianceTask("user-two", orgTwo, editorAssessment.id, editorLoaded.tasks[0].id, {
+      status: "not_applicable", expectedVersion: 1
+    }),
+    /Reviewer approval is required/
+  );
+
+  const listing = await store.listComplianceAssessments("user-one", orgOne);
+  assert.ok(listing.data.some(item => item.id === created.id && item.task_count === 1 && item.completed_count === 0));
+  const audit = (await store.listAuditEvents("user-one", orgOne, { limit: 100 }))
+    .filter(item => ["req-compliance-create", "req-compliance-task-update"].includes(item.request_id));
+  assert.deepEqual(audit.map(item => item.action), ["compliance.task_updated", "compliance.assessment_created"]);
+});
