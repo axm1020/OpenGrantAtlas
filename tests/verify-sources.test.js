@@ -21,7 +21,8 @@ test("accepts only HTTPS hostnames on the default port", () => {
     "https://localhost",
     "https://metadata.google.internal",
     "https://example.org:8443",
-    "https://user:pass@example.org"
+    "https://user:pass@example.org",
+    "https://service.internal"
   ]) assert.throws(() => validateSourceUrl(url));
 });
 
