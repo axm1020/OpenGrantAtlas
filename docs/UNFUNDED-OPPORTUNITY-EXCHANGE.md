@@ -19,7 +19,10 @@ The exchange starts from verified, institution-submitted needs rather than exist
 - Need intake always stores `private`; a client cannot set `consortium` or `public` while submitting a need.
 - Only organization owners and admins may grant a separate consent for a specific need, scope, purpose, and expiry (maximum 366 days).
 - Consent grants and revocations are append-only, idempotent events. A later revocation supersedes an earlier grant; expired grants are inactive.
-- Consortium consent records a bounded audience organization list but does not itself create membership or expose data to recipients. Invitation acceptance and access controls remain separate release gates.
+- Consortium consent records a bounded audience organization list but does not itself create membership or expose data to recipients.
+- Source owners/admins may invite only organizations named in the current active consortium consent. Recipients must accept or decline through an owner/admin identity.
+- Invitations expire no later than their consent and within 30 days. Duplicate active invitations are rejected; invitation, response, and revocation events are append-only and idempotent.
+- Acceptance is not yet a data-access grant. The separate consent-aware shared-need query and RLS access layer must be deployed before any recipient can read the need.
 - Public graph results exclude private and consortium-only needs.
 - Network graph results may include consortium-shared needs only in a consent-controlled audience.
 - Evidence URLs must use HTTPS and include a SHA-256 content hash and explicit evidence type/review status.
@@ -30,7 +33,7 @@ The exchange starts from verified, institution-submitted needs rather than exist
 - Human verification is required before a candidate cluster becomes a program concept presented externally.
 - The current domain module is deterministic and does not call an LLM or external source.
 
-## Initial algorithm: need-cluster-v1
+## Initial algorithm: need-cluster-v2-multilingual-aliases
 
 For needs in the same category, a candidate pair is scored from:
 - Geography overlap: 20%.
@@ -53,11 +56,10 @@ The adjacent market already includes grant prospecting and lifecycle systems, co
 
 ## Release gates still required
 
-- PostgreSQL persistence and RLS for needs, evidence, sharing consent, partner capabilities, funder signals, and program concepts.
-- Authenticated tenant API and explicit sharing/withdrawal controls.
-- Consent and revocation tests, including no leakage across tenants.
-- Curator verification workflow for need evidence and public funder signals.
+- PostgreSQL persistence and RLS for partner capabilities, funder signals, and program concepts.
+- Consent-aware shared-need access and privacy-preserving cross-tenant graph queries, including no leakage across tenants.
+- Curator verification workflow for public funder signals.
 - Human review and explainability UI for cluster membership.
 - Calibrated clustering evaluation using independently reviewed cases.
 - Operational source refresh, retention, privacy, and deletion policies.
-- Partner invitation and acceptance workflows; no implicit consortium membership.
+- Partner invitation and acceptance workflows are implemented for consortium needs; consent-aware data access and no implicit membership remain separate gates.

@@ -309,13 +309,66 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
         const organizationId = req.headers["x-organization-id"];
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
+        const consortiumInviteCollection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations$/i);
+        const consortiumInviteRevoke = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations\/([0-9a-f-]{36})\/revoke$/i);
+        const consortiumInviteResponse = url.pathname.match(/^\/api\/consortium-invitations\/([0-9a-f-]{36})\/(accept|decline)$/i);
+        if (url.pathname === "/api/consortium-invitations" && req.method === "GET") {
+          const data = await postgresStore.listIncomingNeedConsortiumInvitations(principal.subject, organizationId, { limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100), offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000) });
+          return send(res, 200, { data, requestId });
+        }
+        if (consortiumInviteCollection && req.method === "GET") {
+          const data = await postgresStore.listNeedConsortiumInvitations(principal.subject, organizationId, consortiumInviteCollection[1], { limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100), offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000) });
+          return send(res, 200, { data, requestId });
+        }
+        if (consortiumInviteCollection && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const body = await readJson(req, 4_096);
+          const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.consentEventId !== "string" || !uuidPattern.test(body.consentEventId)
+            || typeof body.recipientOrganizationId !== "string" || !uuidPattern.test(body.recipientOrganizationId)) {
+            return send(res, 422, { error: "invalid_consortium_invitation", requestId });
+          }
+          const data = await postgresStore.inviteNeedConsortiumPartner(
+            principal.subject, organizationId, consortiumInviteCollection[1],
+            body.consentEventId, body.recipientOrganizationId, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        if (consortiumInviteResponse && req.method === "POST") {
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const data = await postgresStore.respondToNeedConsortiumInvitation(
+            principal.subject, organizationId, consortiumInviteResponse[1],
+            consortiumInviteResponse[2].toLowerCase() === "accept" ? "accepted" : "declined",
+            idempotencyKey, requestId
+          );
+          return send(res, 200, { data, requestId });
+        }
+        if (consortiumInviteRevoke && req.method === "POST") {
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const data = await postgresStore.revokeNeedConsortiumInvitation(
+            principal.subject, organizationId, consortiumInviteRevoke[1],
+            consortiumInviteRevoke[2], idempotencyKey, requestId
+          );
+          return send(res, 200, { data, requestId });
+        }
         const consentCollection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents$/i);
         const consentRevocation = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents\/(consortium|public)\/revoke$/i);
         if (consentCollection && req.method === "GET") {
@@ -349,7 +402,7 @@ const server = http.createServer(async (req, res) => {
             return send(res, 400, { error: "valid_idempotency_key_required", requestId });
           }
           const data = await postgresStore.revokeNeedSharingConsent(
-            principal.subject, organizationId, consentRevocation[1], consentRevocation[2], idempotencyKey, requestId
+            principal.subject, organizationId, consentRevocation[1], consentRevocation[2].toLowerCase(), idempotencyKey, requestId
           );
           return send(res, 200, { data, requestId });
         }
@@ -573,6 +626,12 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
+    if (error.code === "NEED_CONSORTIUM_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "consortium_consent_not_active", requestId });
+    if (error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "consortium_invitation_already_active", requestId });
+    if (error.code === "NEED_CONSORTIUM_INVITATION_NOT_FOUND") return send(res, 404, { error: "consortium_invitation_not_found", requestId });
+    if (error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_RESOLVED") return send(res, 409, { error: "consortium_invitation_already_resolved", requestId });
+    if (error.code === "NEED_CONSORTIUM_INVITATION_EXPIRED") return send(res, 409, { error: "consortium_invitation_expired", requestId });
+    if (error.code === "NEED_CONSORTIUM_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_NOT_FOUND") return send(res, 404, { error: "need_not_found", requestId });
     if (error.code === "NEED_NOT_SHAREABLE") return send(res, 409, { error: "need_not_shareable", requestId });
     if (error.code === "NEED_SHARING_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "need_sharing_consent_not_active", requestId });
@@ -590,6 +649,8 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
     if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
+    if (error.code === "42501") return send(res, 403, { error: "database_policy_denied", requestId });
+    if (error.code === "55000") return send(res, 409, { error: "resource_state_conflict", requestId });
     if (error.code === "23505") return send(res, 409, { error: "resource_conflict", requestId });
     if (error instanceof TypeError) return send(res, 400, { error: "invalid_request", requestId });
     if (error.status) return send(res, error.status, { error: error.message, requestId });

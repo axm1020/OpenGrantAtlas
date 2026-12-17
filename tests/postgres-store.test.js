@@ -138,6 +138,29 @@ test("need sharing consent migration is tenant-scoped, append-only, and owner/ad
   assert.doesNotMatch(grants, /UPDATE[^;]*need_sharing_consent_events/);
 });
 
+test("consortium invitation migration binds acceptance to current tenant consent and append-only events", async () => {
+  const sql = await readFile(resolve("db/migrations/016_need_consortium_invitations.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE need_consortium_invitation_events/);
+  assert.match(sql, /CREATE TABLE need_consortium_consent_current/);
+  assert.match(sql, /CREATE UNIQUE INDEX need_consortium_invitation_single_invite_idx/);
+  assert.match(sql, /CREATE TRIGGER need_sharing_consent_projection_refresh/);
+  assert.match(sql, /ALTER TABLE need_consortium_consent_current ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /CREATE TRIGGER need_consortium_invitation_events_immutable/);
+  assert.match(sql, /need_consortium_invitation_events_are_append_only/);
+  assert.match(sql, /ALTER TABLE need_consortium_invitation_events FORCE ROW LEVEL SECURITY/);
+  assert.match(sql, /SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION is_current_consortium_consent\(uuid, uuid, uuid\) FROM PUBLIC/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION is_current_consortium_consent_for_source\(uuid, uuid, uuid, uuid\) FROM PUBLIC/);
+  assert.match(sql, /app\.organization_id/);
+  assert.match(sql, /ANY\(c\.audience_organization_ids\)/);
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(grants, /GRANT SELECT, INSERT ON need_consortium_invitation_events TO opengrant_runtime/);
+  assert.match(grants, /GRANT EXECUTE ON FUNCTION is_current_consortium_consent_for_source\(uuid, uuid, uuid, uuid\) TO opengrant_runtime/);
+  assert.doesNotMatch(grants, /GRANT SELECT ON need_consortium_consent_current/);
+  assert.match(grants, /GRANT EXECUTE ON FUNCTION is_current_consortium_consent\(uuid, uuid, uuid\) TO opengrant_runtime/);
+  assert.doesNotMatch(grants, /UPDATE[^;]*need_consortium_invitation_events/);
+});
+
 test("database migration enforces tenant membership in row policies", async () => {
   const sql = await readFile(resolve("db/migrations/002_tenant_policy_hardening.sql"), "utf8");
   assert.match(sql, /projects_member_read[\s\S]*membership\.principal_id = current_setting\('app\.principal_id', true\)/);

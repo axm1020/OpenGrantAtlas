@@ -383,6 +383,101 @@ paths:
         '403': { description: Only an organization owner or admin may revoke sharing consent. }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: No active grant exists for the selected scope or idempotency key was reused. }
+  /api/needs/{needId}/consortium-invitations:
+    get:
+      tags: [Needs]
+      operationId: listNeedConsortiumInvitations
+      summary: List invitations sent for a tenant-owned need
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Current invitation state and consent validity for each invited partner. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may inspect invitations. }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Needs]
+      operationId: inviteNeedConsortiumPartner
+      summary: Invite a named organization under an active consortium consent
+      description: Requires an active consortium consent that explicitly includes the recipient organization. Invitations expire no later than the consent and within 30 days.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consentEventId, recipientOrganizationId]
+              properties:
+                consentEventId: { type: string, format: uuid }
+                recipientOrganizationId: { type: string, format: uuid }
+      responses:
+        '201': { description: Invitation created. }
+        '200': { description: Idempotent replay of the invitation. }
+        '400': { description: Invalid request or idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may invite partners. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Consent is inactive, recipient is not in its audience, or an active invitation already exists.' }
+        '422': { description: Invalid invitation payload. }
+  /api/consortium-invitations:
+    get:
+      tags: [Needs]
+      operationId: listIncomingNeedConsortiumInvitations
+      summary: List consortium invitations addressed to the authenticated organization
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Incoming invitation state and current consent validity. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may inspect invitations. }
+  /api/consortium-invitations/{invitationId}/{decision}:
+    post:
+      tags: [Needs]
+      operationId: respondToNeedConsortiumInvitation
+      summary: Accept or decline a consortium invitation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: decision, in: path, required: true, schema: { type: string, enum: [accept, decline] } }
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Invitation response recorded or replayed. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Only a recipient organization owner or admin may respond. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Invitation expired, already resolved, or source consent is no longer active.' }
+  /api/needs/{needId}/consortium-invitations/{invitationId}/revoke:
+    post:
+      tags: [Needs]
+      operationId: revokeNeedConsortiumInvitation
+      summary: Revoke a specific consortium invitation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Invitation revoked or idempotent replay returned. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Only the source organization owner or admin may revoke an invitation. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Invitation is already resolved or idempotency key was reused. }
   /api/needs:
     get:
       tags: [Needs]
