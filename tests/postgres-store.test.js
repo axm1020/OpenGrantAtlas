@@ -14,6 +14,9 @@ function fakePool({ role = "editor", failOperation = false } = {}) {
         if (failOperation) throw new Error("simulated_write_failure");
         return { rows: [{ id: "project-1", name: values[2] }] };
       }
+      if (sql.startsWith("INSERT INTO match_runs")) {
+        return { rows: [{ id: "run-1", algorithm_version: values[2], input_fingerprint: values[3], catalogue_fingerprint: values[4] }] };
+      }
       if (sql === "COMMIT" || sql === "ROLLBACK" || sql === "BEGIN") return { rows: [] };
       if (sql.startsWith("SELECT set_config")) return { rows: [] };
       return { rows: [] };
@@ -100,4 +103,19 @@ test("database migration enforces tenant membership in row policies", async () =
   assert.match(sql, /projects_member_insert[\s\S]*membership\.role IN \('owner', 'admin', 'editor'\)/);
   assert.match(sql, /projects_admin_delete[\s\S]*membership\.role IN \('owner', 'admin'\)/);
   assert.match(sql, /match_runs_member_insert[\s\S]*created_by = current_setting\('app\.principal_id', true\)/);
+});
+
+test("persists immutable match history with both project and catalogue fingerprints", async () => {
+  const pool = fakePool({ role: "editor" });
+  const store = new PostgresStore(pool);
+  const run = await store.recordMatchRun("principal-1", org, "123e4567-e89b-42d3-a456-426614174001", {
+    algorithmVersion: "matching-v1",
+    inputFingerprint: "a".repeat(64),
+    catalogueFingerprint: "b".repeat(64),
+    results: [{ opportunity: { id: "grant-1" }, match: { score: 82 } }]
+  });
+  assert.equal(run.id, "run-1");
+  const insert = pool.calls.find(call => call.sql.startsWith("INSERT INTO match_runs"));
+  assert.equal(insert.values[3], "a".repeat(64));
+  assert.equal(insert.values[4], "b".repeat(64));
 });
