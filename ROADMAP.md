@@ -45,6 +45,7 @@ This roadmap describes implementation status in the repository, not a promise of
 - [ ] Add partner capability discovery, invitations, acceptance, and conflict-of-interest declarations.
 - [ ] Persist and govern funding signals from official public sources with versioned snapshots and review.
 - [ ] Add human review UI for candidate clusters and draft program concepts.
+- [x] Add curated Arabic, English, and Turkish category/capability alias normalization (`need-cluster-v2`); general translation and semantic equivalence remain out of scope.
 - [ ] Evaluate clustering precision/recall on a reviewed multilingual benchmark before enabling automated recommendations.
 - [ ] Validate market demand with funders, public agencies, universities, delivery organizations, and beneficiaries.
 
