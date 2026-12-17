@@ -1,7 +1,6 @@
 -- OpenGrant Atlas PostgreSQL foundation.
 -- Apply with a migration runner; this file is not executed by the JSON-backed app.
 
-BEGIN;
 
 CREATE TABLE organizations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
