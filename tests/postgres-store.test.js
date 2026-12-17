@@ -141,6 +141,9 @@ test("need sharing consent migration is tenant-scoped, append-only, and owner/ad
 test("consortium invitation migration binds acceptance to current tenant consent and append-only events", async () => {
   const sql = await readFile(resolve("db/migrations/016_need_consortium_invitations.sql"), "utf8");
   assert.match(sql, /CREATE TABLE need_consortium_invitation_events/);
+  assert.match(sql, /CREATE TABLE need_consortium_consent_current/);
+  assert.match(sql, /CREATE TRIGGER need_sharing_consent_projection_refresh/);
+  assert.match(sql, /ALTER TABLE need_consortium_consent_current ENABLE ROW LEVEL SECURITY/);
   assert.match(sql, /CREATE TRIGGER need_consortium_invitation_events_immutable/);
   assert.match(sql, /need_consortium_invitation_events_are_append_only/);
   assert.match(sql, /ALTER TABLE need_consortium_invitation_events FORCE ROW LEVEL SECURITY/);
@@ -149,6 +152,7 @@ test("consortium invitation migration binds acceptance to current tenant consent
   assert.match(sql, /nullif\(current_setting\('app\.organization_id', true\), ''\)::uuid = ANY\(c\.audience_organization_ids\)/);
   const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
   assert.match(grants, /GRANT SELECT, INSERT ON need_consortium_invitation_events TO opengrant_runtime/);
+  assert.match(grants, /GRANT SELECT ON need_consortium_consent_current TO opengrant_runtime/);
   assert.match(grants, /GRANT EXECUTE ON FUNCTION is_current_consortium_consent\(uuid, uuid, uuid\) TO opengrant_runtime/);
   assert.doesNotMatch(grants, /UPDATE[^;]*need_consortium_invitation_events/);
 });
