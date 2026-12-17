@@ -4,7 +4,6 @@ import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
-import { performance } from "node:perf_hooks";
 import { scoreOpportunity } from "./matching.js";
 import { validateProject, validateOpportunity } from "./validation.js";
 import { OpportunityStore } from "./store.js";
@@ -17,6 +16,7 @@ import { getSourceReviewSummary } from "./source-review-summary.js";
 import { getSourceReviewSnapshot } from "./source-review-snapshot.js";
 import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
 import { parseTrustedProxyIps, resolveClientIp } from "./client-ip.js";
+import { createFixedWindowRateLimiter } from "./rate-limit.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
@@ -60,38 +60,10 @@ function queryInteger(value, fallback, min, max) {
 }
 
 const mime = { ".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".json":"application/json; charset=utf-8", ".svg":"image/svg+xml" };
-const buckets = new Map();
-const WINDOW_MS = 60_000;
-const LIMIT = 60;
-const MAX_BUCKETS = 10_000;
-
-function rateLimitRetryAfter(ip) {
-  const now = performance.now();
-  const entry = buckets.get(ip);
-  if (entry && now - entry.start < WINDOW_MS) {
-    entry.count += 1;
-    return entry.count > LIMIT
-      ? Math.max(1, Math.ceil((entry.start + WINDOW_MS - now) / 1_000))
-      : 0;
-  }
-
-  if (entry) buckets.delete(ip);
-  if (buckets.size >= MAX_BUCKETS) {
-    let earliestExpiry = Number.POSITIVE_INFINITY;
-    for (const [key, value] of buckets) {
-      const expiresAt = value.start + WINDOW_MS;
-      if (expiresAt <= now) buckets.delete(key);
-      else earliestExpiry = Math.min(earliestExpiry, expiresAt);
-    }
-    // Fail closed rather than evicting an active bucket and allowing limit bypass.
-    if (buckets.size >= MAX_BUCKETS) {
-      return Math.max(1, Math.ceil((earliestExpiry - now) / 1_000));
-    }
-  }
-
-  buckets.set(ip, { start: now, count: 1 });
-  return 0;
-}
+// API traffic has a deliberately separate budget from static assets so a page
+// loading its JS/CSS/images cannot consume the caller's API allowance.
+const apiRateLimiter = createFixedWindowRateLimiter({ windowMs: 60_000, limit: 60, maxBuckets: 10_000 });
+const staticRateLimiter = createFixedWindowRateLimiter({ windowMs: 60_000, limit: 300, maxBuckets: 10_000 });
 function send(res, status, payload, extra = {}) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
@@ -134,7 +106,8 @@ const server = http.createServer(async (req, res) => {
   const requestId = randomUUID();
   res.setHeader("x-request-id", requestId);
   const ip = resolveClientIp(req.socket.remoteAddress, req.headers["x-forwarded-for"], trustedProxyIps);
-  const retryAfter = rateLimitRetryAfter(ip);
+  const isApiRequest = typeof req.url === "string" && req.url.startsWith("/api/");
+  const retryAfter = (isApiRequest ? apiRateLimiter : staticRateLimiter).consume(ip);
   if (retryAfter) return send(res, 429, { error: "rate_limit_exceeded", requestId }, { "retry-after": String(retryAfter) });
 
   let url;
