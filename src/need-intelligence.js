@@ -43,9 +43,11 @@ function validEvidence(evidence) {
   if (!isRecord(evidence)) return false;
   try {
     const url = new URL(evidence.sourceUrl);
+    const observedAtValid = evidence.observedAt == null
+      || (typeof evidence.observedAt === "string" && Number.isFinite(Date.parse(evidence.observedAt)));
     return url.protocol === "https:" && SHA256.test(evidence.contentHash || "")
       && ["official", "research", "first_party", "other"].includes(evidence.sourceType)
-      && ["pending", "verified", "disputed", "rejected"].includes(evidence.reviewStatus);
+      && observedAtValid;
   } catch {
     return false;
   }
@@ -64,6 +66,9 @@ export function validateNeedSubmission(input = {}) {
   const geographies = Array.isArray(input.geographies) ? [...new Set(input.geographies.map(x => cleanText(x).toUpperCase()))] : [];
   const requestedCapabilities = Array.isArray(input.requestedCapabilities)
     ? uniqueStrings(input.requestedCapabilities) : [];
+  if (input.requestedCapabilities !== undefined && !Array.isArray(input.requestedCapabilities)) {
+    errors.push("requested_capabilities_must_be_array");
+  }
   const sharingScope = input.sharingScope ?? "private";
   const urgency = input.urgency ?? 3;
   const beneficiaryEstimate = input.beneficiaryEstimate ?? null;
