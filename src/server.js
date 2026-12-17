@@ -132,6 +132,9 @@ const server = http.createServer(async (req, res) => {
           const page = await postgresStore.listOpportunities({
             query: url.searchParams.get("q") || "",
             status: url.searchParams.get("status") || "",
+            verification: url.searchParams.get("verification") || "",
+            sourceHealth: url.searchParams.get("sourceHealth") || "",
+            applicantType: url.searchParams.get("applicantType") || "",
             limit: queryInteger(url.searchParams.get("limit"), 25, 1, 100),
             offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
           });
