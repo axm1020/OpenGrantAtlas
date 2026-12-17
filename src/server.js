@@ -177,12 +177,13 @@ const server = http.createServer(async (req, res) => {
           const data = await listSourceReviewQueue(postgresStore.pool, { limit, offset });
           return send(res, 200, { data, count: data.length, limit, offset, requestId });
         }
-        const reviewPath = /^\\/api\\/source-reviews\\/([^/]+)\\/decision$/.exec(url.pathname);
-        if (req.method === "POST" && reviewPath) {
+        const reviewParts = url.pathname.split("/").filter(Boolean);
+        if (req.method === "POST" && reviewParts.length === 4 &&
+            reviewParts[0] === "api" && reviewParts[1] === "source-reviews" && reviewParts[3] === "decision") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
             return send(res, 415, { error: "application_json_required", requestId });
           }
-          const opportunityId = decodeURIComponent(reviewPath[1]);
+          const opportunityId = decodeURIComponent(reviewParts[2]);
           const body = await readJson(req, 8_192);
           const result = await decideSourceReview(postgresStore.pool, {
             opportunityId,
