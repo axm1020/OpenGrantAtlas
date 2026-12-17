@@ -145,3 +145,6 @@ The allowlisted curator API uses `DATABASE_REVIEW_URL` and the non-login `opengr
 
 
 `GET /api/source-reviews/:id/snapshots/:snapshotId` retrieves a single immutable source snapshot only when its `opportunity_id` matches the requested opportunity. It returns snapshot provenance and stored extracted content through the read-only reviewer role. A missing or cross-opportunity snapshot returns the same 404 response, avoiding resource-existence disclosure. Snapshot contents remain untrusted data and must not be rendered as executable HTML.
+
+
+Curator decision requests include `expectedSnapshotId`, the immutable source snapshot ID shown when the reviewer opened the queue item. While holding the opportunity row lock, the API compares that value with the latest stored snapshot. A mismatch returns HTTP 409 (`source_snapshot_changed`) and rolls back without inserting a review event or changing review state. Clients must reload the queue and inspect the new snapshot before submitting another decision. The CLI remains available for controlled administrative operations without this browser-staleness precondition.

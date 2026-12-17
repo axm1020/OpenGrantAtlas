@@ -43,6 +43,7 @@ Open http://localhost:4173.
 - `GET /api/source-reviews` — list pending source-review items for allowlisted OIDC curators.
 - `GET /api/source-reviews/:id/history` — read paginated, append-only curator decisions with immutable source snapshot provenance.
 - `GET /api/source-reviews/:id/snapshots/:snapshotId` — inspect the exact immutable source snapshot linked to a review, restricted to that opportunity.
+- Curator decisions must include `expectedSnapshotId` from the queue item; stale evidence returns HTTP 409 and requires reloading the queue before deciding.
 - `GET /api/source-reviews/summary` — curator-only operational totals for pending reviews, overdue work, source health, verification freshness, and review reasons.
 - Curator queue filters: `reason`, `sourceHealth`, `verification`, and `q` (2–120 characters); the response count uses the same filters as the result page.\n- `POST /api/source-reviews/:id/decision` — record a `reviewed`, `dismissed`, or `reopened` decision with notes and verified OIDC subject.
 

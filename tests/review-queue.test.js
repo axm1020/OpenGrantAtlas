@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { countSourceReviewQueue, decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
 
-function reviewPool({ status = "pending", found = true } = {}) {
+function reviewPool({ status = "pending", found = true, snapshotId = "snapshot-1" } = {}) {
   const calls = [];
   const client = {
     async query(sql, params = []) {
@@ -10,7 +10,7 @@ function reviewPool({ status = "pending", found = true } = {}) {
       if (sql.includes("SELECT id, source_review_status")) {
         return { rows: found ? [{ id: "opp-1", source_review_status: status, source_review_reason: "source_changed" }] : [] };
       }
-      if (sql.includes("SELECT id FROM opportunity_snapshots")) return { rows: [{ id: "snapshot-1" }] };
+      if (sql.includes("SELECT id FROM opportunity_snapshots")) return { rows: [{ id: snapshotId }] };
       return { rows: [] };
     },
     release() { calls.push({ sql: "RELEASE", params: [] }); }
@@ -120,4 +120,31 @@ test("curator queue rejects unsupported filter values and unbounded search terms
   await assert.rejects(() => countSourceReviewQueue(pool, { verification: "approved" }), /Invalid verification/);
   await assert.rejects(() => listSourceReviewQueue(pool, { reason: "source changed; DROP TABLE opportunities" }), /Invalid source review reason/);
   await assert.rejects(() => listSourceReviewQueue(pool, { q: "x" }), /2-120 characters/);
+});
+
+test("rejects a curator decision when the official source snapshot changed after the review was opened", async () => {
+  const latestSnapshotId = "123e4567-e89b-42d3-a456-426614174000";
+  const { pool, calls } = reviewPool({ snapshotId: latestSnapshotId });
+  await assert.rejects(() => decideSourceReview(pool, {
+    opportunityId: "opp-1",
+    reviewer: "curator",
+    decision: "reviewed",
+    notes: "Reviewed the previously loaded source evidence.",
+    expectedSnapshotId: "123e4567-e89b-42d3-a456-426614174001"
+  }), error => error.code === "SOURCE_SNAPSHOT_CHANGED");
+  assert.ok(calls.some(call => call.sql === "ROLLBACK"));
+  assert.ok(!calls.some(call => call.sql.includes("INSERT INTO opportunity_review_events")));
+  assert.ok(!calls.some(call => call.sql.includes("UPDATE opportunities")));
+});
+
+test("validates the expected immutable source snapshot identifier", async () => {
+  const { pool, calls } = reviewPool();
+  await assert.rejects(() => decideSourceReview(pool, {
+    opportunityId: "opp-1",
+    reviewer: "curator",
+    decision: "reviewed",
+    notes: "Review notes",
+    expectedSnapshotId: "not-a-uuid"
+  }), /Expected source snapshot ID must be a UUID/);
+  assert.equal(calls.length, 0);
 });
