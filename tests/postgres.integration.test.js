@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { PostgresStore } from "../src/postgres-store.js";
 import { importCatalogue } from "../src/import-catalogue.js";
 import { verifyDueSources } from "../src/verify-sources.js";
+import { decideSourceReview, listSourceReviewQueue } from "../src/review-queue.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -428,4 +429,59 @@ test("database trigger rejects a broken audit sequence or previous hash", { skip
   } finally {
     client.release();
   }
+});
+
+
+test("human source review queue is auditable and never silently verifies catalogue facts", { skip: !enabled }, async () => {
+  const selected = await admin.query(
+    "SELECT id, verification_status FROM opportunities ORDER BY id LIMIT 1"
+  );
+  const opportunity = selected.rows[0];
+  await monitorPool.query(
+    `UPDATE opportunities
+        SET source_review_status = 'pending',
+            source_review_reason = 'source_changed',
+            source_reviewed_by = NULL,
+            source_reviewed_at = NULL,
+            source_review_notes = ''
+      WHERE id = $1`,
+    [opportunity.id]
+  );
+  const queue = await listSourceReviewQueue(admin, { limit: 10 });
+  assert.ok(queue.some(item => item.id === opportunity.id));
+  const decision = await decideSourceReview(admin, {
+    opportunityId: opportunity.id,
+    reviewer: "integration-curator",
+    decision: "reviewed",
+    notes: "Compared the official source snapshot and recorded the review outcome."
+  });
+  assert.equal(decision.status, "reviewed");
+  const persisted = await admin.query(
+    `SELECT source_review_status, source_reviewed_by, source_reviewed_at,
+            source_review_notes, verification_status
+       FROM opportunities WHERE id = $1`,
+    [opportunity.id]
+  );
+  assert.equal(persisted.rows[0].source_review_status, "reviewed");
+  assert.equal(persisted.rows[0].source_reviewed_by, "integration-curator");
+  assert.ok(persisted.rows[0].source_reviewed_at);
+  assert.equal(persisted.rows[0].source_review_notes, "Compared the official source snapshot and recorded the review outcome.");
+  assert.equal(persisted.rows[0].verification_status, opportunity.verification_status,
+    "a workflow review decision must not promote factual verification");
+  const events = await admin.query(
+    "SELECT decision, reviewer, source_snapshot_id FROM opportunity_review_events WHERE opportunity_id = $1",
+    [opportunity.id]
+  );
+  assert.equal(events.rows.length, 1);
+  assert.equal(events.rows[0].decision, "reviewed");
+  assert.equal(events.rows[0].reviewer, "integration-curator");
+  assert.ok(events.rows[0].source_snapshot_id);
+  await assert.rejects(
+    () => admin.query("UPDATE opportunity_review_events SET notes = 'tampered' WHERE opportunity_id = $1", [opportunity.id]),
+    /opportunity_review_events_are_append_only/
+  );
+  await assert.rejects(
+    () => admin.query("DELETE FROM opportunity_review_events WHERE opportunity_id = $1", [opportunity.id]),
+    /opportunity_review_events_are_append_only/
+  );
 });
