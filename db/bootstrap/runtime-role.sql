@@ -39,6 +39,7 @@ GRANT SELECT, INSERT, UPDATE (title, problem_statement, category, geographies,
   ON unfunded_needs TO opengrant_runtime;
 GRANT SELECT, INSERT ON need_evidence TO opengrant_runtime;
 GRANT SELECT, INSERT ON need_sharing_consent_events TO opengrant_runtime;
+GRANT SELECT, INSERT ON need_consortium_invitation_events TO opengrant_runtime;
 GRANT SELECT, INSERT ON organization_capabilities TO opengrant_runtime;
 GRANT UPDATE (description, capability_tags, sectors, geographies,
   availability_status, sharing_scope, evidence_url, evidence_hash, updated_at)
