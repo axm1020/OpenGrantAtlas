@@ -13,7 +13,15 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
 const safeSource = value => {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" ? url.href : null;
+    const hostname = url.hostname.toLowerCase();
+    const reservedSuffixes = [".localhost", ".local", ".internal", ".test", ".invalid", ".example", ".onion"];
+    const ipLiteral = /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(hostname) || hostname.startsWith("[");
+    if (url.protocol !== "https:" || url.username || url.password ||
+        (url.port && url.port !== "443") || ipLiteral ||
+        hostname === "localhost" || reservedSuffixes.some(suffix => hostname.endsWith(suffix))) {
+      return null;
+    }
+    return url.href;
   } catch {
     return null;
   }
