@@ -648,6 +648,14 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
   assert.equal(loaded.tasks.length, 1);
   assert.equal(loaded.tasks[0].status, "not_assessed");
   assert.equal(loaded.tasks[0].version, 1);
+  await assert.rejects(
+    () => runtime.query("UPDATE compliance_assessments SET scope_status = 'tampered' WHERE id = $1", [created.id]),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("UPDATE compliance_tasks SET title = 'tampered' WHERE id = $1", [loaded.tasks[0].id]),
+    /permission denied/
+  );
 
   const updated = await store.updateComplianceTask("user-one", orgOne, created.id, loaded.tasks[0].id, {
     status: "in_progress",
