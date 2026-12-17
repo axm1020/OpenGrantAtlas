@@ -13,6 +13,7 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Database row-level security policies and least-privilege runtime role bootstrap.
 - [x] Checksummed, advisory-locked, transactional migration runner.
 - [x] Project and catalogue fingerprints for persisted match runs.
+- [x] Tenant audit timeline with transactional, hash-chained append-only events.
 - [x] Unit, contract, and HTTP process-level tests added to CI.
 
 ## Next release gate — required before production tenant data
@@ -21,7 +22,7 @@ This roadmap describes implementation status in the repository, not a promise of
 2. Apply migrations to a disposable PostgreSQL instance and run real cross-tenant isolation tests.
 3. Provision OIDC issuer/audience/JWKS and a first organization owner through a controlled bootstrap procedure.
 4. Verify runtime grants with a non-owner, non-superuser, non-BYPASSRLS database login.
-5. Add append-only audit events for project, evidence, and match operations.
+5. Validate audit-chain continuity and immutable trigger behavior against a real PostgreSQL instance.
 6. Add backup/restore drills and database connection/timeout monitoring.
 7. Move the opportunity catalogue from JSON into PostgreSQL and validate migration parity.
 
