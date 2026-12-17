@@ -194,11 +194,11 @@ export class PostgresStore {
     return this.withTenant(principalId, organizationId, "write", async client => {
       const result = await client.query(
         `INSERT INTO match_runs
-          (organization_id, project_id, algorithm_version, input_fingerprint, results, created_by)
-         VALUES ($1,$2,$3,$4,$5::jsonb,$6)
-         RETURNING id, project_id, algorithm_version, input_fingerprint, created_at`,
+          (organization_id, project_id, algorithm_version, input_fingerprint, catalogue_fingerprint, results, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7)
+         RETURNING id, project_id, algorithm_version, input_fingerprint, catalogue_fingerprint, created_at`,
         [organizationId, projectId, record.algorithmVersion, record.inputFingerprint,
-          JSON.stringify(record.results), principalId]
+          record.catalogueFingerprint, JSON.stringify(record.results), principalId]
       );
       return result.rows[0];
     });
