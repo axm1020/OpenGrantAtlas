@@ -249,8 +249,8 @@ export class PostgresStore {
           AND ($3 = '' OR opportunity.verification_status = $3)
           AND ($4 = '' OR opportunity.source_health_status = $4)
           AND ($5 = '' OR opportunity.applicant_types @> ARRAY[$5]::text[])
-          AND ($6::date IS NULL OR opportunity.deadline_at >= $6::date)
-          AND ($7::date IS NULL OR opportunity.deadline_at < ($7::date + INTERVAL '1 day'))`;
+          AND ($6::date IS NULL OR opportunity.deadline_at >= ($6::date::timestamp AT TIME ZONE 'UTC'))
+          AND ($7::date IS NULL OR opportunity.deadline_at < (($7::date + INTERVAL '1 day')::timestamp AT TIME ZONE 'UTC'))`;
     const [page, total] = await Promise.all([
       this.pool.query(
         `${OPPORTUNITY_SELECT} ${filters}
