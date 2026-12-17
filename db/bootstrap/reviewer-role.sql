@@ -12,6 +12,8 @@ END
 $bootstrap$;
 
 GRANT USAGE ON SCHEMA public TO opengrant_reviewer;
+-- Needed to evaluate tenant-member RLS predicates while curator-only policies grant review access.
+GRANT SELECT ON organization_memberships TO opengrant_reviewer;
 GRANT SELECT ON opportunities, opportunity_snapshots TO opengrant_reviewer;
 GRANT UPDATE (
   source_review_status,
