@@ -1,5 +1,10 @@
 -- Link existing tenant-owned project evidence to compliance tasks with review provenance.
 ALTER TABLE project_evidence ADD CONSTRAINT project_evidence_org_id_unique UNIQUE (organization_id, id);
+-- The task identity is globally unique, but PostgreSQL requires an exact unique
+-- key for the tenant-scoped composite foreign key used below.
+ALTER TABLE compliance_tasks
+  ADD CONSTRAINT compliance_tasks_org_assessment_id_unique
+  UNIQUE (organization_id, assessment_id, id);
 CREATE TABLE compliance_task_evidence (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid NOT NULL,
