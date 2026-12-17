@@ -19,11 +19,25 @@ const storageDriver = process.env.STORAGE_DRIVER || "json";
 if (!["json", "postgres"].includes(storageDriver)) throw new Error("STORAGE_DRIVER must be json or postgres");
 const postgresStore = storageDriver === "postgres" ? new PostgresStore(createPostgresPool()) : null;
 const verifyAccessToken = postgresStore ? createOidcVerifier() : null;
-await store.init();
-const seed = JSON.parse(await readFile(seedPath, "utf8"));
-for (const item of seed) {
-  const checked = validateOpportunity(item);
-  if (checked.ok && !(await store.get(checked.value.id))) await store.upsert(checked.value);
+if (storageDriver === "json") {
+  await store.init();
+  const seed = JSON.parse(await readFile(seedPath, "utf8"));
+  for (const item of seed) {
+    const checked = validateOpportunity(item);
+    if (checked.ok && !(await store.get(checked.value.id))) await store.upsert(checked.value);
+  }
+}
+
+async function listCatalogue() {
+  return storageDriver === "postgres"
+    ? postgresStore.listAllOpportunities()
+    : store.list();
+}
+
+function queryInteger(value, fallback, min, max) {
+  if (value === null || !/^-?\\d+$/.test(value.trim())) return fallback;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 }
 
 const mime = { ".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".json":"application/json; charset=utf-8", ".svg":"image/svg+xml" };
@@ -110,19 +124,30 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { status: "ready", storage: storageDriver, requestId });
       }
       if (req.method === "GET" && url.pathname === "/api/opportunities") {
+        if (storageDriver === "postgres") {
+          const page = await postgresStore.listOpportunities({
+            query: url.searchParams.get("q") || "",
+            status: url.searchParams.get("status") || "",
+            limit: queryInteger(url.searchParams.get("limit"), 25, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+          });
+          return send(res, 200, { ...page, requestId });
+        }
         const items = await store.list();
         return send(res, 200, { ...queryOpportunities(items, url.searchParams), requestId });
       }
       if (req.method === "GET" && url.pathname.startsWith("/api/opportunities/")) {
         const id = decodeURIComponent(url.pathname.slice("/api/opportunities/".length));
-        const item = await store.get(id);
+        const item = storageDriver === "postgres"
+          ? await postgresStore.getOpportunity(id)
+          : await store.get(id);
         return item ? send(res, 200, { data: item, requestId }) : send(res, 404, { error: "not_found", requestId });
       }
       if (req.method === "POST" && url.pathname === "/api/match") {
         if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
         const parsed = validateProject(await readJson(req));
         if (!parsed.ok) return send(res, 422, { error: "validation_failed", details: parsed.errors, requestId });
-        const items = await store.list();
+        const items = await listCatalogue();
         const rows = items.map(opportunity => ({ opportunity, match: scoreOpportunity(parsed.value, opportunity) }))
           .sort((a, b) => b.match.score - a.match.score);
         return send(res, 200, { data: rows, count: rows.length, requestId });
@@ -187,7 +212,7 @@ const server = http.createServer(async (req, res) => {
             licenseSpdx: project.license_spdx,
             evidence: evidence.map(item => ({ type: item.evidence_type, title: item.title, reference: item.reference_url }))
           };
-          const opportunities = await store.list();
+          const opportunities = await listCatalogue();
           const matches = opportunities.map(opportunity => ({
             opportunity,
             match: scoreOpportunity(projectInput, opportunity)
