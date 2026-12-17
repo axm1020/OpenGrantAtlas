@@ -336,9 +336,9 @@ test("project, evidence, and matching mutations append ordered tenant audit even
 });
 
 test("audit records are hash-linked, readable only in tenant context, and immutable", { skip: !enabled }, async () => {
-  const events = await store.listAuditEvents("user-one", orgOne);
-  assert.equal(events.length, 1);
-  const event = events[0];
+  const events = (await store.listAuditEvents("user-one", orgOne))
+    .sort((left, right) => Number(left.sequence_no) - Number(right.sequence_no));
+  assert.ok(events.length >= 1);
   const canonical = value => {
     if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
     if (value && typeof value === "object") {
@@ -346,21 +346,27 @@ test("audit records are hash-linked, readable only in tenant context, and immuta
     }
     return JSON.stringify(value);
   };
-  const expected = createHash("sha256").update(canonical({
-    organizationId: orgOne,
-    sequence: String(event.sequence_no),
-    principalId: event.actor_principal_id,
-    action: event.action,
-    resourceType: event.resource_type,
-    resourceId: event.resource_id,
-    requestId: event.request_id,
-    payload: event.payload,
-    previousHash: event.previous_hash,
-    occurredAt: event.occurred_at.toISOString()
-  })).digest("hex");
-  assert.equal(event.event_hash, expected);
-  assert.equal(event.sequence_no, "1");
+  let previousHash = null;
+  for (const [index, event] of events.entries()) {
+    assert.equal(event.sequence_no, String(index + 1));
+    assert.equal(event.previous_hash, previousHash);
+    const expected = createHash("sha256").update(canonical({
+      organizationId: orgOne,
+      sequence: String(event.sequence_no),
+      principalId: event.actor_principal_id,
+      action: event.action,
+      resourceType: event.resource_type,
+      resourceId: event.resource_id,
+      requestId: event.request_id,
+      payload: event.payload,
+      previousHash: event.previous_hash,
+      occurredAt: event.occurred_at.toISOString()
+    })).digest("hex");
+    assert.equal(event.event_hash, expected);
+    previousHash = event.event_hash;
+  }
 
+  const event = events[0];
   await assert.rejects(
     () => runtime.query("UPDATE audit_events SET action = 'tampered' WHERE id = $1", [event.id]),
     error => error.code === "42501"
