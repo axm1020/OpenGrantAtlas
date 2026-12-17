@@ -35,7 +35,7 @@ GRANT UPDATE (review_status, reviewed_by, reviewed_at, review_note) ON complianc
 -- Demand-side intelligence records remain tenant-scoped and append evidence provenance.
 GRANT SELECT, INSERT, UPDATE (title, problem_statement, category, geographies,
   requested_capabilities, urgency, beneficiary_estimate, budget_currency,
-  budget_min, budget_max, budget_basis, sharing_scope, status, updated_at)
+  budget_min, budget_max, budget_basis, status, updated_at)
   ON unfunded_needs TO opengrant_runtime;
 GRANT SELECT, INSERT ON need_evidence TO opengrant_runtime;
 GRANT SELECT, INSERT ON need_sharing_consent_events TO opengrant_runtime;
