@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+async function freePort() {
+  const probe = createServer();
+  await new Promise((resolve, reject) => {
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", resolve);
+  });
+  const port = probe.address().port;
+  await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
+test("HTTP API exposes health, bounded search, matching, and safe tenant-mode gating", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "opengrant-http-"));
+  const port = await freePort();
+  const child = spawn(process.execPath, ["src/server.js"], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      PORT: String(port),
+      STORAGE_DRIVER: "json",
+      OPPORTUNITIES_DATA_FILE: join(directory, "runtime", "opportunities.json")
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`server_start_timeout: ${stderr}`)), 12_000);
+      const inspect = () => {
+        if (stdout.includes("OpenGrant Atlas listening")) {
+          clearTimeout(timeout);
+          resolve();
+        }
+      };
+      child.stdout.on("data", inspect);
+      child.once("error", error => { clearTimeout(timeout); reject(error); });
+      child.once("exit", code => {
+        clearTimeout(timeout);
+        reject(new Error(`server_exited_early_${code}: ${stderr}`));
+      });
+      inspect();
+    });
+
+    const base = `http://127.0.0.1:${port}`;
+    const health = await fetch(`${base}/api/health`);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).status, "ok");
+    assert.ok(health.headers.get("x-request-id"));
+
+    const listing = await fetch(`${base}/api/opportunities?limit=1&offset=0`);
+    const page = await listing.json();
+    assert.equal(listing.status, 200);
+    assert.equal(page.data.length, 1);
+    assert.ok(page.count >= 1);
+    assert.equal(page.limit, 1);
+
+    const match = await fetch(`${base}/api/match`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        themes: ["open-source", "privacy"],
+        applicantType: "company",
+        openSource: true,
+        licenseSpdx: "AGPL-3.0-or-later",
+        evidence: [{ type: "demo", reference: "https://example.org/demo" }]
+      })
+    });
+    assert.equal(match.status, 200);
+    assert.ok(Array.isArray((await match.json()).data));
+
+    const tenant = await fetch(`${base}/api/projects`);
+    assert.equal(tenant.status, 503);
+
+    const badJson = await fetch(`${base}/api/match`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{invalid"
+    });
+    assert.equal(badJson.status, 400);
+
+    const homepage = await fetch(base);
+    assert.equal(homepage.status, 200);
+    assert.match(await homepage.text(), /OpenGrant Atlas/);
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise(resolve => {
+      if (child.exitCode !== null) return resolve();
+      child.once("exit", resolve);
+      setTimeout(resolve, 2_000);
+    });
+    await rm(directory, { recursive: true, force: true });
+  }
+});
