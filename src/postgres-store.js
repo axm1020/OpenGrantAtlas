@@ -223,28 +223,34 @@ export class PostgresStore {
     }
   }
 
-  async listOpportunities({ query = "", status = "", limit = 25, offset = 0 } = {}) {
+  async listOpportunities({ query = "", status = "", verification = "", sourceHealth = "", applicantType = "", limit = 25, offset = 0 } = {}) {
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 25;
     const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     const q = String(query).trim().slice(0, 120);
     const state = String(status).trim().slice(0, 40);
+    const verified = String(verification).trim().slice(0, 40);
+    const health = String(sourceHealth).trim().slice(0, 40);
+    const applicant = String(applicantType).trim().slice(0, 40);
     const filters = `WHERE ($1 = '' OR (opportunity.name || ' ' || opportunity.summary || ' ' ||
             coalesce(funder.name, '') || ' ' || opportunity.source_note || ' ' ||
             array_to_string(opportunity.themes, ' ')) ILIKE '%' || $1 || '%')
-          AND ($2 = '' OR opportunity.status = $2 OR opportunity.source_status_label = $2)`;
+          AND ($2 = '' OR opportunity.status = $2 OR opportunity.source_status_label = $2)
+          AND ($3 = '' OR opportunity.verification_status = $3)
+          AND ($4 = '' OR opportunity.source_health_status = $4)
+          AND ($5 = '' OR opportunity.applicant_types @> ARRAY[$5]::text[])`;
     const [page, total] = await Promise.all([
       this.pool.query(
         `${OPPORTUNITY_SELECT} ${filters}
           ORDER BY opportunity.deadline_at ASC NULLS LAST, opportunity.updated_at DESC, opportunity.id ASC
-          LIMIT $3 OFFSET $4`,
-        [q, state, safeLimit, safeOffset]
+          LIMIT $6 OFFSET $7`,
+        [q, state, verified, health, applicant, safeLimit, safeOffset]
       ),
       this.pool.query(
         `SELECT count(*)::int AS count
            FROM opportunities opportunity
            LEFT JOIN funders funder ON funder.id = opportunity.funder_id
            ${filters}`,
-        [q, state]
+        [q, state, verified, health, applicant]
       )
     ]);
     const count = total.rows[0]?.count ?? 0;
