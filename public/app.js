@@ -25,14 +25,24 @@ function render(list) {
     const date = opportunity.deadline && !Number.isNaN(Date.parse(opportunity.deadline))
       ? new Date(opportunity.deadline).toLocaleDateString()
       : "No fixed date listed";
+    const verification = statusLabel(opportunity.verificationStatus || "unverified");
+    const sourceHealth = statusLabel(opportunity.sourceHealthStatus || "not monitored");
+    const checkedAt = opportunity.lastSourceCheckAt && !Number.isNaN(Date.parse(opportunity.lastSourceCheckAt))
+      ? new Date(opportunity.lastSourceCheckAt).toLocaleDateString()
+      : "Not checked";
     return `<article class="card">
       <div class="tag">${escapeHtml(statusLabel(opportunity.status))}</div>
+      <div class="meta">
+        <span>Verification: ${escapeHtml(verification)}</span>
+        <span>Source: ${escapeHtml(sourceHealth)}</span>
+      </div>
       <h3>${escapeHtml(opportunity.name)}</h3>
       <div class="funder">${escapeHtml(opportunity.funder)}</div>
       <p>${escapeHtml(opportunity.sourceNote)}</p>
       <div class="meta">
         <span>${money(opportunity.minGrantEur)} – ${money(opportunity.maxGrantEur)}</span>
         <span>${escapeHtml(date)}</span>
+        <span>Source checked: ${escapeHtml(checkedAt)}</span>
       </div>
       ${source
         ? `<a href="${escapeHtml(source)}" target="_blank" rel="noopener noreferrer">Official source ↗</a>`
