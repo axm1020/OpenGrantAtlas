@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PostgresStore, createPostgresPool } from "../src/postgres-store.js";
+import { PostgresStore, createPostgresPool, verifyAuditEvents } from "../src/postgres-store.js";
 
 function fakePool({ role = "editor", failOperation = false } = {}) {
   const calls = [];
@@ -199,4 +199,32 @@ test("audit timeline pagination is bounded and remains tenant-scoped", async () 
   assert.deepEqual(rows, []);
   const query = pool.calls.find(call => call.sql.includes("FROM audit_events") && call.sql.includes("LIMIT $2 OFFSET $3"));
   assert.deepEqual(query.values, [org, 100, 1_000_000]);
+});
+
+
+test("audit verifier detects sequence gaps and broken previous-hash links", () => {
+  const sequenceGap = verifyAuditEvents([{
+    sequence_no: "2",
+    previous_hash: null,
+    event_hash: "0".repeat(64)
+  }], 2);
+  assert.equal(sequenceGap.valid, false);
+  assert.equal(sequenceGap.reason, "sequence_gap");
+  assert.equal(sequenceGap.firstInvalidSequence, "2");
+
+  const brokenLink = verifyAuditEvents([{
+    sequence_no: "1",
+    previous_hash: "f".repeat(64),
+    event_hash: "0".repeat(64)
+  }], 1);
+  assert.equal(brokenLink.valid, false);
+  assert.equal(brokenLink.reason, "previous_hash_mismatch");
+});
+
+test("audit verifier distinguishes a valid checked prefix from a complete chain", () => {
+  const result = verifyAuditEvents([], 4);
+  assert.equal(result.valid, true);
+  assert.equal(result.complete, false);
+  assert.equal(result.checked, 0);
+  assert.equal(result.total, 4);
 });
