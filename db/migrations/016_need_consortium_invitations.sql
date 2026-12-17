@@ -1,32 +1,84 @@
 -- Invitation acceptance is a separate, auditable step after explicit consortium consent.
+CREATE TABLE need_consortium_consent_current (
+  source_organization_id uuid NOT NULL,
+  need_id uuid NOT NULL,
+  sharing_scope text NOT NULL CHECK (sharing_scope = 'consortium'),
+  consent_event_id uuid NOT NULL,
+  action text NOT NULL CHECK (action IN ('granted', 'revoked')),
+  audience_organization_ids uuid[] NOT NULL,
+  expires_at timestamptz NOT NULL,
+  event_created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (source_organization_id, need_id, sharing_scope),
+  FOREIGN KEY (source_organization_id, need_id)
+    REFERENCES unfunded_needs(organization_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (source_organization_id, consent_event_id)
+    REFERENCES need_sharing_consent_events(organization_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX need_consortium_consent_current_audience_idx
+  ON need_consortium_consent_current USING gin(audience_organization_ids);
+
+ALTER TABLE need_consortium_consent_current ENABLE ROW LEVEL SECURITY;
+CREATE POLICY need_consortium_consent_current_owner_read ON need_consortium_consent_current
+  FOR SELECT USING (
+    (source_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+      AND EXISTS (
+        SELECT 1 FROM organization_memberships m
+         WHERE m.organization_id = need_consortium_consent_current.source_organization_id
+           AND m.principal_id = current_setting('app.principal_id', true)
+           AND m.role IN ('owner', 'admin')
+      ))
+    OR
+    (nullif(current_setting('app.organization_id', true), '')::uuid = ANY(audience_organization_ids)
+      AND EXISTS (
+        SELECT 1 FROM organization_memberships m
+         WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+           AND m.principal_id = current_setting('app.principal_id', true)
+           AND m.role IN ('owner', 'admin')
+      ))
+  );
+
+CREATE FUNCTION refresh_need_consortium_consent_projection() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
+BEGIN
+  IF NEW.sharing_scope = ''consortium'' THEN
+    INSERT INTO need_consortium_consent_current
+      (source_organization_id, need_id, sharing_scope, consent_event_id,
+       action, audience_organization_ids, expires_at, event_created_at, updated_at)
+    VALUES
+      (NEW.organization_id, NEW.need_id, NEW.sharing_scope, NEW.id,
+       NEW.action, NEW.audience_organization_ids, NEW.expires_at, NEW.created_at, now())
+    ON CONFLICT (source_organization_id, need_id, sharing_scope)
+    DO UPDATE SET
+      consent_event_id = EXCLUDED.consent_event_id,
+      action = EXCLUDED.action,
+      audience_organization_ids = EXCLUDED.audience_organization_ids,
+      expires_at = EXCLUDED.expires_at,
+      event_created_at = EXCLUDED.event_created_at,
+      updated_at = now()
+    WHERE EXCLUDED.event_created_at > need_consortium_consent_current.event_created_at
+       OR (EXCLUDED.event_created_at = need_consortium_consent_current.event_created_at
+           AND EXCLUDED.consent_event_id > need_consortium_consent_current.consent_event_id);
+  END IF;
+  RETURN NEW;
+END;
+';
+CREATE TRIGGER need_sharing_consent_projection_refresh
+  AFTER INSERT ON need_sharing_consent_events
+  FOR EACH ROW EXECUTE FUNCTION refresh_need_consortium_consent_projection();
+
 CREATE FUNCTION is_current_consortium_consent(
   source_org uuid, target_need uuid, target_consent uuid
 ) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
+LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS '
   SELECT EXISTS (
-    SELECT 1
-      FROM need_sharing_consent_events c
-     WHERE c.organization_id = source_org
+    SELECT 1 FROM need_consortium_consent_current c
+     WHERE c.source_organization_id = source_org
        AND c.need_id = target_need
-       AND c.id = target_consent
+       AND c.consent_event_id = target_consent
        AND c.action = ''granted''
-       AND c.sharing_scope = ''consortium''
        AND c.expires_at > now()
        AND nullif(current_setting(''app.organization_id'', true), '''')::uuid = ANY(c.audience_organization_ids)
-       AND EXISTS (
-         SELECT 1 FROM organization_memberships m
-          WHERE m.organization_id = nullif(current_setting(''app.organization_id'', true), '''')::uuid
-            AND m.principal_id = current_setting(''app.principal_id'', true)
-            AND m.role IN (''owner'', ''admin'')
-       )
-       AND NOT EXISTS (
-         SELECT 1
-           FROM need_sharing_consent_events later
-          WHERE later.organization_id = c.organization_id
-            AND later.need_id = c.need_id
-            AND later.sharing_scope = c.sharing_scope
-            AND (later.created_at > c.created_at OR (later.created_at = c.created_at AND later.id > c.id))
-       )
   );
 ';
 REVOKE ALL ON FUNCTION is_current_consortium_consent(uuid, uuid, uuid) FROM PUBLIC;
@@ -67,7 +119,7 @@ DECLARE
   current_org uuid;
   current_principal text;
   latest_event need_consortium_invitation_events%ROWTYPE;
-  active_consent need_sharing_consent_events%ROWTYPE;
+  active_consent need_consortium_consent_current%ROWTYPE;
 BEGIN
   current_org := nullif(current_setting(''app.organization_id'', true), '''')::uuid;
   current_principal := current_setting(''app.principal_id'', true);
@@ -87,21 +139,13 @@ BEGIN
 
     IF NEW.action = ''invited'' THEN
       SELECT c.* INTO active_consent
-        FROM need_sharing_consent_events c
-       WHERE c.organization_id = NEW.source_organization_id
+        FROM need_consortium_consent_current c
+       WHERE c.source_organization_id = NEW.source_organization_id
          AND c.need_id = NEW.need_id
-         AND c.id = NEW.consent_event_id
+         AND c.consent_event_id = NEW.consent_event_id
          AND c.action = ''granted''
-         AND c.sharing_scope = ''consortium''
          AND c.expires_at > now()
-         AND NEW.recipient_organization_id = ANY(c.audience_organization_ids)
-         AND NOT EXISTS (
-           SELECT 1 FROM need_sharing_consent_events later
-            WHERE later.organization_id = c.organization_id
-              AND later.need_id = c.need_id
-              AND later.sharing_scope = c.sharing_scope
-              AND (later.created_at > c.created_at OR (later.created_at = c.created_at AND later.id > c.id))
-         );
+         AND NEW.recipient_organization_id = ANY(c.audience_organization_ids);
       IF NOT FOUND OR NEW.invitation_expires_at > active_consent.expires_at
          OR NEW.invitation_expires_at > now() + interval ''30 days'' THEN
         RAISE EXCEPTION ''invitation_requires_current_consortium_consent'' USING ERRCODE = ''42501'';
@@ -144,21 +188,13 @@ BEGIN
     END IF;
     IF NEW.action = ''accepted'' THEN
       SELECT c.* INTO active_consent
-        FROM need_sharing_consent_events c
-       WHERE c.organization_id = NEW.source_organization_id
+        FROM need_consortium_consent_current c
+       WHERE c.source_organization_id = NEW.source_organization_id
          AND c.need_id = NEW.need_id
-         AND c.id = NEW.consent_event_id
+         AND c.consent_event_id = NEW.consent_event_id
          AND c.action = ''granted''
-         AND c.sharing_scope = ''consortium''
          AND c.expires_at > now()
-         AND NEW.recipient_organization_id = ANY(c.audience_organization_ids)
-         AND NOT EXISTS (
-           SELECT 1 FROM need_sharing_consent_events later
-            WHERE later.organization_id = c.organization_id
-              AND later.need_id = c.need_id
-              AND later.sharing_scope = c.sharing_scope
-              AND (later.created_at > c.created_at OR (later.created_at = c.created_at AND later.id > c.id))
-         );
+         AND NEW.recipient_organization_id = ANY(c.audience_organization_ids);
       IF NOT FOUND THEN
         RAISE EXCEPTION ''invitation_consent_is_no_longer_active'' USING ERRCODE = ''55000'';
       END IF;
