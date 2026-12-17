@@ -161,6 +161,23 @@ test("consortium invitation migration binds acceptance to current tenant consent
   assert.doesNotMatch(grants, /UPDATE[^;]*need_consortium_invitation_events/);
 });
 
+test("shared-needs access requires active consent, verified evidence, and accepted consortium invitation", async () => {
+  const sql = await readFile(resolve("db/migrations/017_consent_aware_shared_need_access.sql"), "utf8");
+  assert.match(sql, /ALTER TABLE need_consortium_consent_current RENAME TO need_sharing_consent_current/);
+  assert.match(sql, /CREATE TABLE need_consortium_invitation_current/);
+  assert.match(sql, /CREATE FUNCTION can_access_shared_need\(source_org uuid, target_need uuid\)/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION can_access_shared_need\(uuid, uuid\) FROM PUBLIC/);
+  assert.match(sql, /CREATE POLICY unfunded_needs_shared_recipient_read/);
+  assert.match(sql, /CREATE POLICY need_evidence_shared_recipient_read/);
+  assert.match(sql, /review_status = 'verified'/);
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(grants, /GRANT EXECUTE ON FUNCTION can_access_shared_need\(uuid, uuid\) TO opengrant_runtime/);
+  assert.doesNotMatch(grants, /GRANT SELECT ON need_sharing_consent_current/);
+  assert.doesNotMatch(grants, /GRANT SELECT ON need_consortium_invitation_current/);
+  const reviewerGrants = await readFile(resolve("db/bootstrap/reviewer-role.sql"), "utf8");
+  assert.match(reviewerGrants, /GRANT EXECUTE ON FUNCTION can_access_shared_need\(uuid, uuid\) TO opengrant_reviewer/);
+});
+
 test("database migration enforces tenant membership in row policies", async () => {
   const sql = await readFile(resolve("db/migrations/002_tenant_policy_hardening.sql"), "utf8");
   assert.match(sql, /projects_member_read[\s\S]*membership\.principal_id = current_setting\('app\.principal_id', true\)/);

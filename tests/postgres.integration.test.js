@@ -24,6 +24,7 @@ let reviewerPool;
 let store;
 const orgOne = "123e4567-e89b-42d3-a456-426614174000";
 const orgTwo = "123e4567-e89b-42d3-a456-426614174001";
+const orgThree = "123e4567-e89b-42d3-a456-426614174002";
 
 async function freePort() {
   const probe = createServer();
@@ -64,12 +65,12 @@ before(async () => {
   await admin.query("GRANT opengrant_reviewer TO opengrant_curator");
 
   await admin.query(
-    "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two')",
-    [orgOne, orgTwo]
+    "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two'),($3,'Tenant Three','tenant-three')",
+    [orgOne, orgTwo, orgThree]
   );
   await admin.query(
-    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor'),($2,'user-two-admin','admin')",
-    [orgOne, orgTwo]
+    "INSERT INTO organization_memberships (organization_id, principal_id, role) VALUES ($1,'user-one','owner'),($2,'user-two','editor'),($2,'user-two-admin','admin'),($3,'user-three','owner')",
+    [orgOne, orgTwo, orgThree]
   );
 
   const runtimeUrl = new URL(databaseUrl);
@@ -193,7 +194,7 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   assert.equal(consortiumGrant.sharing_scope, "consortium");
   assert.deepEqual(consortiumGrant.audience_organization_ids, [orgTwo]);
   const consentProjectionGranted = await admin.query(
-    "SELECT action, consent_event_id FROM need_consortium_consent_current WHERE source_organization_id = $1 AND need_id = $2",
+    "SELECT action, consent_event_id FROM need_sharing_consent_current WHERE source_organization_id = $1 AND need_id = $2",
     [orgOne, created.id]
   );
   assert.equal(consentProjectionGranted.rows[0].action, "granted");
@@ -249,7 +250,7 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
   );
   assert.equal(consortiumRevoke.action, "revoked");
   const consentProjectionRevoked = await admin.query(
-    "SELECT action FROM need_consortium_consent_current WHERE source_organization_id = $1 AND need_id = $2",
+    "SELECT action FROM need_sharing_consent_current WHERE source_organization_id = $1 AND need_id = $2",
     [orgOne, created.id]
   );
   assert.equal(consentProjectionRevoked.rows[0].action, "revoked");
@@ -322,6 +323,75 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
     }),
     error => error.code === "NEED_EVIDENCE_ALREADY_REVIEWED"
   );
+  await admin.query(
+    `INSERT INTO need_evidence
+      (organization_id, need_id, source_url, content_hash, source_type, review_status, submitted_by)
+     VALUES ($1,$2,'https://evidence.example/pending','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','research','pending','user-one')`,
+    [orgOne, created.id]
+  );
+
+  const publicConsentAfterReview = await store.grantNeedSharingConsent(
+    "user-one", orgOne, created.id, {
+      sharingScope: "public",
+      purpose: "Publish this verified need for discovery by organizations and funding partners.",
+      expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+      audienceOrganizationIds: []
+    }, "123e4567-e89b-42d3-a456-426614174077"
+  );
+  assert.equal(publicConsentAfterReview.action, "granted");
+  await assert.rejects(
+    () => runtime.query("SELECT * FROM need_sharing_consent_current"),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("SELECT * FROM need_consortium_invitation_current"),
+    /permission denied/
+  );
+  const publicSharedNeeds = await store.listSharedNeeds("user-three", orgThree);
+  const publicSharedNeed = publicSharedNeeds.data.find(item => item.id === created.id);
+  assert.ok(publicSharedNeed, "publicly consented need should be visible to an unrelated tenant");
+  assert.equal(publicSharedNeed.verified_evidence.length, 1, "pending evidence must never be exposed");
+  const publicRevocation = await store.revokeNeedSharingConsent(
+    "user-one", orgOne, created.id, "public", "123e4567-e89b-42d3-a456-426614174076"
+  );
+  assert.equal(publicRevocation.action, "revoked");
+  const publicAfterRevocation = await store.listSharedNeeds("user-three", orgThree);
+  assert.equal(publicAfterRevocation.data.some(item => item.id === created.id), false);
+
+  const consortiumConsentAfterReview = await store.grantNeedSharingConsent(
+    "user-one", orgOne, created.id, {
+      sharingScope: "consortium",
+      purpose: "Share this verified need only with the named implementation consortium.",
+      expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+      audienceOrganizationIds: [orgTwo]
+    }, "123e4567-e89b-42d3-a456-426614174075"
+  );
+  const consortiumInvitationAfterReview = await store.inviteNeedConsortiumPartner(
+    "user-one", orgOne, created.id, consortiumConsentAfterReview.id, orgTwo,
+    "123e4567-e89b-42d3-a456-426614174074"
+  );
+  const consortiumAcceptanceAfterReview = await store.respondToNeedConsortiumInvitation(
+    "user-two-admin", orgTwo, consortiumInvitationAfterReview.invitation_id, "accepted",
+    "123e4567-e89b-42d3-a456-426614174073"
+  );
+  assert.equal(consortiumAcceptanceAfterReview.action, "accepted");
+  const consortiumSharedNeeds = await store.listSharedNeeds("user-two", orgTwo);
+  const consortiumSharedNeed = consortiumSharedNeeds.data.find(item => item.id === created.id);
+  assert.ok(consortiumSharedNeed, "accepted consortium partner should see the need");
+  assert.equal(consortiumSharedNeed.verified_evidence.length, 1);
+  const unrelatedConsortiumNeeds = await store.listSharedNeeds("user-three", orgThree);
+  assert.equal(unrelatedConsortiumNeeds.data.some(item => item.id === created.id), false);
+  const invitationAccessRevocation = await store.revokeNeedConsortiumInvitation(
+    "user-one", orgOne, created.id, consortiumInvitationAfterReview.invitation_id,
+    "123e4567-e89b-42d3-a456-426614174072"
+  );
+  assert.equal(invitationAccessRevocation.action, "revoked");
+  const afterInvitationRevocation = await store.listSharedNeeds("user-two", orgTwo);
+  assert.equal(afterInvitationRevocation.data.some(item => item.id === created.id), false);
+  const consortiumConsentRevocation = await store.revokeNeedSharingConsent(
+    "user-one", orgOne, created.id, "consortium", "123e4567-e89b-42d3-a456-426614174071"
+  );
+  assert.equal(consortiumConsentRevocation.action, "revoked");
   const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100, offset: 0 });
   assert.ok(audit.some(event => event.action === "need.submitted" && event.resource_id === created.id));
   assert.ok(audit.some(event => event.action === "need.sharing_consent.granted"));
