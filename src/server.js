@@ -35,7 +35,7 @@ async function listCatalogue() {
 }
 
 function queryInteger(value, fallback, min, max) {
-  if (value === null || !/^-?\\d+$/.test(value.trim())) return fallback;
+  if (value === null || !/^-?\d+$/.test(value.trim())) return fallback;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 }
