@@ -78,7 +78,7 @@ test("excludes UK formula grants and grant-in-aid from the general-grants rulese
     const result = assessGrantCompliance({
       jurisdiction: "UK_GOVERNMENT", actor: "grant_maker", context: { awardType }
     });
-    assert.equal(result.scopeStatus, "outside_this_general_grants_ruleset");
+    assert.equal(result.scopeStatus, "outside_general_grants_minimum_requirements_scope");
     assert.equal(result.tasks.length, 0);
   }
 });
