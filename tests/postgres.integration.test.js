@@ -15,6 +15,7 @@ const enabled = Boolean(databaseUrl);
 let admin;
 let runtime;
 let monitorPool;
+let reviewerPool;
 let store;
 const orgOne = "123e4567-e89b-42d3-a456-426614174000";
 const orgTwo = "123e4567-e89b-42d3-a456-426614174001";
@@ -52,6 +53,10 @@ before(async () => {
   const maintenanceRole = await readFile("db/bootstrap/maintenance-role.sql", "utf8");
   await admin.query(maintenanceRole);
   await admin.query("GRANT opengrant_maintenance TO opengrant_monitor");
+  await admin.query("CREATE ROLE opengrant_curator LOGIN PASSWORD 'curator-only-secret'");
+  const reviewerRole = await readFile("db/bootstrap/reviewer-role.sql", "utf8");
+  await admin.query(reviewerRole);
+  await admin.query("GRANT opengrant_reviewer TO opengrant_curator");
 
   await admin.query(
     "INSERT INTO organizations (id, name, slug) VALUES ($1,'Tenant One','tenant-one'),($2,'Tenant Two','tenant-two')",
@@ -70,12 +75,17 @@ before(async () => {
   monitorUrl.username = "opengrant_monitor";
   monitorUrl.password = "monitor-only-secret";
   monitorPool = new Pool({ connectionString: monitorUrl.toString(), max: 1 });
+  const reviewerUrl = new URL(databaseUrl);
+  reviewerUrl.username = "opengrant_curator";
+  reviewerUrl.password = "curator-only-secret";
+  reviewerPool = new Pool({ connectionString: reviewerUrl.toString(), max: 1 });
   store = new PostgresStore(runtime);
 });
 
 after(async () => {
   await runtime?.end();
   await monitorPool?.end();
+  await reviewerPool?.end();
   await admin?.end();
 });
 
@@ -447,9 +457,9 @@ test("human source review queue is auditable and never silently verifies catalog
       WHERE id = $1`,
     [opportunity.id]
   );
-  const queue = await listSourceReviewQueue(admin, { limit: 10 });
+  const queue = await listSourceReviewQueue(reviewerPool, { limit: 10 });
   assert.ok(queue.some(item => item.id === opportunity.id));
-  const decision = await decideSourceReview(admin, {
+  const decision = await decideSourceReview(reviewerPool, {
     opportunityId: opportunity.id,
     reviewer: "integration-curator",
     decision: "reviewed",
@@ -478,6 +488,10 @@ test("human source review queue is auditable and never silently verifies catalog
   assert.equal(events.rows[1].decision, "reviewed");
   assert.equal(events.rows[1].reviewer, "integration-curator");
   assert.ok(events.rows.every(event => event.source_snapshot_id));
+  await assert.rejects(
+    () => reviewerPool.query("UPDATE opportunities SET amount_min = 123 WHERE id = $1", [opportunity.id]),
+    /permission denied/
+  );
   await assert.rejects(
     () => admin.query("UPDATE opportunity_review_events SET notes = 'tampered' WHERE opportunity_id = $1", [opportunity.id]),
     /opportunity_review_events_are_append_only/
