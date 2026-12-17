@@ -166,6 +166,12 @@ const server = http.createServer(async (req, res) => {
         const organizationId = req.headers["x-organization-id"];
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
+        if (url.pathname === "/api/audit/verify" && req.method === "GET") {
+          const result = await postgresStore.verifyAuditChain(principal.subject, organizationId, {
+            maxEvents: queryInteger(url.searchParams.get("maxEvents"), 10_000, 1, 10_000)
+          });
+          return send(res, 200, { data: result, requestId });
+        }
         if (url.pathname === "/api/audit" && req.method === "GET") {
           const limit = Number(url.searchParams.get("limit") || 50);
           const offset = Number(url.searchParams.get("offset") || 0);
