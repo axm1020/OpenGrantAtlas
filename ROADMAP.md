@@ -6,7 +6,7 @@ This roadmap describes implementation status in the repository, not a promise of
 
 - [x] Curated opportunity catalogue with official HTTPS source links.
 - [x] Explainable project-fit scoring with explicit legal/geographic blockers.
-- [x] Bounded search, status, verification, source-health, and applicant-type filtering with pagination and deterministic sorting.
+- [x] Bounded search, status, verification, source-health, applicant-type, and inclusive deadline-range filtering with pagination and deterministic sorting.
 - [x] Atomic JSON persistence for the default catalogue.
 - [x] PostgreSQL schema and tenant-aware persistence adapter.
 - [x] PostgreSQL-backed public catalogue listing, detail, and matching paths.
