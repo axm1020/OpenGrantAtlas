@@ -12,7 +12,8 @@ OpenGrant Atlas helps teams discover funding programmes, assess project fit, ret
 - Server-owned opportunity data; client payloads cannot assert verified geography.
 - JSON-backed atomic persistence for the curated catalogue, with PostgreSQL as the catalogue and tenant data source when configured.
 - HTTP API with request IDs, bounded request bodies, basic IP rate limiting, secure response headers, and path traversal protections.
-- Automated tests for validation, anti-spoofing, filtering/pagination, and serialized JSON-store writes.
+- Automated tests for validation, anti-spoofing, filtering/pagination, PostgreSQL tenant isolation, and serialized JSON-store writes.
+- PostgreSQL catalogue import with immutable source snapshots and a guarded official-source reachability monitor.
 
 ## Requirements
 
