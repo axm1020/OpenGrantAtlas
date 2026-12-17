@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { PostgresStore } from "../src/postgres-store.js";
 import { importCatalogue } from "../src/import-catalogue.js";
+import { verifyDueSources } from "../src/verify-sources.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -88,9 +89,33 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   assert.equal(nlnet.sourceUrl, "https://nlnet.nl/propose/");
   const snapshots = await runtime.query("SELECT count(*)::int AS count FROM opportunity_snapshots");
   assert.equal(snapshots.rows[0].count, 3);
+  const monitor = await verifyDueSources(admin, {
+    limit: 1,
+    fetcher: async sourceUrl => ({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      headers: { etag: '"sample-v1"' },
+      body: Buffer.from("<html><title>Official programme</title></html>"),
+      finalUrl: sourceUrl,
+      reachable: true,
+      unsupportedContent: false
+    })
+  });
+  assert.equal(monitor.checked, 1);
+  const monitored = await admin.query(
+    "SELECT source_health_status, verification_status, last_source_http_status FROM opportunities WHERE id = $1",
+    [page.data[0].id]
+  );
+  assert.equal(monitored.rows[0].source_health_status, "reachable");
+  assert.equal(monitored.rows[0].verification_status, "unverified");
+  assert.equal(monitored.rows[0].last_source_http_status, 200);
   await assert.rejects(
-    () => runtime.query("UPDATE opportunity_snapshots SET extraction_version = 'tampered' WHERE opportunity_id = (SELECT id FROM opportunities LIMIT 1)"),
-    error => error.code === "42501"
+    () => admin.query("UPDATE opportunity_snapshots SET extraction_version = 'tampered' WHERE opportunity_id = (SELECT id FROM opportunities LIMIT 1)"),
+    /opportunity_snapshots_are_append_only/
+  );
+  await assert.rejects(
+    () => admin.query("DELETE FROM opportunity_snapshots WHERE opportunity_id = (SELECT id FROM opportunities LIMIT 1)"),
+    /opportunity_snapshots_are_append_only/
   );
 });
 
@@ -148,6 +173,14 @@ test("audit records are hash-linked, readable only in tenant context, and immuta
   await assert.rejects(
     () => runtime.query("DELETE FROM audit_events WHERE id = $1", [event.id]),
     error => error.code === "42501"
+  );
+  await assert.rejects(
+    () => admin.query("UPDATE audit_events SET action = 'tampered' WHERE id = $1", [event.id]),
+    /audit_events_are_append_only/
+  );
+  await assert.rejects(
+    () => admin.query("DELETE FROM audit_events WHERE id = $1", [event.id]),
+    /audit_events_are_append_only/
   );
 });
 
