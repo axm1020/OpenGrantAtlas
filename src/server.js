@@ -184,8 +184,11 @@ const server = http.createServer(async (req, res) => {
         if (req.method === "GET" && url.pathname === "/api/source-reviews") {
           const limit = queryInteger(url.searchParams.get("limit"), 50, 1, 100);
           const offset = queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000);
-          const data = await listSourceReviewQueue(sourceReviewPool, { limit, offset });
-          return send(res, 200, { data, count: data.length, limit, offset, requestId });
+          const [data, total] = await Promise.all([
+            listSourceReviewQueue(sourceReviewPool, { limit, offset }),
+            sourceReviewPool.query("SELECT count(*)::int AS count FROM opportunities WHERE source_review_status = 'pending'")
+          ]);
+          return send(res, 200, { data, count: total.rows[0]?.count ?? 0, limit, offset, hasMore: offset + data.length < (total.rows[0]?.count ?? 0), requestId });
         }
         const reviewParts = url.pathname.split("/").filter(Boolean);
         if (req.method === "POST" && reviewParts.length === 4 &&
