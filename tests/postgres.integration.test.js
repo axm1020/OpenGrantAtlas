@@ -114,6 +114,22 @@ test("every organization-owned table has enabled and forced row-level security",
   }
 });
 
+test("catalogue query indexes cover applicant filters and supported stable sort orders", { skip: !enabled }, async () => {
+  const result = await runtime.query(
+    "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'opportunities'"
+  );
+  const names = new Set(result.rows.map(row => row.indexname));
+  for (const name of [
+    "opportunities_applicant_types_gin_idx",
+    "opportunities_deadline_asc_page_idx",
+    "opportunities_deadline_desc_page_idx",
+    "opportunities_updated_desc_page_idx",
+    "opportunities_name_asc_page_idx"
+  ]) {
+    assert.ok(names.has(name), `expected catalogue query index ${name}`);
+  }
+});
+
 test("PostgreSQL catalogue import persists provenance and serves normalized public records", { skip: !enabled }, async () => {
   const page = await store.listOpportunities({ query: "open-source", limit: 10, offset: 0 });
   assert.equal(page.count, 3);

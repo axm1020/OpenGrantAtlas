@@ -26,6 +26,8 @@ The importer validates HTTPS sources, bounds record sizes and grant amounts, map
 
 With `STORAGE_DRIVER=postgres`, public listing, detail, and matching routes read from PostgreSQL; JSON seed data is not silently treated as the production catalogue. PostgreSQL catalogue matching is deliberately bounded to 5,000 records until a versioned database-side scoring strategy is introduced.
 
+Migration 011 adds a GIN index for applicant-type array containment and dedicated B-tree indexes for each supported stable catalogue sort (`deadline_asc`, `deadline_desc`, `updated_desc`, and `name_asc`). Existing theme and status/deadline indexes remain in place. These indexes improve the common filter/order paths without adding an extension dependency; substring search across names, summaries, funders, and notes remains a separate workload that should be measured before introducing trigram indexing.
+
 
 
 Matching v2 returns a deterministic deadline signal (`expired`, `closing_soon`, `closing_later`, `no_deadline`, or `invalid_deadline`) alongside the project-fit score. The signal is intentionally excluded from the fit score: a deadline is a prioritisation cue, not proof that a programme is open or that an applicant is eligible. Persisted match snapshots fingerprint the deadline and source-verification state so changes to those inputs are distinguishable across runs.
