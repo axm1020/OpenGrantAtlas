@@ -78,6 +78,9 @@ function mapOpportunity(row) {
     sourceUrl: row.source_url,
     sourceNote: row.source_note || "",
     lastChecked: row.source_last_checked || null,
+    sourceHealthStatus: row.source_health_status || "unknown",
+    lastSourceCheckAt: row.last_source_check_at || null,
+    lastSourceHttpStatus: row.last_source_http_status ?? null,
     updatedAt: row.updated_at
   };
 }
