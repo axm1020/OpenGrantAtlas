@@ -339,6 +339,14 @@ test("unfunded need intake is tenant-isolated, idempotent, audited, and cannot s
     }, "123e4567-e89b-42d3-a456-426614174077"
   );
   assert.equal(publicConsentAfterReview.action, "granted");
+  await assert.rejects(
+    () => runtime.query("SELECT * FROM need_sharing_consent_current"),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("SELECT * FROM need_consortium_invitation_current"),
+    /permission denied/
+  );
   const publicSharedNeeds = await store.listSharedNeeds("user-three", orgThree);
   const publicSharedNeed = publicSharedNeeds.data.find(item => item.id === created.id);
   assert.ok(publicSharedNeed, "publicly consented need should be visible to an unrelated tenant");
