@@ -456,6 +456,7 @@ components:
       properties:
         id: { type: string, maxLength: 100 }
         name: { type: string, maxLength: 200 }
+        summary: { type: string }
         funder: { type: string }
         themes:
           type: array
