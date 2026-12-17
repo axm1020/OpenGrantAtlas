@@ -353,7 +353,7 @@ const server = http.createServer(async (req, res) => {
           }
           const data = await postgresStore.respondToNeedConsortiumInvitation(
             principal.subject, organizationId, consortiumInviteResponse[1],
-            consortiumInviteResponse[2] === "accept" ? "accepted" : "declined",
+            consortiumInviteResponse[2].toLowerCase() === "accept" ? "accepted" : "declined",
             idempotencyKey, requestId
           );
           return send(res, 200, { data, requestId });
@@ -402,7 +402,7 @@ const server = http.createServer(async (req, res) => {
             return send(res, 400, { error: "valid_idempotency_key_required", requestId });
           }
           const data = await postgresStore.revokeNeedSharingConsent(
-            principal.subject, organizationId, consentRevocation[1], consentRevocation[2], idempotencyKey, requestId
+            principal.subject, organizationId, consentRevocation[1], consentRevocation[2].toLowerCase(), idempotencyKey, requestId
           );
           return send(res, 200, { data, requestId });
         }
