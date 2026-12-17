@@ -40,7 +40,8 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Add authenticated, idempotent need submission and tenant-scoped listing APIs; submitted evidence cannot self-verify.
 - [x] Add OIDC-allowlisted independent curator verification, immutable decisions, and an append-only review ledger for need evidence.
 - [ ] Capture immutable source snapshots and verify source hashes against fetched content.
-- [ ] Implement consent invitations, withdrawal, and auditable public/consortium sharing controls.
+- [x] Add owner/admin-only, purpose-bound, expiring public/consortium consent grants with idempotent append-only revocation events.
+- [ ] Implement recipient invitations and acceptance, public/consortium access enforcement, and privacy-preserving cross-tenant graph queries.
 - [ ] Implement privacy-preserving cross-tenant graph queries and minimum-cohort thresholds before global discovery.
 - [ ] Add partner capability discovery, invitations, acceptance, and conflict-of-interest declarations.
 - [ ] Persist and govern funding signals from official public sources with versioned snapshots and review.

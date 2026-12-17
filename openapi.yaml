@@ -314,12 +314,81 @@ paths:
         '409': { description: Evidence was already reviewed or idempotency key was reused. }
         '422': { description: Invalid evidence review decision. }
         '503': { description: Curator database connection is not configured. }
+  /api/needs/{needId}/sharing-consents:
+    get:
+      tags: [Needs]
+      operationId: listNeedSharingConsents
+      summary: List the latest sharing-consent state for each scope
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: 'Current consent state by sharing scope, including expiry and revocation.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may inspect consent records. }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Needs]
+      operationId: grantNeedSharingConsent
+      summary: Grant explicit, expiring consent to share a submitted need
+      description: Only organization owners and admins may grant consent. This records permission but does not itself publish data or admit consortium members.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sharingScope, purpose, expiresAt]
+              properties:
+                sharingScope: { type: string, enum: [consortium, public] }
+                purpose: { type: string, minLength: 20, maxLength: 1000 }
+                expiresAt: { type: string, format: date-time }
+                audienceOrganizationIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        '201': { description: Explicit sharing consent recorded in an append-only event ledger. }
+        '200': { description: Idempotent replay of the original consent grant. }
+        '400': { description: Invalid request or idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may grant sharing consent. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Need is not in a shareable submitted state or idempotency key was reused. }
+        '422': { description: Invalid sharing consent payload. }
+  /api/needs/{needId}/sharing-consents/{scope}/revoke:
+    post:
+      tags: [Needs]
+      operationId: revokeNeedSharingConsent
+      summary: Revoke a previously granted sharing consent
+      description: Revocation is append-only, idempotent, and takes precedence over earlier grants for that scope.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: scope, in: path, required: true, schema: { type: string, enum: [consortium, public] } }
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Consent revoked or idempotent replay returned. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may revoke sharing consent. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: No active grant exists for the selected scope or idempotency key was reused. }
   /api/needs:
     get:
       tags: [Needs]
       operationId: listUnfundedNeeds
       summary: List the authenticated organization's own unfunded needs
-      description: Sharing scope is recorded, but cross-tenant discovery is disabled until consent and privacy-preserving aggregation are implemented.
+      description: Need submissions are always private. Explicit, expiring owner/admin consent is recorded separately; cross-tenant discovery remains disabled until invitations and privacy-preserving aggregation are implemented.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
@@ -363,7 +432,7 @@ paths:
                     minimum: { type: number, minimum: 0 }
                     maximum: { type: number, minimum: 0 }
                     basis: { type: string, minLength: 8, maxLength: 1000 }
-                sharingScope: { type: string, enum: [private, consortium, public], default: private }
+                sharingScope: { type: string, enum: [private], default: private }
                 evidence:
                   type: array
                   maxItems: 50

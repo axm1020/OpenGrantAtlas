@@ -7,7 +7,7 @@ The exchange starts from verified, institution-submitted needs rather than exist
 ## Initial domain workflow
 
 1. An organization submits a need with a problem statement, category, geography, requested capabilities, optional beneficiary estimate, optional budget range, and evidence references.
-2. The submission is private by default. Cross-organization discovery requires an explicit `consortium` or `public` sharing choice.
+2. Every submission is stored as private. An organization owner or admin must create a separate, purpose-bound, expiring consent event before a need may be considered for `consortium` or `public` sharing.
 3. Submitted evidence starts in pending state. An OIDC-allowlisted independent curator records a verified, disputed, or rejected decision in an append-only review ledger. Only needs with at least one verified evidence reference are eligible for candidate clustering.
 4. The deterministic clusterer requires different organizations and explainable overlap across category, geography, capability tags, and text.
 5. A cluster is a candidate for human review. It is not a finding that the needs are identical.
@@ -16,7 +16,10 @@ The exchange starts from verified, institution-submitted needs rather than exist
 
 ## Trust model
 
-- Private is the default sharing scope.
+- Need intake always stores `private`; a client cannot set `consortium` or `public` while submitting a need.
+- Only organization owners and admins may grant a separate consent for a specific need, scope, purpose, and expiry (maximum 366 days).
+- Consent grants and revocations are append-only, idempotent events. A later revocation supersedes an earlier grant; expired grants are inactive.
+- Consortium consent records a bounded audience organization list but does not itself create membership or expose data to recipients. Invitation acceptance and access controls remain separate release gates.
 - Public graph results exclude private and consortium-only needs.
 - Network graph results may include consortium-shared needs only in a consent-controlled audience.
 - Evidence URLs must use HTTPS and include a SHA-256 content hash and explicit evidence type/review status.

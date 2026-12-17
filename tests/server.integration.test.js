@@ -220,6 +220,14 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
 
     const tenant = await fetch(`${base}/api/projects`);
     assert.equal(tenant.status, 503);
+    const needConsents = await fetch(`${base}/api/needs/123e4567-e89b-42d3-a456-426614174000/sharing-consents`);
+    assert.equal(needConsents.status, 503);
+    assert.equal((await needConsents.json()).error, "tenant_storage_not_configured");
+    const revokeConsent = await fetch(`${base}/api/needs/123e4567-e89b-42d3-a456-426614174000/sharing-consents/public/revoke`, {
+      method: "POST",
+      headers: { "idempotency-key": "123e4567-e89b-42d3-a456-426614174001" }
+    });
+    assert.equal(revokeConsent.status, 503);
 
     const audit = await fetch(`${base}/api/audit`);
     assert.equal(audit.status, 503);

@@ -112,7 +112,7 @@ export function validateNeedSubmission(input = {}) {
   if (input.requestedCapabilities !== undefined && !Array.isArray(input.requestedCapabilities)) {
     errors.push("requested_capabilities_must_be_array");
   }
-  const sharingScope = input.sharingScope ?? "private";
+  const sharingScope = "private";
   const urgency = input.urgency ?? 3;
   const beneficiaryEstimate = input.beneficiaryEstimate ?? null;
   const budget = input.budget ?? null;
@@ -125,7 +125,9 @@ export function validateNeedSubmission(input = {}) {
     errors.push("geographies_must_be_iso_country_codes_or_global");
   }
   if (requestedCapabilities.length > MAX_TAGS || requestedCapabilities.some(x => x.length > 64)) errors.push("requested_capabilities_invalid");
-  if (!SHARING_SCOPES.has(sharingScope)) errors.push("invalid_sharing_scope");
+  if (input.sharingScope !== undefined && input.sharingScope !== "private") {
+    errors.push("sharing_consent_must_be_granted_separately");
+  }
   if (!Number.isInteger(urgency) || urgency < 1 || urgency > 5) errors.push("urgency_must_be_integer_1_to_5");
   if (beneficiaryEstimate !== null && (!Number.isSafeInteger(beneficiaryEstimate) || beneficiaryEstimate < 1)) {
     errors.push("beneficiary_estimate_must_be_positive_integer_or_null");

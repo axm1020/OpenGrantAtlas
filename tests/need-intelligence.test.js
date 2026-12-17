@@ -43,6 +43,20 @@ test("submitters cannot self-verify their own evidence", () => {
   assert.equal(result.value.evidenceReadiness, "unverified");
 });
 
+test("need intake cannot grant public or consortium sharing without a separate consent event", () => {
+  const result = validateNeedSubmission({
+    title: "Rural clean water access",
+    problemStatement: "Rural clinics need reliable clean water treatment systems to protect patients and improve infection prevention.",
+    category: "health",
+    geographies: ["KE"],
+    requestedCapabilities: ["water treatment"],
+    sharingScope: "public",
+    evidence
+  });
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.includes("sharing_consent_must_be_granted_separately"));
+});
+
 test("rejects malformed, insecure, and unverifiable evidence references", () => {
   const result = validateNeedSubmission({
     title: "Rural clean water access",
