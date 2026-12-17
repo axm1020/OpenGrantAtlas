@@ -9,6 +9,8 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Bounded search, status filtering, and pagination.
 - [x] Atomic JSON persistence for the default catalogue.
 - [x] PostgreSQL schema and tenant-aware persistence adapter.
+- [x] PostgreSQL-backed public catalogue listing, detail, and matching paths.
+- [x] Transactional curated-catalogue importer with source fingerprints and immutable snapshots.
 - [x] OIDC RS256 token verification and tenant project API routes.
 - [x] Database row-level security policies and least-privilege runtime role bootstrap.
 - [x] Checksummed, advisory-locked, transactional migration runner.
@@ -25,7 +27,7 @@ This roadmap describes implementation status in the repository, not a promise of
 4. Verify runtime grants with a non-owner, non-superuser, non-BYPASSRLS database login.
 5. Validate audit-chain continuity and immutable trigger behavior against a real PostgreSQL instance.
 6. Add backup/restore drills and database connection/timeout monitoring.
-7. Move the opportunity catalogue from JSON into PostgreSQL and validate migration parity.
+7. Expand matching beyond the current 5,000-record safety cap using versioned, database-side scoring.
 
 ## Funding intelligence
 
