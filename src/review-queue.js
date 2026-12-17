@@ -7,7 +7,7 @@ function boundedInteger(value, fallback, min, max) {
   return Number.isSafeInteger(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
-function validateReviewInput({ opportunityId, reviewer, decision, notes = "", expectedSnapshotId }) {
+function validateReviewInput({ opportunityId, reviewer, decision, notes = "", expectedSnapshotId, idempotencyKey }) {
   if (typeof opportunityId !== "string" || !opportunityId.trim() || opportunityId.length > 100) {
     throw new TypeError("A valid opportunity ID is required");
   }
@@ -17,10 +17,13 @@ function validateReviewInput({ opportunityId, reviewer, decision, notes = "", ex
   if (!REVIEW_DECISIONS.has(decision)) throw new TypeError("Decision must be reviewed, dismissed, or reopened");
   if (typeof notes !== "string" || notes.length > 4000) throw new TypeError("Review notes must not exceed 4,000 characters");
   if (decision !== "reopened" && !notes.trim()) throw new TypeError("A review decision requires non-empty notes");
+  if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+    throw new TypeError("A UUID idempotency key is required");
+  }
   if (expectedSnapshotId !== undefined && (typeof expectedSnapshotId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(expectedSnapshotId))) {
     throw new TypeError("Expected source snapshot ID must be a UUID");
   }
-  return { opportunityId: opportunityId.trim(), reviewer: reviewer.trim(), decision, notes: notes.trim(), expectedSnapshotId };
+  return { opportunityId: opportunityId.trim(), reviewer: reviewer.trim(), decision, notes: notes.trim(), expectedSnapshotId, idempotencyKey };
 }
 
 function buildQueueFilters({ reason, sourceHealth, verification, q } = {}) {
@@ -101,6 +104,34 @@ export async function decideSourceReview(pool, input) {
       error.code = "OPPORTUNITY_NOT_FOUND";
       throw error;
     }
+    const previousRequest = await client.query(
+      `SELECT opportunity_id, source_snapshot_id, reviewer, decision, notes
+         FROM opportunity_review_events
+        WHERE request_id = $1
+        LIMIT 1`,
+      [review.idempotencyKey]
+    );
+    if (previousRequest.rows[0]) {
+      const previous = previousRequest.rows[0];
+      if (previous.opportunity_id !== opportunity.id ||
+          previous.reviewer !== review.reviewer ||
+          previous.decision !== review.decision ||
+          previous.notes !== review.notes ||
+          (review.expectedSnapshotId !== undefined && previous.source_snapshot_id !== review.expectedSnapshotId)) {
+        const error = new Error("idempotency_key_reused_with_different_request");
+        error.code = "IDEMPOTENCY_KEY_REUSED";
+        throw error;
+      }
+      await client.query("COMMIT");
+      return {
+        opportunityId: opportunity.id,
+        status: review.decision === "reopened" ? "pending" : review.decision,
+        reviewer: review.reviewer,
+        decision: review.decision,
+        snapshotId: previous.source_snapshot_id,
+        replayed: true
+      };
+    }
     if (review.decision === "reopened" && !["reviewed", "dismissed"].includes(opportunity.source_review_status)) {
       const error = new Error("only_completed_reviews_can_be_reopened");
       error.code = "INVALID_REVIEW_TRANSITION";
@@ -126,10 +157,10 @@ export async function decideSourceReview(pool, input) {
     }
     await client.query(
       `INSERT INTO opportunity_review_events
-        (opportunity_id, source_snapshot_id, reviewer, decision, reason, notes)
-       VALUES ($1,$2,$3,$4,$5,$6)`,
+        (opportunity_id, source_snapshot_id, reviewer, decision, reason, notes, request_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [opportunity.id, snapshotId, review.reviewer, review.decision,
-        opportunity.source_review_reason, review.notes]
+        opportunity.source_review_reason, review.notes, review.idempotencyKey]
     );
     const status = review.decision === "reopened" ? "pending" : review.decision;
     await client.query(
