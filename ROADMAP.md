@@ -43,7 +43,8 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Add owner/admin-only, purpose-bound, expiring public/consortium consent grants with idempotent append-only revocation events.
 - [x] Add consent-bound consortium invitations, owner/admin recipient acceptance or decline, expiry, idempotency, and auditable revocation.
 - [x] Enforce consent-aware public/consortium shared-need access, accepted invitation state, verified-evidence gating, and tenant RLS.
-- [ ] Build privacy-preserving cross-tenant aggregate graph queries with minimum cohort thresholds and anti-reidentification controls.
+- [x] Add fixed-scope public-demand aggregation with a five-organization minimum cohort, per-organization median rollups, coarse beneficiary/urgency bands, and no exact counts or identifiers.
+- [ ] Expand privacy-preserving network analytics with formal disclosure review, temporal differencing controls, and independently reviewed suppression thresholds.
 - [ ] Implement privacy-preserving cross-tenant graph queries and minimum-cohort thresholds before global discovery.
 - [ ] Add partner capability discovery, invitations, acceptance, and conflict-of-interest declarations.
 - [ ] Persist and govern funding signals from official public sources with versioned snapshots and review.
