@@ -108,5 +108,3 @@ CREATE POLICY match_runs_member_insert ON match_runs
          AND membership.role IN ('owner', 'admin', 'editor')
     )
   );
-
-COMMIT;
