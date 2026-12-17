@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DECISIONS = new Set(["verified", "disputed", "rejected"]);
 
@@ -8,7 +6,7 @@ function validateInput(input) {
   if (typeof input.evidenceId !== "string" || !UUID.test(input.evidenceId)) throw new TypeError("A valid evidence UUID is required");
   if (typeof input.reviewer !== "string" || !input.reviewer.trim() || input.reviewer.length > 255) throw new TypeError("A reviewer identity is required");
   if (!DECISIONS.has(input.decision)) throw new TypeError("Decision must be verified, disputed, or rejected");
-  if (typeof input.note !== "string" || input.note.trim().length < 1 || input.note.length > 2000) throw new TypeError("A review note of 1-4,000 characters is required");
+  if (typeof input.note !== "string" || input.note.trim().length < 1 || input.note.length > 2000) throw new TypeError("A review note of 1-2,000 characters is required");
   if (typeof input.idempotencyKey !== "string" || !UUID.test(input.idempotencyKey)) throw new TypeError("A UUID idempotency key is required");
   return {
     evidenceId: input.evidenceId,
@@ -47,7 +45,10 @@ export async function decideNeedEvidence(pool, input) {
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-      `need-evidence-review:${review.evidenceId}`
+      `need-evidence-review-request:${review.idempotencyKey}`
+    ]);
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      `need-evidence-review-evidence:${review.evidenceId}`
     ]);
     const selected = await client.query(
       `SELECT id, organization_id, content_hash, review_status
