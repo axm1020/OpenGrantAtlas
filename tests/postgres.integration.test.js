@@ -140,6 +140,32 @@ test("real PostgreSQL RLS isolates tenants over a reused pooled connection", { s
   assert.equal(role.rows[0].rolbypassrls, false);
 });
 
+test("project, evidence, and matching mutations append ordered tenant audit events", { skip: !enabled }, async () => {
+  const project = await store.createProject("user-two", orgTwo, { name: "Audited Project" }, "req-project");
+  await store.addProjectEvidence("user-two", orgTwo, project.id, {
+    type: "demo",
+    title: "Public demo",
+    reference: "https://example.org/demo"
+  }, "req-evidence");
+  await store.recordMatchRun("user-two", orgTwo, project.id, {
+    algorithmVersion: "matching-v1",
+    inputFingerprint: "a".repeat(64),
+    catalogueFingerprint: "b".repeat(64),
+    results: []
+  }, "req-match");
+  const events = await store.listAuditEvents("user-two", orgTwo, { limit: 10 });
+  assert.deepEqual(events.map(event => event.action), [
+    "project.match_completed",
+    "project.evidence_added",
+    "project.created"
+  ]);
+  assert.deepEqual(events.map(event => event.sequence_no), ["3", "2", "1"]);
+  await assert.rejects(
+    () => store.listAuditEvents("user-one", orgTwo),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+});
+
 test("audit records are hash-linked, readable only in tenant context, and immutable", { skip: !enabled }, async () => {
   const events = await store.listAuditEvents("user-one", orgOne);
   assert.equal(events.length, 1);
