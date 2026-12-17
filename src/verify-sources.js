@@ -2,6 +2,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import https from "node:https";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 
 const MAX_BODY_BYTES = 1_000_000;
@@ -230,7 +231,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   main().catch(error => {
     process.stderr.write(`source_monitor_failed: ${error.message}\n`);
     process.exitCode = 1;
