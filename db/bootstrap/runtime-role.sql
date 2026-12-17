@@ -28,3 +28,6 @@ GRANT UPDATE (updated_at) ON compliance_assessments TO opengrant_runtime;
 GRANT UPDATE (status, reviewer_approved_not_applicable, owner, due_date,
   estimated_hours, estimated_effort_cost, currency, version, updated_by, updated_at)
   ON compliance_tasks TO opengrant_runtime;
+
+GRANT SELECT, INSERT ON compliance_task_evidence TO opengrant_runtime;
+GRANT UPDATE (review_status, reviewed_by, reviewed_at, review_note) ON compliance_task_evidence TO opengrant_runtime;
