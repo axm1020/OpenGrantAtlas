@@ -39,3 +39,26 @@ test("returns stable empty-page metadata beyond the result set", () => {
   assert.equal(result.count, 3);
   assert.equal(result.hasMore, false);
 });
+
+
+test("filters by verification, source health, and applicant type before pagination", () => {
+  const enriched = [
+    { ...items[0], verificationStatus: "verified", sourceHealthStatus: "reachable", applicantTypes: ["company"] },
+    { ...items[1], verificationStatus: "unverified", sourceHealthStatus: "unknown", applicantTypes: ["individual"] },
+    { ...items[2], verificationStatus: "verified", sourceHealthStatus: "unreachable", applicantTypes: ["company", "nonprofit"] }
+  ];
+  const result = queryOpportunities(enriched, new URLSearchParams(
+    "verification=verified&sourceHealth=reachable&applicantType=company&limit=1"
+  ));
+  assert.deepEqual(result.data.map(item => item.id), ["a"]);
+  assert.equal(result.count, 1);
+  assert.equal(result.hasMore, false);
+});
+
+test("defaults missing source metadata safely and bounds new filter values", () => {
+  const result = queryOpportunities(
+    [{ id: "legacy", name: "Legacy", status: "open" }],
+    new URLSearchParams("verification=unverified&sourceHealth=unknown&applicantType=" + "x".repeat(200))
+  );
+  assert.equal(result.count, 0);
+});
