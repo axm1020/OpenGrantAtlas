@@ -1,6 +1,5 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { isPublicIpv4, validateSourceUrl, resolvePublicIpv4, fetchOfficialSource, verifyDueSources } from "../src/verify-sources.js";
 
@@ -146,4 +145,24 @@ test("reuses prior immutable snapshot on 304 without creating duplicate snapshot
   assert.equal(updateParams[3], false);
   assert.equal(updateParams[4], false);
   assert.equal(insertedSnapshot, false);
+});
+
+
+test("same-host redirects do not reuse validators for a different resource", async () => {
+  const seen = [];
+  const result = await fetchOfficialSource("https://funding.example.org/old", {
+    lookup: async () => [{ address: "1.1.1.1", family: 4 }],
+    validators: { etag: '"old-resource"' },
+    request: async (url, _address, validators) => {
+      seen.push({ path: url.pathname, validators });
+      if (url.pathname === "/old") {
+        return { status: 302, headers: { location: "/new" }, body: Buffer.from("") };
+      }
+      return { status: 200, headers: { "content-type": "text/html" }, body: Buffer.from("<html>ok</html>") };
+    }
+  });
+  assert.equal(result.reachable, true);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0].validators.etag, '"old-resource"');
+  assert.deepEqual(seen[1].validators, {});
 });
