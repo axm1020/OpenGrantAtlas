@@ -620,11 +620,19 @@ export class PostgresStore {
         return { ...event, replayed: true };
       }
       const consent = await client.query(
-        `SELECT id, expires_at, audience_organization_ids,
-                is_current_consortium_consent(organization_id, need_id, id, $4) AS current
-           FROM need_sharing_consent_events
-          WHERE organization_id = $1 AND need_id = $2 AND id = $3
-            AND action = 'granted' AND sharing_scope = 'consortium'`,
+        `SELECT c.id, c.expires_at, c.audience_organization_ids,
+                (c.expires_at > now()
+                  AND $4 = ANY(c.audience_organization_ids)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM need_sharing_consent_events later
+                     WHERE later.organization_id = c.organization_id
+                       AND later.need_id = c.need_id
+                       AND later.sharing_scope = c.sharing_scope
+                       AND (later.created_at > c.created_at OR (later.created_at = c.created_at AND later.id > c.id))
+                  )) AS current
+           FROM need_sharing_consent_events c
+          WHERE c.organization_id = $1 AND c.need_id = $2 AND c.id = $3
+            AND c.action = 'granted' AND c.sharing_scope = 'consortium'`,
         [sourceOrganizationId, needId, consentEventId, recipientOrganizationId]
       );
       const consentRow = consent.rows[0];
@@ -727,8 +735,8 @@ export class PostgresStore {
       }
       if (action === "accepted") {
         const consent = await client.query(
-          "SELECT is_current_consortium_consent($1,$2,$3,$4) AS current",
-          [invitation.source_organization_id, invitation.need_id, invitation.consent_event_id, recipientOrganizationId]
+          "SELECT is_current_consortium_consent($1,$2,$3) AS current",
+          [invitation.source_organization_id, invitation.need_id, invitation.consent_event_id]
         );
         if (!consent.rows[0]?.current) {
           const error = new Error("need_consortium_consent_not_active_for_recipient");
@@ -767,7 +775,7 @@ export class PostgresStore {
     const fingerprint = createHash("sha256").update(canonicalJson({ needId, invitationId, action: "revoked" })).digest("hex");
     return this.withTenant(principalId, sourceOrganizationId, "administer", async client => {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `need-consortium-invitation:${sourceOrganizationId}:${invitationId}`
+        `need-sharing-consent:${sourceOrganizationId}:${needId}:consortium`
       ]);
       const prior = await client.query(
         `SELECT id, invitation_id, request_fingerprint, action, source_organization_id,
@@ -833,7 +841,21 @@ export class PostgresStore {
                 id, invitation_id, need_id, consent_event_id, recipient_organization_id,
                 actor_principal_id, action, invitation_expires_at, created_at,
                 (action = 'accepted' AND invitation_expires_at > now()
-                  AND is_current_consortium_consent(source_organization_id, need_id, consent_event_id, recipient_organization_id)) AS access_granted
+                  AND EXISTS (
+                    SELECT 1 FROM need_sharing_consent_events c
+                     WHERE c.organization_id = need_consortium_invitation_events.source_organization_id
+                       AND c.need_id = need_consortium_invitation_events.need_id
+                       AND c.id = need_consortium_invitation_events.consent_event_id
+                       AND c.action = 'granted' AND c.sharing_scope = 'consortium'
+                       AND c.expires_at > now()
+                       AND need_consortium_invitation_events.recipient_organization_id = ANY(c.audience_organization_ids)
+                       AND NOT EXISTS (
+                         SELECT 1 FROM need_sharing_consent_events later
+                          WHERE later.organization_id = c.organization_id AND later.need_id = c.need_id
+                            AND later.sharing_scope = c.sharing_scope
+                            AND (later.created_at > c.created_at OR (later.created_at = c.created_at AND later.id > c.id))
+                       )
+                  )) AS access_granted
            FROM need_consortium_invitation_events
           WHERE source_organization_id = $1 AND need_id = $2
           ORDER BY invitation_id, created_at DESC, id DESC`,
@@ -850,7 +872,7 @@ export class PostgresStore {
                 id, invitation_id, source_organization_id, need_id, consent_event_id,
                 actor_principal_id, action, invitation_expires_at, created_at,
                 (action = 'invited' AND invitation_expires_at > now()
-                  AND is_current_consortium_consent(source_organization_id, need_id, consent_event_id, recipient_organization_id)) AS pending
+                  AND is_current_consortium_consent(source_organization_id, need_id, consent_event_id)) AS pending
            FROM need_consortium_invitation_events
           WHERE recipient_organization_id = $1
           ORDER BY invitation_id, created_at DESC, id DESC`,
