@@ -51,3 +51,5 @@ GRANT UPDATE (description, capability_tags, sectors, geographies,
 GRANT SELECT, INSERT ON funding_program_concepts TO opengrant_runtime;
 GRANT UPDATE (title, concept, source_need_ids, lifecycle_state, version, updated_at)
   ON funding_program_concepts TO opengrant_runtime;
+
+GRANT SELECT ON opportunity_signals TO opengrant_runtime;
