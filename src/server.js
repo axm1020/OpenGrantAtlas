@@ -320,11 +320,11 @@ const server = http.createServer(async (req, res) => {
         const consortiumInviteRevoke = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations\/([0-9a-f-]{36})\/revoke$/i);
         const consortiumInviteResponse = url.pathname.match(/^\/api\/consortium-invitations\/([0-9a-f-]{36})\/(accept|decline)$/i);
         if (url.pathname === "/api/consortium-invitations" && req.method === "GET") {
-          const data = await postgresStore.listIncomingNeedConsortiumInvitations(principal.subject, organizationId);
+          const data = await postgresStore.listIncomingNeedConsortiumInvitations(principal.subject, organizationId, { limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100), offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000) });
           return send(res, 200, { data, requestId });
         }
         if (consortiumInviteCollection && req.method === "GET") {
-          const data = await postgresStore.listNeedConsortiumInvitations(principal.subject, organizationId, consortiumInviteCollection[1]);
+          const data = await postgresStore.listNeedConsortiumInvitations(principal.subject, organizationId, consortiumInviteCollection[1], { limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100), offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000) });
           return send(res, 200, { data, requestId });
         }
         if (consortiumInviteCollection && req.method === "POST") {
