@@ -227,7 +227,8 @@ export class PostgresStore {
   async listOpportunities({ query = "", status = "", verification = "", sourceHealth = "", applicantType = "", deadlineFrom = null, deadlineTo = null, sort = "deadline_asc", limit = 25, offset = 0 } = {}) {
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 25;
     const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
-    const q = String(query).trim().slice(0, 120);
+    const rawQuery = String(query).trim().slice(0, 120);
+    const q = `%${rawQuery.replace(/[\\%_]/g, character => `\\${character}`)}%`;
     const state = String(status).trim().slice(0, 40);
     const verified = String(verification).trim().slice(0, 40);
     const health = String(sourceHealth).trim().slice(0, 40);
@@ -244,7 +245,7 @@ export class PostgresStore {
     const orderBy = sortOrders[sort] || sortOrders.deadline_asc;
     const filters = `WHERE ($1 = '' OR (opportunity.name || ' ' || opportunity.summary || ' ' ||
             coalesce(funder.name, '') || ' ' || opportunity.source_note || ' ' ||
-            array_to_string(opportunity.themes, ' ')) ILIKE '%' || $1 || '%')
+            array_to_string(opportunity.themes, ' ')) ILIKE $1 ESCAPE E'\\\\')
           AND ($2 = '' OR opportunity.status = $2 OR opportunity.source_status_label = $2)
           AND ($3 = '' OR opportunity.verification_status = $3)
           AND ($4 = '' OR opportunity.source_health_status = $4)
