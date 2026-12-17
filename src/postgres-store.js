@@ -303,23 +303,57 @@ export class PostgresStore {
     return result.rows.map(mapOpportunity);
   }
 
-  async createUnfundedNeed(principalId, organizationId, input, requestId = null) {
+  async createUnfundedNeed(principalId, organizationId, input, idempotencyKey, requestId = null) {
+    assertUuid(idempotencyKey, "idempotency key");
     return this.withTenant(principalId, organizationId, "write", async client => {
+      const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
+      const prior = await client.query(
+        `SELECT id, request_fingerprint FROM unfunded_needs
+          WHERE organization_id = $1 AND idempotency_key = $2`,
+        [organizationId, idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("need_idempotency_key_reused");
+          error.code = "NEED_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        const replay = await client.query(
+          `SELECT n.id, n.organization_id, n.created_by, n.title, n.problem_statement,
+                  n.category, n.geographies, n.requested_capabilities, n.urgency,
+                  n.beneficiary_estimate, n.budget_currency, n.budget_min, n.budget_max,
+                  n.budget_basis, n.sharing_scope, n.status, n.created_at, n.updated_at,
+                  COALESCE(jsonb_agg(jsonb_build_object(
+                    'id', e.id, 'sourceUrl', e.source_url, 'contentHash', e.content_hash,
+                    'sourceType', e.source_type, 'reviewStatus', e.review_status,
+                    'observedAt', e.observed_at, 'createdAt', e.created_at
+                  )) FILTER (WHERE e.id IS NOT NULL), '[]'::jsonb) AS evidence
+             FROM unfunded_needs n LEFT JOIN need_evidence e
+               ON e.organization_id = n.organization_id AND e.need_id = n.id
+            WHERE n.organization_id = $1 AND n.id = $2
+            GROUP BY n.id`,
+          [organizationId, prior.rows[0].id]
+        );
+        return { ...replay.rows[0], replayed: true };
+      }
+
       const budget = input.budget;
       const inserted = await client.query(
         `INSERT INTO unfunded_needs
-          (organization_id, created_by, title, problem_statement, category,
-           geographies, requested_capabilities, urgency, beneficiary_estimate,
-           budget_currency, budget_min, budget_max, budget_basis, sharing_scope, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+          (organization_id, created_by, idempotency_key, request_fingerprint,
+           title, problem_statement, category, geographies, requested_capabilities,
+           urgency, beneficiary_estimate, budget_currency, budget_min, budget_max,
+           budget_basis, sharing_scope, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
          RETURNING id, organization_id, created_by, title, problem_statement,
                    category, geographies, requested_capabilities, urgency,
                    beneficiary_estimate, budget_currency, budget_min, budget_max,
                    budget_basis, sharing_scope, status, created_at, updated_at`,
-        [organizationId, principalId, input.title, input.problemStatement, input.category,
-          input.geographies, input.requestedCapabilities, input.urgency,
-          input.beneficiaryEstimate, budget?.currency ?? null, budget?.minimum ?? null,
-          budget?.maximum ?? null, budget?.basis ?? null, input.sharingScope, input.status]
+        [organizationId, principalId, idempotencyKey, fingerprint, input.title,
+          input.problemStatement, input.category, input.geographies,
+          input.requestedCapabilities, input.urgency, input.beneficiaryEstimate,
+          budget?.currency ?? null, budget?.minimum ?? null, budget?.maximum ?? null,
+          budget?.basis ?? null, input.sharingScope, input.status]
       );
       const need = inserted.rows[0];
       const evidence = [];
@@ -347,7 +381,7 @@ export class PostgresStore {
           status: need.status
         }
       });
-      return { ...need, evidence };
+      return { ...need, evidence, replayed: false };
     });
   }
 
