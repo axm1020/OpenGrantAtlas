@@ -126,6 +126,18 @@ export class PostgresStore {
     });
   }
 
+  async getProject(principalId, organizationId, projectId) {
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT id, organization_id, created_by, name, description, applicant_type,
+                country_code, themes, open_source, license_spdx, created_at, updated_at
+           FROM projects WHERE organization_id = $1 AND id = $2`,
+        [organizationId, projectId]
+      );
+      return result.rows[0] ?? null;
+    });
+  }
+
   async listProjects(principalId, organizationId) {
     return this.withTenant(principalId, organizationId, "read", async client => {
       const result = await client.query(
