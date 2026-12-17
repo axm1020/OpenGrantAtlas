@@ -13,7 +13,7 @@ OpenGrant Atlas helps teams discover funding programmes, assess project fit, ret
 - JSON-backed atomic persistence for the curated catalogue, with PostgreSQL as the catalogue and tenant data source when configured.
 - HTTP API with request IDs, bounded request bodies, basic IP rate limiting, secure response headers, and path traversal protections.
 - Automated tests for validation, anti-spoofing, filtering/pagination, PostgreSQL tenant isolation, and serialized JSON-store writes.
-- PostgreSQL catalogue import with immutable source snapshots and a guarded official-source reachability monitor.
+- PostgreSQL catalogue import with immutable source snapshots and a guarded official-source reachability monitor.\n- A human source-review queue for changed, unsupported, blocked, and unreachable sources, with append-only review history and separate factual-verification state.\n- OIDC-protected curator API backed by a dedicated least-privilege PostgreSQL role; curator decisions cannot edit grant facts or mark them verified.
 
 ## Requirements
 
@@ -38,11 +38,11 @@ Open http://localhost:4173.
 - `GET /api/projects` and `POST /api/projects` — tenant-scoped project management when PostgreSQL and OIDC are configured.
 - `GET /api/projects/:id`, `POST /api/projects/:id/evidence`, and `POST /api/projects/:id/matches` — tenant project, evidence, and persisted match history.
 - `GET /api/audit` — organization-scoped append-only audit timeline (PostgreSQL/OIDC mode).
-- `GET /api/audit/verify` — recompute and verify the tenant audit hash chain (up to 10,000 events per request).
+- `GET /api/audit/verify` — recompute and verify the tenant audit hash chain (up to 10,000 events per request).\n- `GET /api/source-reviews` — list pending source-review items for allowlisted OIDC curators.\n- `POST /api/source-reviews/:id/decision` — record a `reviewed`, `dismissed`, or `reopened` decision with notes and verified OIDC subject.
 
 The matching endpoint accepts JSON with `themes`, `applicantType`, `openSource`, `licenseSpdx`, and HTTPS evidence references. Unknown fields are discarded. Geography is always a manual review blocker until a trusted, server-side source verification workflow is implemented.
 
-Global opportunity write endpoints remain disabled until maintainer authentication and audit logging are implemented. PostgreSQL mode requires running migrations and importing the catalogue with a privileged administrative connection before setting `STORAGE_DRIVER=postgres`. Tenant project endpoints additionally require `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `OIDC_JWKS_URL`; they use a verified bearer token and `x-organization-id` membership checks.
+Catalogue create/update/publish endpoints remain disabled. The curator API changes review workflow metadata only and never edits grant amounts, deadlines, eligibility, or source facts. PostgreSQL mode requires running migrations and importing the catalogue with a privileged administrative connection before setting `STORAGE_DRIVER=postgres`. Tenant project endpoints require `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `OIDC_JWKS_URL`; they use a verified bearer token and `x-organization-id` membership checks. Curator endpoints additionally require `DATABASE_REVIEW_URL` for the dedicated `opengrant_reviewer` role and `SOURCE_REVIEWER_SUBJECTS` containing exact OIDC subject values.
 
 ## Architecture and roadmap
 
