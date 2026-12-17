@@ -705,7 +705,7 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
   );
 
   const listing = await store.listComplianceAssessments("user-one", orgOne);
-  assert.ok(listing.data.some(item => item.id === created.id && item.task_count === 1 && item.completed_count === 0));
+  assert.ok(listing.data.some(item => item.id === created.id && item.task_count === 1 && item.completed_count === 1));
   const audit = (await store.listAuditEvents("user-one", orgOne, { limit: 100 }))
     .filter(item => ["req-compliance-create", "req-compliance-task-update", "req-compliance-task-complete"].includes(item.request_id));
   assert.deepEqual(audit.map(item => item.action), ["compliance.task_updated", "compliance.task_updated", "compliance.assessment_created"]);
