@@ -86,7 +86,9 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === "GET" && url.pathname === "/api/ready") {
         if (postgresStore) {
-          const roleCheck = await postgresStore.pool.query(
+          let roleCheck;
+          try {
+            roleCheck = await postgresStore.pool.query(
             `SELECT current_user AS role_name, r.rolsuper, r.rolbypassrls,
                     EXISTS (
                       SELECT 1 FROM pg_class c
@@ -96,7 +98,10 @@ const server = http.createServer(async (req, res) => {
                         AND pg_get_userbyid(c.relowner) = current_user
                     ) AS owns_protected_table
                FROM pg_roles r WHERE r.rolname = current_user`
-          );
+            );
+          } catch {
+            return send(res, 503, { status: "not_ready", reason: "database_unavailable", requestId });
+          }
           const role = roleCheck.rows[0];
           if (!role || role.rolsuper || role.rolbypassrls || role.owns_protected_table) {
             return send(res, 503, { status: "not_ready", reason: "unsafe_database_runtime_role", requestId });
@@ -114,7 +119,7 @@ const server = http.createServer(async (req, res) => {
         return item ? send(res, 200, { data: item, requestId }) : send(res, 404, { error: "not_found", requestId });
       }
       if (req.method === "POST" && url.pathname === "/api/match") {
-        if (!req.headers["content-type"]?.includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+        if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
         const parsed = validateProject(await readJson(req));
         if (!parsed.ok) return send(res, 422, { error: "validation_failed", details: parsed.errors, requestId });
         const items = await store.list();
@@ -143,7 +148,7 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { data, count: data.length, requestId });
         }
         if (url.pathname === "/api/projects" && req.method === "POST") {
-          if (!req.headers["content-type"]?.includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const parsed = validateProject(await readJson(req));
           if (!parsed.ok || !parsed.value.name) return send(res, 422, { error: "validation_failed", details: parsed.errors || ["project_name_required"], requestId });
           const data = await postgresStore.createProject(principal.subject, organizationId, parsed.value, requestId);
@@ -157,7 +162,7 @@ const server = http.createServer(async (req, res) => {
           return data ? send(res, 200, { data, requestId }) : send(res, 404, { error: "not_found", requestId });
         }
         if (parts.length === 4 && parts[3] === "evidence" && req.method === "POST") {
-          if (!req.headers["content-type"]?.includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const id = decodeURIComponent(parts[2]);
           const body = await readJson(req);
           const parsed = validateProject({ evidence: [body] });
@@ -229,6 +234,8 @@ const server = http.createServer(async (req, res) => {
     });
     return res.end(req.method === "HEAD" ? undefined : body);
   } catch (error) {
+    if (error instanceof URIError) return send(res, 400, { error: "malformed_path_encoding", requestId });
+    if (error.code === "ENOENT") return send(res, 404, { error: "not_found", requestId });
     if (error.code === "ORGANIZATION_ACCESS_DENIED") return send(res, 403, { error: "organization_access_denied", requestId });
     if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
     if (error.code === "23505") return send(res, 409, { error: "resource_conflict", requestId });
@@ -241,3 +248,16 @@ const server = http.createServer(async (req, res) => {
 
 const port = Number(process.env.PORT || 4173);
 server.listen(port, "0.0.0.0", () => process.stdout.write(`OpenGrant Atlas listening on ${port}\n`));
+
+async function shutdown() {
+  await new Promise(resolve => server.close(resolve));
+  await postgresStore?.close();
+}
+process.once("SIGTERM", () => { void shutdown().catch(error => {
+  process.stderr.write(JSON.stringify({ level: "error", message: "shutdown_failed", detail: error.message }) + "\\n");
+  process.exitCode = 1;
+}); });
+process.once("SIGINT", () => { void shutdown().catch(error => {
+  process.stderr.write(JSON.stringify({ level: "error", message: "shutdown_failed", detail: error.message }) + "\\n");
+  process.exitCode = 1;
+}); });
