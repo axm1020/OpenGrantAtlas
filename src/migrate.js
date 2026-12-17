@@ -25,9 +25,16 @@ try {
         if (existing.rows[0].checksum !== checksum) throw new Error(`Applied migration checksum changed: ${name}`);
         continue;
       }
-      await client.query(sql);
-      await client.query("INSERT INTO schema_migrations(version, checksum) VALUES ($1, $2)", [name, checksum]);
-      process.stdout.write(`applied ${name}\n`);
+      await client.query("BEGIN");
+      try {
+        await client.query(sql);
+        await client.query("INSERT INTO schema_migrations(version, checksum) VALUES ($1, $2)", [name, checksum]);
+        await client.query("COMMIT");
+        process.stdout.write(`applied ${name}\n`);
+      } catch (error) {
+        try { await client.query("ROLLBACK"); } catch {}
+        throw error;
+      }
     }
     await client.query("SELECT pg_advisory_unlock(hashtext('opengrant-atlas:migrations'))");
   } finally {
