@@ -128,6 +128,9 @@ GRANT SELECT, INSERT ON coalition_execution_milestone_events TO opengrant_runtim
 GRANT SELECT, INSERT ON coalition_execution_evidence TO opengrant_runtime;
 GRANT SELECT, INSERT ON coalition_execution_evidence_review_events TO opengrant_runtime;
 GRANT SELECT, INSERT ON coalition_execution_outcomes TO opengrant_runtime;
+-- Public IATI snapshots and normalized funding-flow evidence are read-only to application tenants.
+GRANT SELECT ON iati_activity_snapshots, iati_funding_transactions TO opengrant_runtime;
+
 -- Funder engagement, commitment, and disbursement evidence ledger.
 GRANT SELECT, INSERT ON opportunity_funder_engagements TO opengrant_runtime;
 GRANT SELECT, INSERT ON opportunity_funder_engagement_events TO opengrant_runtime;
