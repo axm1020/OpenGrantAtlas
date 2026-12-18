@@ -1776,7 +1776,8 @@ test("opportunity candidates require version-bound approval from every verified 
         expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString()
       }, "123e4567-e89b-42d3-a456-426614174754"
     ),
-    error => error.code === "55000" && error.message.includes("partner_scope_counterproposal_required")
+    error => error.code === "PARTNER_SCOPE_PRECONDITION_CONFLICT"
+      && error.message.includes("partner_scope_counterproposal_required")
   );
   const scopeAcceptance = await store.transitionOpportunityPartnerScopeProposal(
     "user-one", orgOne, counterScopeProposal.id, "accepted",
