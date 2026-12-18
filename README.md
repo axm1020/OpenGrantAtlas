@@ -125,3 +125,7 @@ The IATI activity adapter is documented in [docs/IATI_INTEROPERABILITY.md](docs/
 ## Opportunity candidate governance
 
 Verified needs can now be combined into a persistent opportunity candidate. Each candidate stores an immutable revision and the organizations that originated its source needs. Every originator must approve the exact revision through an owner/admin decision before the candidate is marked ready for partner outreach. Approval and revocation are auditable, idempotent, and tenant-scoped. Current source consent and verified evidence are rechecked continuously when readiness is read; revoked or expired consent blocks readiness. This does not yet send partner invitations or contact external organizations.
+
+## Candidate-bound partner engagement
+
+After every originating organization approves the same candidate revision, the candidate owner can invite a verified, discoverable delivery partner. The invitation freezes its scope and due-diligence snapshot, binds the candidate and partner profile revisions, and has an expiry. The invited partner must accept or decline with an explicit conflict declaration; the candidate owner must then confirm acceptance. Source consent, verified evidence, candidate approvals, and partner verification are rechecked at acceptance. Invitations are tenant-scoped and append-only. This records bilateral acceptance; it does not send external messages, reserve capacity, or claim delivery has started.
