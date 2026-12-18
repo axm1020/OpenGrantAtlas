@@ -5,13 +5,12 @@ const MAX_TEXT = 2_000;
 
 function text(value, max = MAX_TEXT) {
   if (typeof value === "string") return value.trim().slice(0, max);
-  if (value && typeof value === "object" && typeof value.text === "string") return value.text.trim().slice(0, max);
-  if (value && typeof value === "object" && typeof value[0]?.text === "string") return value[0].text.trim().slice(0, max);
-  if (value && typeof value === "object" && typeof value[0]?.narrative === "string") {
-    return value[0].narrative.trim().slice(0, max);
-  }
-  if (value && typeof value === "object" && typeof value.narrative === "string") {
-    return value.narrative.trim().slice(0, max);
+  if (typeof value === "number") return String(value).slice(0, max);
+  if (Array.isArray(value)) return value.length ? text(value[0], max) : "";
+  if (value && typeof value === "object") {
+    if (typeof value.text === "string") return value.text.trim().slice(0, max);
+    if (value.narrative !== undefined) return text(value.narrative, max);
+    if (typeof value["#text"] === "string") return value["#text"].trim().slice(0, max);
   }
   return "";
 }
