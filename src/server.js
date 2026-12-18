@@ -3,6 +3,7 @@ import { queryInteger, send, readJson } from "./api/http.js";
 import { handleCatalogueRead } from "./api/domains/catalogue/handlers.js";
 import { handleMatchingRequest } from "./api/domains/matching/handlers.js";
 import { handleOpportunitySignals } from "./api/domains/opportunities/handlers.js";
+import { handleComplianceAssessment } from "./api/domains/compliance/handlers.js";
 import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -290,14 +291,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (await handleCatalogueRead({ req, res, url, requestId, storageDriver, postgresStore, store, queryOpportunities })) return;
       if (await handleOpportunitySignals({ req, res, url, requestId, postgresStore, listOpportunitySignals })) return;
-      if (req.method === "POST" && url.pathname === "/api/compliance/assess") {
-        if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
-          return send(res, 415, { error: "application_json_required", requestId });
-        }
-        const assessment = assessGrantCompliance(await readJson(req, 16_384));
-        if (!assessment.ok) return send(res, 422, { error: "validation_failed", details: assessment.errors, requestId });
-        return send(res, 200, { data: assessment, requestId });
-      }
+      if (await handleComplianceAssessment({ req, res, url, requestId, readJson, assessGrantCompliance })) return;
       if (url.pathname === "/api/need-evidence/review-queue" || /^\/api\/need-evidence\/[0-9a-f-]{36}\/review$/i.test(url.pathname)) {
         if (!sourceReviewPool) return send(res, 503, { error: "curator_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
