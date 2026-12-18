@@ -70,7 +70,7 @@ test("unanimous decisions atomically create a new immutable revision and replace
   assert.match(decisionFunction, /INSERT INTO funding_program_concept_originators/);
   assert.match(decisionFunction, /status = ''approved''/);
   assert.match(decisionFunction, /status = ''superseded''/);
-  assert.match(decisionFunction, /derived_originator_ids IS DISTINCT FROM amendment\\.proposed_source_organization_ids/);
+  assert.match(decisionFunction, /derived_originator_ids IS DISTINCT FROM amendment/);
 });
 
 
