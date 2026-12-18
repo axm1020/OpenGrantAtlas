@@ -2,7 +2,7 @@
   "name": "opengrant-atlas",
   "version": "1.0.0",
   "private": false,
-  "description": "Evidence-first funding intelligence and opportunity matching platform",
+  "description": "Evidence-governed exchange for unmet needs, funders, and delivery partners",
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
