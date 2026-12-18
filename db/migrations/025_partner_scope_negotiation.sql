@@ -520,11 +520,12 @@ CREATE POLICY coalition_workspace_party_read ON coalition_execution_workspaces F
   candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
   OR partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
 );
-CREATE POLICY coalition_workspace_owner_insert ON coalition_execution_workspaces FOR INSERT WITH CHECK (
-  candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-  AND created_by = current_setting('app.principal_id', true)
+CREATE POLICY coalition_workspace_party_insert ON coalition_execution_workspaces FOR INSERT WITH CHECK (
+  created_by = current_setting('app.principal_id', true)
+  AND (candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    OR partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
   AND EXISTS (SELECT 1 FROM organization_memberships m
-    WHERE m.organization_id = candidate_owner_organization_id
+    WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
       AND m.principal_id = current_setting('app.principal_id', true)
       AND m.role IN ('owner','admin'))
   AND EXISTS (SELECT 1 FROM opportunity_partner_scope_agreements a
@@ -543,7 +544,7 @@ CREATE POLICY coalition_milestone_party_insert ON coalition_execution_milestones
     UNION SELECT partner_organization_id FROM coalition_execution_workspaces WHERE id = workspace_id
   )
   AND EXISTS (SELECT 1 FROM coalition_execution_workspaces w
-    WHERE w.id = workspace_id
+    WHERE w.id = workspace_id AND w.status = 'active'
       AND (w.candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
         OR w.partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid))
   AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
@@ -586,7 +587,9 @@ CREATE POLICY coalition_evidence_review_party_insert ON coalition_execution_evid
     AND m.principal_id = reviewer AND m.role IN ('owner','admin'))
   AND EXISTS (SELECT 1 FROM coalition_execution_evidence e WHERE e.id = evidence_id
     AND e.workspace_id = workspace_id AND e.submitted_by_organization_id <> reviewer_organization_id
-    AND e.review_status = 'pending' AND e.content_sha256 = coalition_execution_evidence_review_events.content_sha256)
+    AND e.content_sha256 = coalition_execution_evidence_review_events.content_sha256)
+  AND NOT EXISTS (SELECT 1 FROM coalition_execution_evidence_review_events prior
+    WHERE prior.evidence_id = coalition_execution_evidence_review_events.evidence_id)
 );
 CREATE POLICY coalition_outcome_party_read ON coalition_execution_outcomes FOR SELECT USING (
   EXISTS (SELECT 1 FROM coalition_execution_workspaces w WHERE w.id = workspace_id
@@ -598,7 +601,9 @@ CREATE POLICY coalition_outcome_party_insert ON coalition_execution_outcomes FOR
   AND EXISTS (SELECT 1 FROM coalition_execution_workspaces w WHERE w.id = workspace_id AND w.status = 'active'
     AND reported_by_organization_id IN (w.candidate_owner_organization_id, w.partner_organization_id))
   AND EXISTS (SELECT 1 FROM coalition_execution_evidence e WHERE e.id = evidence_id
-    AND e.workspace_id = workspace_id AND e.review_status = 'accepted')
+    AND e.workspace_id = workspace_id AND e.submitted_by_organization_id = reported_by_organization_id)
+  AND EXISTS (SELECT 1 FROM coalition_execution_evidence_review_events r
+    WHERE r.evidence_id = coalition_execution_outcomes.evidence_id AND r.decision = 'accepted')
 );
 
 CREATE FUNCTION guard_opportunity_partner_scope_agreement_event() RETURNS trigger
@@ -745,17 +750,17 @@ DECLARE
   evidence coalition_execution_evidence%ROWTYPE;
   workspace coalition_execution_workspaces%ROWTYPE;
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(''coalition-evidence:'' || NEW.evidence_id::text, 0));
   SELECT * INTO evidence FROM coalition_execution_evidence WHERE id = NEW.evidence_id;
   SELECT * INTO workspace FROM coalition_execution_workspaces WHERE id = NEW.workspace_id;
   IF NOT FOUND OR evidence.workspace_id <> NEW.workspace_id
      OR evidence.content_sha256 <> NEW.content_sha256
-     OR evidence.review_status <> ''pending''
+     OR EXISTS (SELECT 1 FROM coalition_execution_evidence_review_events r WHERE r.evidence_id = evidence.id)
      OR NEW.reviewer_organization_id = evidence.submitted_by_organization_id
      OR workspace.status <> ''active''
      OR NEW.reviewer_organization_id NOT IN (workspace.candidate_owner_organization_id, workspace.partner_organization_id) THEN
     RAISE EXCEPTION ''coalition_evidence_review_precondition_invalid'' USING ERRCODE = ''55000'';
   END IF;
-  UPDATE coalition_execution_evidence SET review_status = NEW.decision WHERE id = evidence.id;
   RETURN NEW;
 END;
 ';
@@ -770,8 +775,10 @@ DECLARE
   evidence coalition_execution_evidence%ROWTYPE;
 BEGIN
   SELECT * INTO evidence FROM coalition_execution_evidence WHERE id = NEW.evidence_id;
-  IF NOT FOUND OR evidence.workspace_id <> NEW.workspace_id OR evidence.review_status <> ''accepted''
-     OR NEW.reported_by_organization_id <> evidence.submitted_by_organization_id THEN
+  IF NOT FOUND OR evidence.workspace_id <> NEW.workspace_id
+     OR NEW.reported_by_organization_id <> evidence.submitted_by_organization_id
+     OR NOT EXISTS (SELECT 1 FROM coalition_execution_evidence_review_events r
+       WHERE r.evidence_id = evidence.id AND r.decision = ''accepted'') THEN
     RAISE EXCEPTION ''coalition_outcome_requires_accepted_evidence'' USING ERRCODE = ''55000'';
   END IF;
   RETURN NEW;
