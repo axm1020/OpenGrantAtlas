@@ -1005,9 +1005,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Stale base revision, inaccessible or unverified source, inactive consent, or another pending amendment exists. }
+        '409': { description: "Stale base revision, inaccessible or unverified source, inactive consent, or another pending amendment exists." }
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
-        '422': { description: Invalid source set, reason, or snapshot metadata. }
+        '422': { description: "Invalid source set, reason, or snapshot metadata." }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/opportunity-candidates/{candidateId}/source-amendments/{amendmentId}/approvals:
     post:
@@ -1039,9 +1039,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Caller is not an owner/admin of a proposed source originator. }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Amendment superseded, source evidence or consent invalid, decision conflict, or idempotency-key reuse. }
+        '409': { description: "Amendment superseded, source evidence or consent invalid, decision conflict, or idempotency-key reuse." }
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
-        '422': { description: Invalid decision or amendment snapshot hash. }
+        '422': { description: "Invalid decision or amendment snapshot hash." }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/opportunity-candidates/{candidateId}/partner-invitations:
     post:
