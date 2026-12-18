@@ -1136,9 +1136,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Negotiation closed, proposal order conflict, current counterparty response required, or underlying candidate/partner evidence changed. }
+        '409':
+          description: Negotiation closed, proposal order conflict, current counterparty response required, or underlying candidate/partner evidence changed.
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
-        '422': { description: Invalid scope, rationale, expiry, or idempotency-key reuse. }
+        '422':
+          description: Invalid scope, rationale, expiry, or idempotency-key reuse.
   /api/partner-scope-proposals/{proposalId}/{action}:
     post:
       tags: [Partner Invitations]
@@ -1168,7 +1170,8 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Invalid party, transition, stale candidate evidence, or inactive negotiation. }
+        '409':
+          description: Invalid party, transition, stale candidate evidence, or inactive negotiation.
         '422': { description: Invalid reason or missing conflict declaration on acceptance. }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/needs:
