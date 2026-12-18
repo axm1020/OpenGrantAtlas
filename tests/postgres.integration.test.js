@@ -1658,6 +1658,8 @@ test("opportunity candidates require version-bound approval from every verified 
   );
   const partnerInbox = await store.listOpportunityPartnerInvitations("user-two-admin", orgTwo);
   assert.equal(partnerInbox.data.some(item => item.id === partnerInvitation.id), true);
+  const restrictedPartnerInbox = await store.listOpportunityPartnerInvitations("user-two", orgTwo);
+  assert.equal(restrictedPartnerInbox.data.some(item => item.id === partnerInvitation.id), false);
   await assert.rejects(
     () => store.transitionOpportunityPartnerInvitation(
       "user-one", orgOne, partnerInvitation.id, "confirmed", {},
