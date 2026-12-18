@@ -71,6 +71,7 @@ test("partner capacity migration enforces append-only tenant-private declaration
   const sql = await readFile(resolve("db/migrations/021_partner_capacity_governance.sql"), "utf8");
   const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
   assert.match(sql, /CREATE TABLE partner_capacity_events/);
+  assert.match(sql, /share_with_network boolean NOT NULL DEFAULT false/);
   assert.match(sql, /partner_capacity_event_guard/);
   assert.match(sql, /partner_capacity_events_are_append_only/);
   assert.match(sql, /partner_capacity_tenant_read/);
