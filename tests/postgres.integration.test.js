@@ -1785,6 +1785,105 @@ test("opportunity candidates require version-bound approval from every verified 
     "123e4567-e89b-42d3-a456-426614174755"
   );
   assert.equal(scopeAcceptance.latest_action, "accepted");
+
+  const scopeAgreement = await store.createOpportunityPartnerScopeAgreement(
+    "user-one", orgOne,
+    { invitationId: partnerInvitation.id, proposalId: counterScopeProposal.id },
+    "123e4567-e89b-42d3-a456-426614174760"
+  );
+  assert.equal(scopeAgreement.accepted_proposal_version, 2);
+  assert.equal(scopeAgreement.approved_parties, 0);
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerScopeAgreement(
+      "user-two-admin", orgTwo, scopeAgreement.id, "partner_approved", {},
+      "123e4567-e89b-42d3-a456-426614174761"
+    ),
+    error => error.code === "55000" && error.message.includes("coalition_agreement_partner_approval_order_invalid")
+  );
+  const originatorAgreementApproval = await store.transitionOpportunityPartnerScopeAgreement(
+    "user-one", orgOne, scopeAgreement.id, "originator_approved", {},
+    "123e4567-e89b-42d3-a456-426614174762"
+  );
+  assert.equal(originatorAgreementApproval.approved_parties, 1);
+  const partnerAgreementApproval = await store.transitionOpportunityPartnerScopeAgreement(
+    "user-two-admin", orgTwo, scopeAgreement.id, "partner_approved", {},
+    "123e4567-e89b-42d3-a456-426614174763"
+  );
+  assert.equal(partnerAgreementApproval.approved_parties, 2);
+  const executionWorkspaces = await store.listCoalitionExecutionWorkspaces("user-one", orgOne);
+  const executionWorkspace = executionWorkspaces.data.find(item => item.agreement_id === scopeAgreement.id);
+  assert.ok(executionWorkspace);
+  assert.equal(executionWorkspace.status, "active");
+  assert.deepEqual(executionWorkspace.scope_snapshot, scopeAgreement.scope_snapshot);
+
+  const milestone = await store.createCoalitionExecutionMilestone(
+    "user-one", orgOne, executionWorkspace.id, {
+      title: "Commission the first clean-water delivery site",
+      description: "Complete commissioning, safety checks, service handover, and operator training at the first delivery site.",
+      responsibleOrganizationId: orgTwo,
+      targetDate: "2027-06-30",
+      acceptanceCriteria: [
+        "Commissioning certificate signed",
+        "Water quality verification independently reviewed",
+        "Local operators complete documented training"
+      ]
+    }, "123e4567-e89b-42d3-a456-426614174764"
+  );
+  assert.equal(milestone.status, "planned");
+  await assert.rejects(
+    () => store.transitionCoalitionExecutionMilestone(
+      "user-one", orgOne, milestone.id, "started", {},
+      "123e4567-e89b-42d3-a456-426614174765"
+    ),
+    error => error.code === "42501" || error.code === "55000"
+  );
+  const milestoneStarted = await store.transitionCoalitionExecutionMilestone(
+    "user-two-admin", orgTwo, milestone.id, "started", {},
+    "123e4567-e89b-42d3-a456-426614174766"
+  );
+  assert.equal(milestoneStarted.latest_action, "started");
+  const evidence = await store.submitCoalitionExecutionEvidence(
+    "user-two-admin", orgTwo, executionWorkspace.id, {
+      milestoneId: milestone.id,
+      evidenceType: "deliverable",
+      title: "First-site commissioning dossier",
+      description: "Commissioning record, inspection results, signed handover checklist and operator training attendance.",
+      sourceUrl: "https://evidence.example.org/coalitions/first-site-commissioning.pdf",
+      contentSha256: "a".repeat(64),
+      metricSnapshot: { installedUnits: 1, trainedOperators: 4 }
+    }, "123e4567-e89b-42d3-a456-426614174767"
+  );
+  assert.equal(evidence.review_status, "pending");
+  const acceptedEvidence = await store.reviewCoalitionExecutionEvidence(
+    "user-one", orgOne, evidence.id, "accepted",
+    "The submitted commissioning dossier and hash were reviewed against the agreed milestone acceptance criteria.",
+    "123e4567-e89b-42d3-a456-426614174768"
+  );
+  assert.equal(acceptedEvidence.decision, "accepted");
+  const outcome = await store.reportCoalitionExecutionOutcome(
+    "user-two-admin", orgTwo, executionWorkspace.id, evidence.id, {
+      metricCode: "TRAINED_OPERATORS",
+      metricName: "Operators completing practical training",
+      value: 4, unit: "people", baselineValue: 0, targetValue: 4,
+      measurementMethod: "Attendance register and practical competency checklist reviewed by the originating institution.",
+      measurementPeriodStart: "2027-06-01", measurementPeriodEnd: "2027-06-30"
+    }, "123e4567-e89b-42d3-a456-426614174769"
+  );
+  assert.equal(outcome.verification_status, "reported");
+  const executionAudit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
+  assert.ok(executionAudit.some(event => event.action === "opportunity_partner_scope.agreement_created"));
+  assert.ok(executionAudit.some(event => event.action === "coalition_execution.workspace_created"));
+  assert.ok(executionAudit.some(event => event.action === "coalition_execution.milestone_created"));
+  assert.ok(executionAudit.some(event => event.action === "coalition_execution.evidence_accepted"));
+  assert.ok(!executionAudit.some(event => event.action.includes("disbursed")));
+  await assert.rejects(
+    () => runtime.query("UPDATE coalition_execution_milestones SET status = 'accepted' WHERE id = $1", [milestone.id]),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("DELETE FROM coalition_execution_evidence"),
+    /permission denied/
+  );
   const finalScopeHistory = await store.listOpportunityPartnerScopeProposals("user-one", orgOne, partnerInvitation.id);
   assert.deepEqual(finalScopeHistory.data.map(proposal => proposal.proposal_version), [1, 2]);
   assert.deepEqual(finalScopeHistory.data.map(proposal => proposal.latest_action), ["countered", "accepted"]);
