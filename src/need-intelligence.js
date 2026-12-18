@@ -315,7 +315,8 @@ export function assessNeedReadiness(need, { now = new Date() } = {}) {
   const distinctSourceHostCount = sourceHosts.size;
   const evidenceCoverage = distinctSourceHostCount >= 3 ? 30
     : distinctSourceHostCount === 2 ? 22 : distinctSourceHostCount === 1 ? 12 : 0;
-  const observedDates = verified.map(item => item.observedAt ? Date.parse(item.observedAt) : NaN).filter(Number.isFinite);
+  const observedDates = verified.map(item => item.observedAt ? Date.parse(item.observedAt) : NaN)
+    .filter(timestamp => Number.isFinite(timestamp) && timestamp <= now.getTime());
   const newestObservedAt = observedDates.length ? Math.max(...observedDates) : null;
   const ageDays = newestObservedAt === null ? null : Math.max(0, Math.floor((now.getTime() - newestObservedAt) / 86_400_000));
   const evidenceFreshness = ageDays === null ? 0 : ageDays <= 90 ? 20 : ageDays <= 365 ? 14 : ageDays <= 730 ? 7 : 2;
