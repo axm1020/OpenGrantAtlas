@@ -53,7 +53,8 @@ The scheduler checks for due sources every 15 seconds. Each source is protected 
 - `iati_ingestion_sources`: source identity, publisher, IATI query, page size, run interval, rate interval, and weekly quota.
 - `iati_ingestion_source_state`: lease, next run, page cursor, and last result.
 - `iati_ingestion_runs`: durable success, partial, failure, and quota-deferral history.
-- `iati_ingestion_requests`: immutable API request history for quota accounting and diagnostics.
+- `iati_ingestion_requests`: immutable API request reservations counted against the shared API-key quota, including requests interrupted by worker crashes.
+- `iati_ingestion_request_results`: append-only HTTP result, latency, returned-record count, and error metadata for each reserved request.
 - `iati_activity_snapshots`: immutable raw publisher payloads, normalized activity, and source content hashes.
 - `iati_funding_transactions`: immutable transaction facts with distinct commitment, disbursement, and expenditure stages.
 
