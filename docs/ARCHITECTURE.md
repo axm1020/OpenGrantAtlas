@@ -138,7 +138,7 @@ Conflict-of-interest declarations are immutable tenant-private events. Owner/adm
 
 Implemented endpoints are `GET/PUT /api/partner-profile`, `GET /api/partners/discoverable`, and `GET/POST /api/partner-conflicts`. They require a verified OIDC subject, tenant header, and owner/admin capability except partner discovery, which requires tenant membership. Discovery is opt-in and verification-gated. Consortium invitation/acceptance remains a separate, consent-bound lifecycle and is not automatically triggered by a match.
 
-The migration and integration tests cover tenant isolation, opt-in discovery, verification gating, self-verification prevention, conflict idempotency, and immutable disclosure history. A dedicated reviewer-controlled partner verification lifecycle and production PostgreSQL/OIDC deployment validation remain release gates.
+The migration and integration tests cover tenant isolation, opt-in discovery, verification gating, self-verification prevention, conflict idempotency, and immutable disclosure history. Candidate-bound partner invitations, capacity/availability declarations, explicit engagement acceptance, and production PostgreSQL/OIDC deployment validation remain release gates.
 
 
 ## Independent partner evidence verification
