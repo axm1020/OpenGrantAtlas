@@ -687,7 +687,7 @@ const server = http.createServer(async (req, res) => {
           }, idempotencyKey, requestId);
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const candidateSourceAmendment = url.pathname.match(/^\/api\/opportunity-candidates\/([0-9a-f-]{36})\/source-amendments$/i);
+        const candidateSourceAmendment = url.pathname.match(/^\/api\/opportunity-candidates\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/source-amendments$/i);
         if (candidateSourceAmendment && req.method === "GET") {
           const page = await postgresStore.listFundingProgramConceptSourceAmendments(
             principal.subject, organizationId, candidateSourceAmendment[1], {
@@ -722,7 +722,7 @@ const server = http.createServer(async (req, res) => {
           );
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const candidateSourceAmendmentApproval = url.pathname.match(/^\/api\/opportunity-candidates\/([0-9a-f-]{36})\/source-amendments\/([0-9a-f-]{36})\/approvals$/i);
+        const candidateSourceAmendmentApproval = url.pathname.match(/^\/api\/opportunity-candidates\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/source-amendments\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/approvals$/i);
         if (candidateSourceAmendmentApproval && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
