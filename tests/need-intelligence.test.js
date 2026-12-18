@@ -473,3 +473,20 @@ test("need ranking is stable, bounded, and excludes malformed records", () => {
   assert.equal(first.excluded.length, 1);
   assert.equal(rankUnfundedNeeds(input, { now, limit: 0 }).ok, false);
 });
+
+test("future-dated evidence cannot increase freshness readiness", () => {
+  const now = new Date("2026-12-18T00:00:00.000Z");
+  const result = assessNeedReadiness(need("future-1", "org-1", {
+    evidence: [{ ...evidence[0], observedAt: "2027-12-18T00:00:00.000Z" }]
+  }), { now });
+  assert.equal(result.evidence.ageDays, null);
+  assert.equal(result.components.evidenceFreshness, 0);
+});
+
+test("readiness rejects incomplete records rather than ranking malformed data", () => {
+  const result = assessNeedReadiness({ id: "missing-fields" });
+  assert.equal(result.ok, false);
+  const ranked = rankUnfundedNeeds([{ id: "missing-fields" }]);
+  assert.equal(ranked.ranked.length, 0);
+  assert.equal(ranked.excluded.length, 1);
+});
