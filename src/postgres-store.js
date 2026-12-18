@@ -2983,5 +2983,5 @@ attachFunderLifecycle(PostgresStore);
 
 attachCoalitionExecutionRepository(PostgresStore, {
   assertUuid, appendAuditEvent, canonicalJson,
-  createEvaluatorAppointmentSnapshot, createIndependentVerificationRecord
+  createEvaluatorAppointmentSnapshot, createIndependentVerificationRecord, verifyAuditEvents
 });
