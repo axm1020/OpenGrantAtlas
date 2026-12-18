@@ -46,6 +46,9 @@ Open http://localhost:4173.
 - `GET /api/signal-candidates/:id/history` — curator-only, paginated append-only review decisions with the original candidate evidence, extraction version, source-text hash, source URL, and immutable snapshot provenance.
 - `GET /api/opportunities/:id/signals` — exposes only current verified funding signals with source URL, content hash, and capture time. A source change or failed source check invalidates the previous current signal until re-reviewed.
 - `GET /api/need-evidence/review-queue` and `PATCH /api/need-evidence/:id/review` — OIDC-allowlisted independent curator review with immutable, idempotent decisions.
+- GET/POST /api/funder-engagements — record and list non-binding funder interest against a specific, currently approved candidate revision; engagement events preserve due-diligence requests, submissions, indicative terms, withdrawal, and closure.
+- GET/POST /api/funding-commitments and POST /api/funding-commitments/:id/accept|confirm-agreement|cancel — distinguish proposed amounts from accepted commitments; a commitment is treated as executed only after both parties confirm the same HTTPS agreement evidence hash.
+- GET/POST /api/funding-commitments/:id/disbursements and POST /api/funding-disbursements/:id/paid|reverse|cancel — schedule installments within the executed commitment balance and record transfer evidence, reversals, or cancellations. These endpoints record financial evidence only and do not initiate payments.
 - `GET /api/projects` and `POST /api/projects` — tenant-scoped project management when PostgreSQL and OIDC are configured.
 - `GET /api/projects/:id`, `POST /api/projects/:id/evidence`, and `POST /api/projects/:id/matches` — tenant project, evidence, and persisted match history.
 - `GET /api/audit` — organization-scoped append-only audit timeline (PostgreSQL/OIDC mode).
@@ -94,6 +97,10 @@ By default, the service ignores `X-Forwarded-For` and keys its in-process rate l
 ### Coalition agreement and execution workspace
 
 A mutually accepted scope is now converted into a separate agreement record. The originating organization and invited delivery partner must each record an explicit approval against that immutable accepted proposal before an execution workspace can be created. The workspace snapshots the agreed scope and candidate revision. Coalition parties can then define numbered milestones with an assigned responsible organization, target date, and acceptance criteria; record start, block, submit, accept, reject, reopen, or cancel events; submit content-hashed HTTPS evidence; and report outcome metrics only against evidence accepted by the other party. Agreement, workspace, milestone, evidence, and outcome records are append-only. This does not represent a legal signature, grant commitment, payment, or proof of causal impact.
+
+### Funder engagement and financial evidence ledger
+
+Funder interest is recorded separately from indicative terms, a proposed commitment, an accepted proposal, and an executed agreement. A funding commitment becomes executed only after the recipient accepts the proposal and both parties confirm the same agreement document hash. Installments can then be scheduled within the committed amount and marked paid only with a transfer reference and immutable HTTPS evidence hash. All records are append-only, tenant-isolated, idempotent, and audited. The system records evidence; it does not execute bank transfers, create a legal signature, or independently verify the truth of uploaded financial documents.
 
 ### Bilateral partner scope negotiation
 
