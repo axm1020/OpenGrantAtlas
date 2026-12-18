@@ -837,6 +837,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
     if (error.code === "PARTNER_PROFILE_NOT_FOUND") return send(res, 404, { error: "partner_profile_not_found", requestId });
+    if (error.code === "PARTNER_PROFILE_REVIEW_STATE_CONFLICT") return send(res, 409, { error: "partner_profile_review_state_conflict", requestId });
     if (error.code === "PARTNER_PROFILE_SNAPSHOT_CHANGED") return send(res, 409, { error: "partner_profile_snapshot_changed", requestId });
     if (error.code === "PARTNER_PROFILE_EVIDENCE_REQUIRED") return send(res, 409, { error: "partner_profile_evidence_required", requestId });
     if (error.code === "PARTNER_PROFILE_REVIEW_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
