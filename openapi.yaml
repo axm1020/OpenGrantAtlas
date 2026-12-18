@@ -1971,7 +1971,7 @@ paths:
       responses:
         '201': { description: Immutable independent verification record created. }
         '200': { description: Idempotent replay. }
-        '409': { description: Evidence, evaluator appointment, or workspace preconditions are no longer valid. }
+        '409': { description: 'Evidence, evaluator appointment, or workspace preconditions are no longer valid.' }
 
 components:
   securitySchemes:
