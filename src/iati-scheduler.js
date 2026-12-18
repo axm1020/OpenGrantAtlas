@@ -126,7 +126,7 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
   let deferredByQuota = false;
   const gatewayKeyFingerprint = hash(apiKey);
   const globalDailyLimit = parseInteger(process.env.IATI_DAILY_REQUEST_LIMIT, 500, 1, 1_000_000);
-  const globalMinIntervalSeconds = parseInteger(process.env.IATI_MIN_REQUEST_INTERVAL_SECONDS, 1, 1, 3600);
+  const globalMinIntervalSeconds = parseInteger(process.env.IATI_MIN_REQUEST_INTERVAL_MS, 1000, 200, 3600000);
   try {
     while (pages < source.max_pages_per_run) {
       const lease = await client.query("UPDATE iati_ingestion_source_state SET lease_expires_at = now() + ($3 * interval '1 second'), updated_at = now() WHERE source_id = $1 AND lease_owner = $2 AND lease_expires_at > now() RETURNING source_id", [source.id, source.workerId, WORKER_LEASE_SECONDS]);
@@ -160,10 +160,10 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
           );
           shouldDefer = true;
         } else {
-          const minimumIntervalSeconds = Math.max(globalMinIntervalSeconds, source.min_request_interval_seconds);
+          const minimumIntervalMs = Math.max(globalMinIntervalMs, source.min_request_interval_ms);
           if (globalStats.last_request) {
             const waitMs = new Date(globalStats.last_request).getTime()
-              + minimumIntervalSeconds * 1000 - now();
+              + minimumIntervalMs - now();
             if (waitMs > 0) await sleep(waitMs);
           }
           const renewedLease = await client.query(
@@ -260,13 +260,13 @@ async function addSource(client, args) {
   const pageSize = parseInteger(args["page-size"], 250, 1, 1000);
   const maxPages = parseInteger(args["max-pages"], 10, 1, 100);
   const interval = parseInteger(args["interval-seconds"], 86400, 300, 2592000);
-  const minInterval = parseInteger(args["min-request-interval-seconds"], 1, 1, 3600);
+  const minInterval = parseInteger(args["min-request-interval-ms"], 1000, 200, 3600000);
   const dailyLimit = parseInteger(args["daily-request-limit"], 500, 1, 1000000);
   const active = args.active === true || args.active === "true";
   await client.query("BEGIN");
   try {
     const source = await client.query(
-      "INSERT INTO iati_ingestion_sources (source_key, publisher_name, query_text, page_size, max_pages_per_run, interval_seconds, min_request_interval_seconds, daily_request_limit, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (source_key) DO UPDATE SET publisher_name = EXCLUDED.publisher_name, query_text = EXCLUDED.query_text, page_size = EXCLUDED.page_size, max_pages_per_run = EXCLUDED.max_pages_per_run, interval_seconds = EXCLUDED.interval_seconds, min_request_interval_seconds = EXCLUDED.min_request_interval_seconds, daily_request_limit = EXCLUDED.daily_request_limit, active = EXCLUDED.active, updated_at = now() RETURNING id, source_key, active",
+      "INSERT INTO iati_ingestion_sources (source_key, publisher_name, query_text, page_size, max_pages_per_run, interval_seconds, min_request_interval_ms, daily_request_limit, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (source_key) DO UPDATE SET publisher_name = EXCLUDED.publisher_name, query_text = EXCLUDED.query_text, page_size = EXCLUDED.page_size, max_pages_per_run = EXCLUDED.max_pages_per_run, interval_seconds = EXCLUDED.interval_seconds, min_request_interval_ms = EXCLUDED.min_request_interval_ms, daily_request_limit = EXCLUDED.daily_request_limit, active = EXCLUDED.active, updated_at = now() RETURNING id, source_key, active",
       [sourceKey, publisherName, queryText, pageSize, maxPages, interval, minInterval, dailyLimit, active]);
     const state = await client.query("SELECT lease_expires_at FROM iati_ingestion_source_state WHERE source_id = $1 FOR UPDATE", [source.rows[0].id]);
     if (state.rows[0]?.lease_expires_at && new Date(state.rows[0].lease_expires_at).getTime() > Date.now()) {
