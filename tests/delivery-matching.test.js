@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { rankNeedDeliveryPartners } from "../src/delivery-matching.js";
 
 const asOf = new Date("2026-12-18T12:00:00.000Z");
@@ -98,4 +99,21 @@ test("returns one best capacity declaration per partner and deterministic orderi
 test("rejects malformed inputs and bounds result size", () => {
   assert.equal(rankNeedDeliveryPartners(need, [], { asOf, limit: 101 }).ok, false);
   assert.equal(rankNeedDeliveryPartners(need, {}, { asOf }).ok, false);
+});
+
+
+test("network capacity projection exposes only verified discoverable opt-in declarations", async () => {
+  const migration = await readFile(new URL("../db/migrations/034_public_partner_capacity_directory.sql", import.meta.url), "utf8");
+  const runtimeRole = await readFile(new URL("../db/bootstrap/runtime-role.sql", import.meta.url), "utf8");
+  const server = await readFile(new URL("../src/server.js", import.meta.url), "utf8");
+  const openapi = await readFile(new URL("../openapi.yaml", import.meta.url), "utf8");
+  assert.match(migration, /capacity\.share_with_network = true/);
+  assert.match(migration, /p\.network_visibility = 'discoverable'/);
+  assert.match(migration, /p\.verification_status = 'verified'/);
+  assert.match(migration, /capacity\.window_end > now\(\)/);
+  assert.match(migration, /ALTER VIEW partner_capacity_directory_public OWNER TO opengrant_concept_governor/);
+  assert.match(migration, /GRANT SELECT \(id, declaration_id, organization_id/);
+  assert.match(runtimeRole, /GRANT SELECT ON partner_capacity_directory_public TO opengrant_runtime/);
+  assert.match(server, /matchDeliveryPartnersForNeed/);
+  assert.match(openapi, /\/api\/needs\/\{needId\}\/delivery-partners:/);
 });
