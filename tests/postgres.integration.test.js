@@ -1876,4 +1876,52 @@ test("opportunity candidates require version-bound approval from every verified 
   const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
   assert.ok(audit.some(event => event.action === "opportunity_candidate.created"));
   assert.ok(audit.some(event => event.action === "opportunity_candidate.originator_approved"));
+
+  const revisedConcept = {
+    ...candidateInput.concept,
+    deliveryModel: "A phased, independently evidenced delivery coalition with measurable milestones."
+  };
+  const revised = await store.reviseFundingProgramConcept("user-one", orgOne, candidate.id, {
+    expectedVersion: 1,
+    title: "Regional clean water resilience and delivery coalition",
+    concept: revisedConcept
+  }, "123e4567-e89b-42d3-a456-426614174740");
+  assert.equal(revised.version, 2);
+  assert.equal(revised.lifecycle_state, "awaiting_consent");
+  assert.equal(revised.readyForPartnerOutreach, false);
+  assert.equal(revised.approvalSummary.approved_originators, 0);
+  assert.equal(revised.approvalSummary.pending_originators, 2);
+  assert.notEqual(revised.snapshot_sha256, candidate.snapshot_sha256);
+
+  const revisionReplay = await store.reviseFundingProgramConcept("user-one", orgOne, candidate.id, {
+    expectedVersion: 1,
+    title: "Regional clean water resilience and delivery coalition",
+    concept: revisedConcept
+  }, "123e4567-e89b-42d3-a456-426614174740");
+  assert.equal(revisionReplay.replayed, true);
+  assert.equal(revisionReplay.revisionId, revised.revisionId);
+  await assert.rejects(
+    () => store.reviseFundingProgramConcept("user-one", orgOne, candidate.id, {
+      expectedVersion: 1,
+      title: "Stale candidate revision must not overwrite newer work",
+      concept: revisedConcept
+    }, "123e4567-e89b-42d3-a456-426614174741"),
+    error => error.code === "40001" && error.message.includes("candidate_revision_stale_expected_version")
+  );
+  await assert.rejects(
+    () => store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+      candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+      version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+    }, "123e4567-e89b-42d3-a456-426614174742"),
+    error => error.code === "55000"
+  );
+  const revisions = await admin.query(
+    `SELECT version, snapshot_sha256 FROM funding_program_concept_revisions
+      WHERE organization_id = $1 AND concept_id = $2 ORDER BY version`,
+    [orgOne, candidate.id]
+  );
+  assert.deepEqual(revisions.rows.map(row => row.version), [1, 2]);
+  assert.equal(revisions.rows[0].snapshot_sha256, candidate.snapshot_sha256);
+  const revisedAudit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
+  assert.ok(revisedAudit.some(event => event.action === "opportunity_candidate.revised"));
 });
