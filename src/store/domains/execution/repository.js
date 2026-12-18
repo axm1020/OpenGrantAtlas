@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 export function attachCoalitionExecutionRepository(PostgresStore, {
   assertUuid, appendAuditEvent, canonicalJson,
-  createEvaluatorAppointmentSnapshot, createIndependentVerificationRecord
+  createEvaluatorAppointmentSnapshot, createIndependentVerificationRecord, verifyAuditEvents
 }) {
   class CoalitionExecutionRepository extends PostgresStore {
     async createCoalitionExecutionWorkspaceFromAgreement(client, principalId, organizationId, agreement, requestId = null) {
