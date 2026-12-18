@@ -669,8 +669,10 @@ BEGIN
      OR workspace.status <> ''active'' THEN
     RAISE EXCEPTION ''coalition_execution_workspace_not_active'' USING ERRCODE = ''55000'';
   END IF;
-  IF current_org <> milestone.responsible_organization_id
-     AND NEW.action IN (''started'', ''submitted'', ''blocked'') THEN
+  IF (current_org <> milestone.responsible_organization_id
+       AND NEW.action IN (''started'', ''submitted'', ''blocked''))
+     OR (current_org = milestone.responsible_organization_id
+       AND NEW.action IN (''accepted'', ''rejected'')) THEN
     RAISE EXCEPTION ''coalition_milestone_responsible_party_required'' USING ERRCODE = ''42501'';
   END IF;
   SELECT action INTO latest_action FROM coalition_execution_milestone_events
