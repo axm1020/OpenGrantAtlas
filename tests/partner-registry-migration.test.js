@@ -43,6 +43,8 @@ test("runtime role receives no mutation privileges on conflict disclosure histor
   assert.match(grants, /CREATE ROLE opengrant_directory_reader/);
   assert.match(grants, /BYPASSRLS/);
   assert.match(grants, /ALTER VIEW partner_directory_public OWNER TO opengrant_directory_reader/);
+  assert.match(grants, /GRANT opengrant_directory_reader TO CURRENT_USER/);
+  assert.match(grants, /REVOKE opengrant_directory_reader FROM CURRENT_USER/);
   assert.match(grants, /REVOKE CREATE ON SCHEMA public FROM opengrant_directory_reader/);
   assert.doesNotMatch(grants, /GRANT UPDATE[^;]*partner_conflict_disclosure_events/);
   assert.doesNotMatch(grants, /GRANT DELETE[^;]*partner_conflict_disclosure_events/);
