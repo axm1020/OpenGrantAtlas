@@ -24,7 +24,7 @@ IATI_INGESTION_ADMIN_DATABASE_URL='postgresql://...' npm run iati:source -- \
   --max-pages=10 \
   --interval-seconds=86400 \
   --min-request-interval-seconds=12 \
-  --weekly-request-limit=100 \
+  --daily-request-limit=100 \
   --active=true
 ```
 
@@ -46,11 +46,11 @@ IATI_INGESTION_DATABASE_URL='postgresql://...' \
 IATI_DATASTORE_API_KEY='...' npm run iati:scheduler
 ```
 
-The scheduler checks for due sources every 15 seconds. Each source is protected by a database lease. API calls are spaced by the configured minimum interval and constrained by the rolling seven-day request budget. The default 12-second interval and 100-call weekly limit match the IATI Exploratory subscription quota (5 calls/minute, 100 calls/week). A Full Access subscription can be configured with a higher weekly budget after approval.
+The scheduler checks for due sources every 15 seconds. Each source is protected by a database lease. API calls are spaced by the configured minimum interval and constrained by the rolling 24-hour request budget. The default 1-second interval and 500-call daily limit match the IATI Exploratory subscription quota (1 call/second, 500 calls/day). A Full Access subscription can be configured with a higher weekly budget after approval.
 
 ## Data model and operations
 
-- `iati_ingestion_sources`: source identity, publisher, IATI query, page size, run interval, rate interval, and weekly quota.
+- `iati_ingestion_sources`: source identity, publisher, IATI query, page size, run interval, rate interval, and daily quota.
 - `iati_ingestion_source_state`: lease, next run, page cursor, and last result.
 - `iati_ingestion_runs`: durable success, partial, failure, and quota-deferral history.
 - `iati_ingestion_requests`: immutable API request reservations counted against the shared API-key quota, including requests interrupted by worker crashes.
@@ -58,7 +58,7 @@ The scheduler checks for due sources every 15 seconds. Each source is protected 
 - `iati_activity_snapshots`: immutable raw publisher payloads, normalized activity, and source content hashes.
 - `iati_funding_transactions`: immutable transaction facts with distinct commitment, disbursement, and expenditure stages.
 
-A successful full scan resets the page cursor and schedules the next full refresh. A bounded partial scan stores its next offset and resumes after 30 seconds. Failed runs retain their cursor and retry after 15 minutes. Quota-deferred runs wait until the oldest request in the rolling seven-day window expires.
+A successful full scan resets the page cursor and schedules the next full refresh. A bounded partial scan stores its next offset and resumes after 30 seconds. Failed runs retain their cursor and retry after 15 minutes. Quota-deferred runs wait until the oldest request in the rolling 24-hour window expires.
 
 The Datastore's maximum page size is 1,000. The worker uses the structured activity JSON response and does not fetch arbitrary source URLs. Raw payloads and normalized facts remain publisher-reported. Currency conversion, grant availability, eligibility, and need coverage are never inferred by ingestion.
 
