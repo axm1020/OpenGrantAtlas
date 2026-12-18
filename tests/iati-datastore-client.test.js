@@ -78,3 +78,27 @@ test("fails closed on missing keys and invalid or flat responses", async () => {
   }), /flat Solr documents/);
   await assert.rejects(() => runIatiSyncOnce({ client: { query: async () => ({ rows: [] }) }, apiKey: "" }), /IATI_DATASTORE_API_KEY/);
 });
+
+test("validates the fingerprint pepper before claiming a source", async () => {
+  const originalPepper = process.env.IATI_FINGERPRINT_PEPPER;
+  let claims = 0;
+  const client = { query: async () => { claims += 1; return { rows: [] }; } };
+  try {
+    delete process.env.IATI_FINGERPRINT_PEPPER;
+    await assert.rejects(
+      () => runIatiSyncOnce({ client, apiKey: "test-subscription-key" }),
+      /IATI_FINGERPRINT_PEPPER_required/
+    );
+    assert.equal(claims, 0);
+
+    process.env.IATI_FINGERPRINT_PEPPER = "too-short";
+    await assert.rejects(
+      () => runIatiSyncOnce({ client, apiKey: "test-subscription-key" }),
+      /IATI_FINGERPRINT_PEPPER_MUST_BE_AT_LEAST_32_BYTES/
+    );
+    assert.equal(claims, 0);
+  } finally {
+    if (originalPepper === undefined) delete process.env.IATI_FINGERPRINT_PEPPER;
+    else process.env.IATI_FINGERPRINT_PEPPER = originalPepper;
+  }
+});
