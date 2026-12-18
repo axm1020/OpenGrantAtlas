@@ -80,7 +80,7 @@ export function extractSourceCandidates(source) {
 
   const currencyCodes = "EUR|USD|GBP|CHF|CAD|AUD|TRY|SAR|AED|QAR|KWD|BHD|OMR|JPY|INR|CNY|SGD|NZD|ZAR|BRL|MXN|KRW|IDR|MYR|THB|PHP|EGP|PKR|BDT";
   const amountPattern = new RegExp(
-    `(?:€|\\\\$|£|₺|﷼|¥|₹|\\\\b(?:${currencyCodes})\\\\b)\\\\s?\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?(?:\\\\s?(?:${currencyCodes}))?|\\\\b\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?\\\\s?(?:${currencyCodes})\\\\b`,
+    `(?:€|\\\\$|£|₺|﷼|¥|₹|\\\b(?:${currencyCodes})\\\b)\\\\s?\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?(?:\\\\s?(?:${currencyCodes}))?|\\\b\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?\\\\s?(?:${currencyCodes})\\\b`,
     "giu"
   );
   const fundingContext = /grant|funding|award|budget|financial support|up to|maximum amount|fund size|hibe|fon|finansman|bütçe|destek|azami|en fazla|منحة|تمويل|مبلغ|ميزانية|دعم مالي|حتى|قيمة التمويل/i;
@@ -92,13 +92,13 @@ export function extractSourceCandidates(source) {
     }
   }
 
-  const statusPattern = /\\b(?:applications? (?:are )?(?:now )?(?:open|closed|paused)|(?:the )?(?:funding )?call is (?:now )?(?:open|closed)|not accepting applications|currently accepting applications|rolling applications)\\b|başvurular (?:şu anda )?(?:açık|kapandı|durduruldu)|başvurular kabul ediliyor|çağrı (?:açık|kapandı)|başvurular sona erdi|التقديم (?:مفتوح|مغلق)|باب التقديم مفتوح|أُغلق باب التقديم|الطلبات (?:مفتوحة|مغلقة)|يستقبل الطلبات|لا يستقبل الطلبات/giu;
+  const statusPattern = /\b(?:applications? (?:are )?(?:now )?(?:open|closed|paused)|(?:the )?(?:funding )?call is (?:now )?(?:open|closed)|not accepting applications|currently accepting applications|rolling applications)\b|başvurular (?:şu anda )?(?:açık|kapandı|durduruldu)|başvurular kabul ediliyor|çağrı (?:açık|kapandı)|başvurular sona erdi|التقديم (?:مفتوح|مغلق)|باب التقديم مفتوح|أُغلق باب التقديم|الطلبات (?:مفتوحة|مغلقة)|يستقبل الطلبات|لا يستقبل الطلبات/giu;
   for (const match of text.matchAll(statusPattern)) {
     const start = match.index ?? 0;
     addCandidate(candidates, seen, "programme_status_signal", match[0], text, start, start + match[0].length);
   }
 
-  const eligibilityPattern = /\\b(?:eligible applicants?|applicants? must|only applicants? from|eligibility requirements?|who can apply)\\b|uygun başvuru sahipleri|başvuru şartları|kimler başvurabilir|başvuru yapabilir|المتقدمون المؤهلون|شروط الأهلية|من يمكنه التقديم|يحق للجهات|يجب على المتقدمين/giu;
+  const eligibilityPattern = /\b(?:eligible applicants?|applicants? must|only applicants? from|eligibility requirements?|who can apply)\b|uygun başvuru sahipleri|başvuru şartları|kimler başvurabilir|başvuru yapabilir|المتقدمون المؤهلون|شروط الأهلية|من يمكنه التقديم|يحق للجهات|يجب على المتقدمين/giu;
   for (const match of text.matchAll(eligibilityPattern)) {
     const start = match.index ?? 0;
     const remaining = text.slice(start);
