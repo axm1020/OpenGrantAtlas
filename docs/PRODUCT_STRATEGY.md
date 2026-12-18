@@ -76,3 +76,10 @@ Release-critical gaps:
 OpenGrantAtlas should not claim to be the largest grants database. Its defensible asset should be the quality and governance of the graph connecting **unmet demand → originator consent → candidate opportunity → verified funder signal → verified implementer → explicit coalition acceptance → delivery evidence → measured outcomes**.
 
 A candidate is not a project; a match is not consent; a partner profile is not capacity; capacity is not a reservation; funder interest is not a commitment; an award is not proof of impact.
+
+
+## Opportunity candidate governance
+
+The candidate workspace now persists an immutable first revision for each candidate assembled from accessible, independently evidence-verified needs. It records the originating organizations and requires an owner/admin decision from every originator against the exact revision SHA-256. Approval and revocation are append-only; readiness is revoked when any originator withdraws approval. The candidate is marked approved only when every originator has an active approval for the same version and snapshot.
+
+This is an approval gate, not partner outreach: candidate-bound partner invitations, scope negotiation, due diligence, bilateral acceptance, and expiry/withdrawal remain separate implementation gates. Revision editing and re-approval after material changes are also pending.
