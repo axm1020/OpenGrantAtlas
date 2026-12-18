@@ -62,6 +62,9 @@ src/
 - `src/api/http.js` owns query integer parsing, JSON response writing, and bounded JSON request parsing.
 - `src/store/shared/audit-chain.js` owns canonical JSON serialization and audit-chain verification.
 - `src/server.js` imports the HTTP helpers from the new module.
+- `src/api/domains/catalogue/handlers.js` owns read-only opportunity catalogue list/detail routes.
+- `src/api/domains/matching/handlers.js` owns the project-to-opportunity matching endpoint.
+- `src/api/domains/opportunities/handlers.js` owns the read-only opportunity signals route; PostgreSQL access remains delegated to the existing signal service.
 - `src/postgres-store.js` imports canonical serialization and re-exports `verifyAuditEvents` from its historical path.
 - No routes, SQL queries, transaction scopes, schemas, or API contracts have been changed in this slice.
 
