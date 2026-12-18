@@ -2372,6 +2372,25 @@ export class PostgresStore {
         error.code = "PARTNER_SCOPE_NEGOTIATION_NOT_ACTIVE";
         throw error;
       }
+      const latestProposal = await client.query(
+        `SELECT p.id, p.proposer_organization_id, latest.action, latest.actor_organization_id
+           FROM opportunity_partner_scope_proposals p
+           LEFT JOIN LATERAL (
+             SELECT action, actor_organization_id FROM opportunity_partner_scope_proposal_events
+              WHERE proposal_id = p.id ORDER BY created_at DESC, id DESC LIMIT 1
+           ) latest ON true
+          WHERE p.invitation_id = $1
+          ORDER BY p.proposal_version DESC LIMIT 1`,
+        [invitationId]
+      );
+      if (latestProposal.rows[0]) {
+        if (latestProposal.rows[0].action !== "countered"
+          || latestProposal.rows[0].actor_organization_id !== organizationId) {
+          const error = new Error("partner_scope_counterproposal_required");
+          error.code = "PARTNER_SCOPE_PRECONDITION_CONFLICT";
+          throw error;
+        }
+      }
       const versionResult = await client.query(
         "SELECT COALESCE(max(proposal_version), 0)::int + 1 AS next_version FROM opportunity_partner_scope_proposals WHERE invitation_id = $1",
         [invitationId]
@@ -2440,6 +2459,50 @@ export class PostgresStore {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
         `opportunity-partner-invitation:${proposal.invitation_id}`
       ]);
+      const invitationState = await this.getOpportunityPartnerInvitation(client, proposal.invitation_id);
+      if (!invitationState || invitationState.latest_action !== "confirmed"
+        || new Date(invitationState.expires_at).getTime() <= Date.now()) {
+        const error = new Error("partner_scope_negotiation_not_active");
+        error.code = "PARTNER_SCOPE_NEGOTIATION_NOT_ACTIVE";
+        throw error;
+      }
+      const candidateState = await client.query(
+        `SELECT c.lifecycle_state, c.version,
+                p.verification_status, p.updated_at::text AS profile_updated_at,
+                i.partner_profile_updated_at, i.candidate_owner_organization_id,
+                i.candidate_id, i.candidate_version, i.invited_by
+           FROM opportunity_partner_invitations i
+           JOIN funding_program_concepts c ON c.organization_id = i.candidate_owner_organization_id AND c.id = i.candidate_id
+           JOIN partner_directory_public p ON p.organization_id = i.partner_organization_id
+          WHERE i.id = $1`,
+        [proposal.invitation_id]
+      );
+      const state = candidateState.rows[0];
+      if (!state || state.lifecycle_state !== "approved" || state.version !== state.candidate_version
+        || state.verification_status !== "verified" || state.profile_updated_at !== state.partner_profile_updated_at) {
+        const error = new Error("partner_scope_candidate_or_partner_snapshot_stale");
+        error.code = "PARTNER_SCOPE_PRECONDITION_CONFLICT";
+        throw error;
+      }
+      const previousOrg = await client.query("SELECT current_setting('app.organization_id', true) AS value");
+      const previousActor = await client.query("SELECT current_setting('app.principal_id', true) AS value");
+      await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
+        state.candidate_owner_organization_id, state.invited_by
+      ]);
+      const approval = await client.query(
+        "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
+        [state.candidate_owner_organization_id, state.candidate_id, state.candidate_version]
+      );
+      await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
+        previousOrg.rows[0]?.value ?? "", previousActor.rows[0]?.value ?? ""
+      ]);
+      if (!approval.rows[0] || approval.rows[0].total_originators < 1
+        || approval.rows[0].total_originators !== approval.rows[0].approved_originators
+        || approval.rows[0].source_access_valid !== true) {
+        const error = new Error("partner_scope_candidate_source_access_stale");
+        error.code = "PARTNER_SCOPE_PRECONDITION_CONFLICT";
+        throw error;
+      }
       const prior = await client.query(
         "SELECT id, request_fingerprint FROM opportunity_partner_scope_proposal_events WHERE idempotency_key = $1",
         [idempotencyKey]
