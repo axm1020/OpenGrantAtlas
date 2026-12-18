@@ -1,11 +1,22 @@
 -- Explicitly network-shared capacity from verified, discoverable partner profiles only.
+-- The existing NOLOGIN governor owns this narrowly projected view so FORCE RLS on tenant tables
+-- does not collapse network discovery to the requesting tenant. Column grants limit its inputs.
+GRANT SELECT (organization_id, public_name, website_url, sectors, geographies,
+  capabilities, verification_status, network_visibility)
+  ON partner_profiles TO opengrant_concept_governor;
+GRANT SELECT (id, declaration_id, organization_id, action, capability, sector, geography,
+  capacity_quantity, capacity_unit, window_start, window_end, share_with_network, created_at)
+  ON partner_capacity_events TO opengrant_concept_governor;
+
 CREATE INDEX partner_capacity_network_window_idx
   ON partner_capacity_events(window_end, window_start, organization_id)
   WHERE action = 'declared' AND share_with_network = true;
 
 CREATE VIEW partner_capacity_directory_public WITH (security_barrier = true) AS
 WITH latest AS (
-  SELECT DISTINCT ON (declaration_id) *
+  SELECT DISTINCT ON (declaration_id)
+         id, declaration_id, organization_id, action, capability, sector, geography,
+         capacity_quantity, capacity_unit, window_start, window_end, share_with_network, created_at
     FROM partner_capacity_events
    ORDER BY declaration_id, created_at DESC, id DESC
 )
@@ -33,3 +44,5 @@ SELECT p.organization_id,
    AND capacity.window_end > now()
    AND p.network_visibility = 'discoverable'
    AND p.verification_status = 'verified';
+
+ALTER VIEW partner_capacity_directory_public OWNER TO opengrant_concept_governor;
