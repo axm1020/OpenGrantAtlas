@@ -6,6 +6,7 @@ import { handleOpportunitySignals } from "./api/domains/opportunities/handlers.j
 import { handleComplianceAssessment } from "./api/domains/compliance/handlers.js";
 import { handleNeedEvidenceReview } from "./api/domains/needs/handlers.js";
 import { handlePartnerProfileReview } from "./api/domains/partners/handlers.js";
+import { handleSourceReviewReads } from "./api/domains/reviews/read-handlers.js";
 import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -128,74 +129,7 @@ const server = http.createServer(async (req, res) => {
           return send(res, 403, { error: "source_reviewer_access_denied", requestId });
         }
         if (await handlePartnerProfileReview({ req, res, url, requestId, sourceReviewPool, principal, queryInteger, readJson, listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview })) return;
-        if (req.method === "GET" && url.pathname === "/api/source-reviews/summary") {
-          const summary = await getSourceReviewSummary(sourceReviewPool);
-          return send(res, 200, { data: summary, requestId });
-        }
-        const snapshotParts = url.pathname.split("/").filter(Boolean);
-        if (req.method === "GET" && snapshotParts.length === 5 &&
-            snapshotParts[0] === "api" && snapshotParts[1] === "source-reviews" && snapshotParts[3] === "snapshots") {
-          const opportunityId = decodeURIComponent(snapshotParts[2]);
-          const snapshotId = decodeURIComponent(snapshotParts[4]);
-          const snapshot = await getSourceReviewSnapshot(sourceReviewPool, opportunityId, snapshotId);
-          return send(res, 200, { data: snapshot, requestId });
-        }
-        const historyParts = url.pathname.split("/").filter(Boolean);
-        if (req.method === "GET" && historyParts.length === 4 &&
-            historyParts[0] === "api" && historyParts[1] === "source-reviews" && historyParts[3] === "history") {
-          const opportunityId = decodeURIComponent(historyParts[2]);
-          const limit = queryInteger(url.searchParams.get("limit"), 50, 1, 100);
-          const offset = queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000);
-          const history = await listSourceReviewHistory(sourceReviewPool, opportunityId, { limit, offset });
-          return send(res, 200, { ...history, requestId });
-        }
-        if (req.method === "GET" && url.pathname === "/api/source-reviews") {
-          const limit = queryInteger(url.searchParams.get("limit"), 50, 1, 100);
-          const offset = queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000);
-          const filters = {
-            reason: url.searchParams.get("reason") || undefined,
-            sourceHealth: url.searchParams.get("sourceHealth") || undefined,
-            verification: url.searchParams.get("verification") || undefined,
-            q: url.searchParams.get("q") || undefined
-          };
-          try {
-            const [data, count] = await Promise.all([
-              listSourceReviewQueue(sourceReviewPool, { limit, offset, ...filters }),
-              countSourceReviewQueue(sourceReviewPool, filters)
-            ]);
-            return send(res, 200, { data, count, limit, offset, hasMore: offset + data.length < count, filters, requestId });
-          } catch (error) {
-            if (error instanceof TypeError) return send(res, 400, { error: "invalid_source_review_filter", requestId });
-            throw error;
-          }
-        }
-        if (req.method === "GET" && url.pathname === "/api/signal-review-queue") {
-          const field = url.searchParams.get("field");
-          try {
-            const page = await listOpportunitySignalReviewQueue(sourceReviewPool, {
-              limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-              offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000),
-              field: field || null
-            });
-            return send(res, 200, { ...page, requestId });
-          } catch (error) {
-            if (error instanceof TypeError) return send(res, 400, { error: "invalid_signal_review_filter", requestId });
-            throw error;
-          }
-        }
-        const signalHistoryMatch = url.pathname.match(/^\/api\/signal-candidates\/([0-9a-f-]{36})\/history$/i);
-        if (req.method === "GET" && signalHistoryMatch) {
-          try {
-            const history = await listOpportunitySignalReviewHistory(sourceReviewPool, signalHistoryMatch[1], {
-              limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-              offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
-            });
-            return send(res, 200, { ...history, requestId });
-          } catch (error) {
-            if (error instanceof TypeError) return send(res, 400, { error: "invalid_signal_candidate_id", requestId });
-            throw error;
-          }
-        }
+        if (await handleSourceReviewReads({ req, res, url, requestId, sourceReviewPool, queryInteger, getSourceReviewSummary, getSourceReviewSnapshot, listSourceReviewHistory, listSourceReviewQueue, countSourceReviewQueue, listOpportunitySignalReviewQueue, listOpportunitySignalReviewHistory })) return;
         const signalReviewMatch = url.pathname.match(/^\/api\/signal-candidates\/([0-9a-f-]{36})\/review$/i);
         if (req.method === "POST" && signalReviewMatch) {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
