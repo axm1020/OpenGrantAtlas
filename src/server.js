@@ -952,6 +952,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "NEED_CONSORTIUM_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "FUNDING_PROGRAM_CONCEPT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "FUNDING_PROGRAM_CONCEPT_SOURCE_NEEDS_NOT_VERIFIED") return send(res, 409, { error: "candidate_source_needs_not_accessible_and_evidence_verified", requestId });
+    if (error.code === "55000" && error.message?.includes("candidate_source_consent_or_evidence_no_longer_active")) return send(res, 409, { error: "candidate_source_consent_or_verified_evidence_not_active", requestId });
     if (error.code === "23505" && error.message?.includes("candidate_approval_idempotency_key_reused")) return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_NOT_FOUND") return send(res, 404, { error: "need_not_found", requestId });
     if (error.code === "NEED_NOT_SHAREABLE") return send(res, 409, { error: "need_not_shareable", requestId });
