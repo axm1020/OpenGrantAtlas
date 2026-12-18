@@ -250,3 +250,30 @@ test("rejects malformed clusters and oversized partner candidate sets", async ()
   assert.deepEqual(rankDeliveryPartners(cluster, Array.from({ length: 501 }, () => ({}))).errors,
     ["candidate_cluster_and_bounded_partner_list_required"]);
 });
+
+
+test("does not accept unbounded or malformed partner evidence metadata", async () => {
+  const { rankDeliveryPartners } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const base = {
+    name: "Evidence Candidate", operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment"], sectors: ["health"], geographies: ["KE"]
+  };
+  const tooMany = Array.from({ length: 51 }, (_, index) => ({
+    sourceUrl: `https://partner.example.org/evidence/${index}`,
+    contentHash: hash, sourceType: "official", reviewStatus: "verified"
+  }));
+  const malformedDate = [{
+    sourceUrl: "https://partner.example.org/evidence",
+    contentHash: hash, sourceType: "official", reviewStatus: "verified", observedAt: "not-a-date"
+  }];
+  const result = rankDeliveryPartners(cluster, [
+    { ...base, id: "too-many", organizationId: "org-3", evidence: tooMany },
+    { ...base, id: "bad-date", organizationId: "org-4", evidence: malformedDate }
+  ]);
+  assert.equal(result.ranked.length, 0);
+  assert.deepEqual(result.excluded.map(item => item.reason), [
+    "verified_capability_evidence_required",
+    "verified_capability_evidence_required"
+  ]);
+});
