@@ -413,13 +413,63 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\\/api\\/partner-capacity\\/[0-9a-f-]{36}\\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
         const organizationId = req.headers["x-organization-id"];
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
+        if (url.pathname === "/api/partner-capacity" && req.method === "GET") {
+          const data = await postgresStore.listPartnerCapacity(principal.subject, organizationId, {
+            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000),
+            includeHistory: url.searchParams.get("history") === "true"
+          });
+          return send(res, 200, { ...data, requestId });
+        }
+        if (url.pathname === "/api/partner-capacity" && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const body = await readJson(req, 8_192);
+          const start = typeof body?.windowStart === "string" ? Date.parse(body.windowStart) : NaN;
+          const end = typeof body?.windowEnd === "string" ? Date.parse(body.windowEnd) : NaN;
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.capability !== "string" || body.capability.trim().length < 2 || body.capability.length > 100
+            || typeof body.sector !== "string" || body.sector.trim().length < 2 || body.sector.length > 80
+            || typeof body.geography !== "string" || !(body.geography.toUpperCase() === "GLOBAL" || /^[A-Za-z]{2}$/.test(body.geography))
+            || typeof body.capacityQuantity !== "number" || !Number.isFinite(body.capacityQuantity) || body.capacityQuantity <= 0 || body.capacityQuantity > 1_000_000_000
+            || typeof body.capacityUnit !== "string" || !body.capacityUnit.trim() || body.capacityUnit.length > 40
+            || !Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 366 * 24 * 60 * 60 * 1000
+            || typeof body.shareWithNetwork !== "boolean") {
+            return send(res, 422, { error: "invalid_partner_capacity_declaration", requestId });
+          }
+          const data = await postgresStore.declarePartnerCapacity(principal.subject, organizationId, {
+            capability: body.capability.trim(), sector: body.sector.trim(),
+            geography: body.geography.toUpperCase(), capacityQuantity: body.capacityQuantity,
+            capacityUnit: body.capacityUnit.trim(), windowStart: new Date(start).toISOString(),
+            windowEnd: new Date(end).toISOString(), shareWithNetwork: body.shareWithNetwork
+          }, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const capacityWithdraw = url.pathname.match(new RegExp("^/api/partner-capacity/([0-9a-f-]{36})/withdraw$", "i"));
+        if (capacityWithdraw && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const body = await readJson(req, 2_048);
+          if (!body || typeof body.reason !== "string" || body.reason.trim().length < 3 || body.reason.length > 500) {
+            return send(res, 422, { error: "invalid_partner_capacity_withdrawal", requestId });
+          }
+          const data = await postgresStore.withdrawPartnerCapacity(principal.subject, organizationId,
+            capacityWithdraw[1], body.reason, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
         if (url.pathname === "/api/partner-profile/verification-history" && req.method === "GET") {
           const data = await postgresStore.listPartnerProfileVerificationHistory(principal.subject, organizationId, {
             limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
@@ -841,6 +891,9 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "PARTNER_PROFILE_SNAPSHOT_CHANGED") return send(res, 409, { error: "partner_profile_snapshot_changed", requestId });
     if (error.code === "PARTNER_PROFILE_EVIDENCE_REQUIRED") return send(res, 409, { error: "partner_profile_evidence_required", requestId });
     if (error.code === "PARTNER_PROFILE_REVIEW_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "PARTNER_CAPACITY_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "PARTNER_CAPACITY_DECLARATION_NOT_FOUND") return send(res, 404, { error: "partner_capacity_declaration_not_found", requestId });
+    if (error.code === "PARTNER_CAPACITY_ALREADY_WITHDRAWN") return send(res, 409, { error: "partner_capacity_already_withdrawn", requestId });
     if (error.code === "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_CONSORTIUM_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "consortium_consent_not_active", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "consortium_invitation_already_active", requestId });
