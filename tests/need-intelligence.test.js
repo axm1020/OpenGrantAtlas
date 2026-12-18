@@ -277,3 +277,69 @@ test("does not accept unbounded or malformed partner evidence metadata", async (
     "verified_capability_evidence_required"
   ]);
 });
+
+
+test("builds reviewable opportunity-formation candidates from verified funder and partner evidence", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const signals = [{
+    id: "signal-1", funderId: "funder-1", funderName: "Regional Innovation Fund",
+    priorityTags: ["water treatment", "rural health"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 5
+  }];
+  const partners = [{
+    id: "partner-1", organizationId: "org-3", name: "Water Systems Delivery",
+    operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment", "rural health"], sectors: ["health"], geographies: ["KE"],
+    evidence: [{ sourceUrl: "https://partner.example.org/capability", contentHash: hash, sourceType: "official", reviewStatus: "verified" }]
+  }];
+  const result = buildOpportunityFormationCandidates(cluster, signals, partners);
+  assert.equal(result.ok, true);
+  assert.equal(result.algorithmVersion, "opportunity-formation-v1");
+  assert.equal(result.candidateCount, 1);
+  const candidate = result.candidates[0];
+  assert.equal(candidate.lifecycle.fundingStatus, "not_funded");
+  assert.equal(candidate.lifecycle.funderEngagement, "not_contacted");
+  assert.equal(candidate.readiness.score, 100);
+  assert.equal(candidate.cluster.indicativeBudget.currency, "USD");
+  assert.ok(candidate.requiredReviews.includes("obtain_explicit_consent_before_any_external_engagement"));
+  assert.equal(result.policy.noAutomaticEligibilityClaims, true);
+});
+
+test("does not manufacture a combined readiness score when partner evidence is absent", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const signals = [{
+    id: "signal-1", funderId: "funder-1", funderName: "Regional Innovation Fund",
+    priorityTags: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 10
+  }];
+  const result = buildOpportunityFormationCandidates(cluster, signals, []);
+  assert.equal(result.candidates.length, 1);
+  assert.equal(result.candidates[0].readiness.score, null);
+  assert.equal(result.candidates[0].readiness.interpretation, "partner_evidence_missing");
+  assert.ok(result.warnings.includes("no_evidenced_delivery_partner_meets_threshold"));
+});
+
+test("excludes unverified funding signals from opportunity-formation candidates", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const result = buildOpportunityFormationCandidates(cluster, [{
+    id: "unverified", funderId: "funder-1", funderName: "Unverified Fund",
+    priorityTags: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "pending", evidenceAgeDays: 1
+  }], []);
+  assert.equal(result.candidates.length, 0);
+  assert.equal(result.excluded.unverifiedFunderSignals, 1);
+  assert.ok(result.warnings.includes("no_verified_funder_signal_meets_threshold"));
+});
+
+test("rejects invalid opportunity-formation bounds and oversized source collections", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  assert.equal(buildOpportunityFormationCandidates(cluster, [], [], { maxCandidates: 0 }).ok, false);
+  assert.equal(buildOpportunityFormationCandidates(cluster, Array.from({ length: 1001 }, () => ({})), []).ok, false);
+});
