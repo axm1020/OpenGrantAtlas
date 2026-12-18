@@ -1619,6 +1619,19 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(consentRevokedCandidate.readyForPartnerOutreach, false);
   assert.equal(consentRevokedCandidate.approvalSummary.source_access_valid, false);
 
+  const approvalRevokedWithoutSourceAccess = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "revoked"
+  }, "123e4567-e89b-42d3-a456-426614174716");
+  assert.equal(approvalRevokedWithoutSourceAccess.all_originators_approved, false);
+  await assert.rejects(
+    () => store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+      candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+      version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+    }, "123e4567-e89b-42d3-a456-426614174717"),
+    error => error.code === "55000"
+  );
+
   const renewedConsent = await store.grantNeedSharingConsent("user-two-admin", orgTwo, partnerNeed.id, {
     sharingScope: "consortium",
     purpose: "Renew access for the approved opportunity candidate and its source evidence.",
@@ -1635,13 +1648,18 @@ test("opportunity candidates require version-bound approval from every verified 
   );
   const consentRestoredPage = await store.listFundingProgramConcepts("user-one", orgOne);
   const consentRestoredCandidate = consentRestoredPage.data.find(item => item.id === candidate.id);
-  assert.equal(consentRestoredCandidate.readyForPartnerOutreach, true);
+  assert.equal(consentRestoredCandidate.readyForPartnerOutreach, false);
   assert.equal(consentRestoredCandidate.approvalSummary.source_access_valid, true);
+  const approvalRestored = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174718");
+  assert.equal(approvalRestored.all_originators_approved, true);
 
   const revoked = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
     candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
     version: 1, snapshotSha256: candidate.snapshot_sha256, action: "revoked"
-  }, "123e4567-e89b-42d3-a456-426614174711");
+  }, "123e4567-e89b-42d3-a456-426614174719");
   assert.equal(revoked.all_originators_approved, false);
 
   const revokedPage = await store.listFundingProgramConcepts("user-one", orgOne);
