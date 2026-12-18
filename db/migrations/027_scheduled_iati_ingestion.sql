@@ -20,8 +20,8 @@ CREATE TABLE iati_ingestion_sources (
   page_size integer NOT NULL DEFAULT 250 CHECK (page_size BETWEEN 1 AND 1000),
   max_pages_per_run integer NOT NULL DEFAULT 10 CHECK (max_pages_per_run BETWEEN 1 AND 100),
   interval_seconds integer NOT NULL DEFAULT 86400 CHECK (interval_seconds BETWEEN 300 AND 2592000),
-  min_request_interval_seconds integer NOT NULL DEFAULT 12 CHECK (min_request_interval_seconds BETWEEN 1 AND 3600),
-  weekly_request_limit integer NOT NULL DEFAULT 100 CHECK (weekly_request_limit BETWEEN 1 AND 1000000),
+  min_request_interval_seconds integer NOT NULL DEFAULT 1 CHECK (min_request_interval_seconds BETWEEN 1 AND 3600),
+  daily_request_limit integer NOT NULL DEFAULT 100 CHECK (daily_request_limit BETWEEN 1 AND 1000000),
   active boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
