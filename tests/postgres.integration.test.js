@@ -2205,7 +2205,7 @@ test("opportunity candidates require version-bound approval from every verified 
     client.query("SELECT source_need_ids, version FROM funding_program_concepts WHERE organization_id = $1 AND id = $2", [orgOne, candidate.id])
   );
   assert.equal(beforeUnanimity.rows[0].version, 2);
-  assert.deepEqual(beforeUnanimity.rows[0].source_need_ids, [ownNeed.id, partnerNeed.id]);
+  assert.deepEqual(beforeUnanimity.rows[0].source_need_ids, [ownNeed.id, partnerNeed.id].sort());
 
   const amendmentOwnerApproval = await store.recordFundingProgramConceptSourceAmendmentDecision(
     "user-one", orgOne, candidate.id, amendment.id,
@@ -2218,7 +2218,7 @@ test("opportunity candidates require version-bound approval from every verified 
     client.query("SELECT source_need_ids, version FROM funding_program_concepts WHERE organization_id = $1 AND id = $2", [orgOne, candidate.id])
   );
   assert.equal(stillUnchanged.rows[0].version, 2);
-  assert.deepEqual(stillUnchanged.rows[0].source_need_ids, [ownNeed.id, partnerNeed.id]);
+  assert.deepEqual(stillUnchanged.rows[0].source_need_ids, [ownNeed.id, partnerNeed.id].sort());
 
   const amendmentPartnerApproval = await store.recordFundingProgramConceptSourceAmendmentDecision(
     "user-three", orgThree, candidate.id, amendment.id,
@@ -2234,7 +2234,7 @@ test("opportunity candidates require version-bound approval from every verified 
   const amendedCandidate = amendedPage.data.find(item => item.id === candidate.id);
   assert.equal(amendedCandidate.version, 3);
   assert.equal(amendedCandidate.lifecycle_state, "awaiting_consent");
-  assert.deepEqual(amendedCandidate.source_need_ids, [ownNeed.id, thirdNeed.id]);
+  assert.deepEqual(amendedCandidate.source_need_ids, [ownNeed.id, thirdNeed.id].sort());
   assert.equal(amendedCandidate.approvalSummary.total_originators, 2);
   assert.equal(amendedCandidate.approvalSummary.approved_originators, 0);
   assert.equal(amendedCandidate.approvalSummary.pending_originators, 2);
@@ -2271,7 +2271,7 @@ test("opportunity candidates require version-bound approval from every verified 
   const afterRevocation = await store.listFundingProgramConcepts("user-one", orgOne);
   const unchangedAfterRevocation = afterRevocation.data.find(item => item.id === candidate.id);
   assert.equal(unchangedAfterRevocation.version, 3);
-  assert.deepEqual(unchangedAfterRevocation.source_need_ids, [ownNeed.id, thirdNeed.id]);
+  assert.deepEqual(unchangedAfterRevocation.source_need_ids, [ownNeed.id, thirdNeed.id].sort());
 
   await assert.rejects(
     () => store.createFundingProgramConceptSourceAmendment("user-one", orgOne, candidate.id, {
