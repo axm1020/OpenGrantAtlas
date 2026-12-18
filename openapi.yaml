@@ -1335,6 +1335,23 @@ paths:
         '409': { description: Idempotency key was reused with a different payload. }
         '422': { description: Need submission failed validation. }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/needs/{needId}/delivery-partners:
+    get:
+      tags: [Needs, Partners]
+      operationId: matchNeedDeliveryPartners
+      summary: Rank verified partner capacity against an organization's submitted need
+      description: Returns an explainable delivery-fit shortlist using explicitly network-shared capacity declarations from verified, discoverable partner profiles. The deterministic delivery-fit-v1 score weights requested-capability coverage (45), sector alignment (15), geographic fit (25), and capacity timing (15). Only active or near-term shared capacity is considered. A match is not a reservation, contract, procurement decision, or endorsement.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200': { description: Explainable delivery matches, score components, matched/missing capabilities, capacity windows, and documentary-readiness context. If the need is not submitted, lacks verified evidence, or has no requested capabilities, the response contains an explicit blocker and no matches. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/compliance/summary:
     get:
       tags: [Compliance]
