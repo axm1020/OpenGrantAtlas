@@ -156,6 +156,6 @@ After every originating organization approves the same candidate revision, the c
 
 ## Scheduled IATI funding-flow ingestion
 
-OpenGrantAtlas includes a quota-aware IATI Datastore v3 connector, durable source registry, leased scheduler, immutable activity snapshots, and separate commitment/disbursement/expenditure transaction facts. The worker uses the structured IATI JSON response, preserves publisher provenance, deduplicates unchanged records by SHA-256, and shares API-key rate and weekly quota controls across all configured sources.
+OpenGrantAtlas includes a quota-aware IATI Datastore v3 connector, durable source registry, leased scheduler, immutable activity snapshots, and separate commitment/disbursement/expenditure transaction facts. The worker uses the structured IATI JSON response, preserves publisher provenance, deduplicates unchanged records by SHA-256, and shares API-key rate and daily quota controls across all configured sources.
 
 The connector is implemented but requires deployment configuration before it is live. See [IATI ingestion operations](docs/IATI_INGESTION_OPERATIONS.md) and [IATI interoperability](docs/IATI_INTEROPERABILITY.md). The API key and separate worker/admin database URLs must be supplied through a secret manager; no credentials are committed.
