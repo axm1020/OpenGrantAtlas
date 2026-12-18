@@ -139,3 +139,10 @@ Conflict-of-interest declarations are immutable tenant-private events. Owner/adm
 Implemented endpoints are `GET/PUT /api/partner-profile`, `GET /api/partners/discoverable`, and `GET/POST /api/partner-conflicts`. They require a verified OIDC subject, tenant header, and owner/admin capability except partner discovery, which requires tenant membership. Discovery is opt-in and verification-gated. Consortium invitation/acceptance remains a separate, consent-bound lifecycle and is not automatically triggered by a match.
 
 The migration and integration tests cover tenant isolation, opt-in discovery, verification gating, self-verification prevention, conflict idempotency, and immutable disclosure history. A dedicated reviewer-controlled partner verification lifecycle and production PostgreSQL/OIDC deployment validation remain release gates.
+
+
+## Independent partner evidence verification
+
+Partner profile verification uses the existing exact-subject OIDC curator allowlist and a separate `DATABASE_REVIEW_URL` pool. The reviewer queue returns only pending profiles and a deterministic SHA-256 fingerprint of the profile identity, taxonomy, visibility, and evidence metadata. A decision must include the fingerprint the reviewer inspected; the service locks the profile row and rejects a stale fingerprint before changing verification state. Decisions are idempotent and append an immutable event containing the reviewer subject, decision, note, request ID, profile fingerprint, and exact JSON evidence/profile snapshot.
+
+The reviewer database role can read partner profiles and update only `verification_status` and `updated_at`; it cannot edit profile facts or evidence. Its event ledger is SELECT/INSERT only and protected by forced RLS and an immutable trigger. The tenant runtime role cannot set verification status. A material profile/evidence change automatically returns the profile to `pending_review`. A revoke decision changes the current profile state to `stale` while preserving the historical decision event.
