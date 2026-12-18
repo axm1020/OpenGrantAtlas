@@ -1821,7 +1821,8 @@ export class PostgresStore {
         return {
           ...existing.rows[0], approvalSummary,
           readyForPartnerOutreach: approvalSummary.total_originators > 0
-            && approvalSummary.approved_originators === approvalSummary.total_originators,
+            && approvalSummary.approved_originators === approvalSummary.total_originators
+            && approvalSummary.source_access_valid === true,
           replayed: true
         };
       }
@@ -1930,6 +1931,7 @@ export class PostgresStore {
         },
         readyForPartnerOutreach: candidate.total_originators > 0
           && candidate.approved_originators === candidate.total_originators
+          && candidate.source_access_valid === true
       }));
       const count = total.rows[0]?.count ?? 0;
       return { data, count, limit: safeLimit, offset: safeOffset, hasMore: safeOffset + data.length < count };
