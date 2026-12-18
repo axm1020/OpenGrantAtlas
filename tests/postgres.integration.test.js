@@ -1413,6 +1413,8 @@ test("public partner directory uses a dedicated non-login read-only RLS projecti
   assert.equal(directory.rows[0].rolsuper, false);
   assert.equal(directory.rows[0].rolbypassrls, true);
   assert.equal(runtimeRole.rows[0].rolbypassrls, false);
+  const runtimeMembership = await admin.query("SELECT pg_has_role('opengrant_app', 'opengrant_directory_reader', 'member') AS is_member");
+  assert.equal(runtimeMembership.rows[0].is_member, false);
   assert.ok(roles.rows.length >= 2);
   const viewOwner = await admin.query(
     "SELECT pg_get_userbyid(c.relowner) AS owner FROM pg_class c WHERE c.relname = 'partner_directory_public'"
