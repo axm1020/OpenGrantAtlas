@@ -1,8 +1,8 @@
-import { queryInteger, send } from "../../http.js";
+import { queryInteger as defaultQueryInteger, send } from "../../http.js";
 
 export async function handleOpportunityCandidateLifecycle({
   req, res, url, requestId, postgresStore, principal, organizationId,
-  queryInteger: parseInteger = queryInteger, readJson
+  queryInteger = defaultQueryInteger, readJson
 }) {
   const respond = (...args) => { send(...args); return true; };
         if (url.pathname === "/api/opportunity-candidates" && req.method === "GET") {
