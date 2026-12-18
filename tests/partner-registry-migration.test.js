@@ -73,6 +73,8 @@ test("partner capacity migration enforces append-only tenant-private declaration
   assert.match(sql, /CREATE TABLE partner_capacity_events/);
   assert.match(sql, /share_with_network boolean NOT NULL DEFAULT false/);
   assert.match(sql, /partner_capacity_event_guard/);
+  assert.match(sql, /partner_capacity_single_withdrawal_idx/);
+  assert.match(sql, /partner_capacity_network_sharing_requires_verified_profile/);
   assert.match(sql, /partner_capacity_events_are_append_only/);
   assert.match(sql, /partner_capacity_tenant_read/);
   assert.match(sql, /partner_capacity_tenant_insert/);
