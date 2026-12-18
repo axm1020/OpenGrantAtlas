@@ -104,4 +104,6 @@ Do not market a roadmap item as shipped until code, automated tests, operational
 - [x] Persist tenant-private append-only conflict-of-interest disclosures with idempotency, audit events, and least-privilege database grants.
 - [x] Implement allowlisted curator verification/rejection/revocation with stale-snapshot protection, idempotency, reviewer notes, and immutable evidence snapshots.
 - [ ] Add partner invitation workflow that binds a specific candidate opportunity, scope, due diligence, and partner consent.
-- [ ] Add availability declarations, expiry, capacity windows, and explicit engagement acceptance; never infer them from profile metadata.
+- [x] Add tenant-private, append-only capacity declarations with bounded windows, explicit network-sharing intent, idempotency, and withdrawal history.
+- [ ] Expose capacity to other organizations only through a separately consented, verified, privacy-reviewed discovery projection.
+- [ ] Add explicit engagement acceptance, reservations, and capacity consumption; never infer them from profile metadata.
