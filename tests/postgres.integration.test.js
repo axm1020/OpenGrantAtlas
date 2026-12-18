@@ -2433,7 +2433,7 @@ test("delivery matching uses only verified profiles and explicitly shared active
   assert.equal(matches.matches[0].organizationId, orgThree);
   assert.equal(matches.matches[0].matchScore, 88.75);
   assert.equal(matches.matches[0].availabilityStatus, "available_now");
-  assert.deepEqual(matches.matches[0].matchedCapabilities, ["water treatment", "rural distribution"]);
+  assert.deepEqual(matches.matches[0].matchedCapabilities, ["rural distribution", "water treatment"]);
   assert.equal(matches.readiness.verifiedEvidenceCount, 1);
   assert.equal(matches.networkScope, "verified_discoverable_profiles_with_explicitly_shared_active_capacity");
 
