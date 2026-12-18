@@ -80,7 +80,7 @@ test("fails closed on missing keys and invalid or flat responses", async () => {
 });
 
 test("validates the stable gateway quota identity before claiming a source", async () => {
-  const originalPepper = process.env.IATI_GATEWAY_KEY_ID;
+  const originalKeyId = process.env.IATI_GATEWAY_KEY_ID;
   let claims = 0;
   const client = { query: async () => { claims += 1; return { rows: [] }; } };
   try {
@@ -98,7 +98,7 @@ test("validates the stable gateway quota identity before claiming a source", asy
     );
     assert.equal(claims, 0);
   } finally {
-    if (originalPepper === undefined) delete process.env.IATI_GATEWAY_KEY_ID;
-    else process.env.IATI_GATEWAY_KEY_ID = originalPepper;
+    if (originalKeyId === undefined) delete process.env.IATI_GATEWAY_KEY_ID;
+    else process.env.IATI_GATEWAY_KEY_ID = originalKeyId;
   }
 });
