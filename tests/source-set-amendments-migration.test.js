@@ -25,7 +25,7 @@ test("amendment decision events are append-only and bound to the exact proposal 
 
 test("proposal snapshots cannot be rewritten and status only moves out of pending", () => {
   assert.match(migration, /CREATE TRIGGER funding_program_concept_source_amendment_immutable/);
-  assert.match(migration, /OLD\.status = 'pending' AND NEW\.status IN \('approved','rejected','superseded'\)/);
+  assert.match(migration, /OLD\.status = ''pending'' AND NEW\.status IN \(''approved'',''rejected'',''superseded''\)/);
   assert.match(migration, /funding_program_concept_source_amendment_is_immutable/);
 });
 
