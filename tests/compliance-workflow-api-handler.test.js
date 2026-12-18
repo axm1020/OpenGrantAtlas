@@ -52,7 +52,7 @@ test("task evidence linking validates UUID and preserves task binding", async ()
   context.body = { evidenceId }; const res = response();
   await handleComplianceWorkflow({ ...context, req: { method: "POST", headers: { "content-type": "application/json" } }, res, url, postgresStore: store });
   assert.equal(context.bodyLimit, 4096); assert.equal(res.status, 201);
-  assert.deepEqual(args, ["compliance-user", "tenant-compliance", assessmentId, taskId, evidenceId]);
+  assert.deepEqual(args, ["compliance-user", "tenant-compliance", assessmentId, taskId, evidenceId, "req-compliance"]);
 });
 
 test("evidence review validates decision and preserves reviewer context", async () => {
