@@ -125,7 +125,15 @@ export async function fetchIatiDatastorePage({
         error.code = "IATI_INVALID_RESPONSE";
         throw error;
       }
-      const activities = extractIatiActivities(payload);
+      let activities;
+      try {
+        activities = extractIatiActivities(payload);
+      } catch (parseError) {
+        // A successful HTTP response with an invalid payload is a deterministic data error,
+        // not a transient transport failure. Preserve its code and avoid pointless retries.
+        parseError.code = parseError.code || "IATI_INVALID_RESPONSE_SHAPE";
+        throw parseError;
+      }
       const total = Number(
         payload?.total ?? payload?.["iati-activities"]?.["@total"]
         ?? payload?.response?.numFound ?? payload?.numFound
