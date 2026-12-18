@@ -101,3 +101,5 @@ REVOKE opengrant_directory_reader FROM CURRENT_USER;
 REVOKE CREATE ON SCHEMA public FROM opengrant_directory_reader;
 
 GRANT SELECT ON partner_profile_verification_events TO opengrant_runtime;
+
+GRANT SELECT, INSERT ON partner_capacity_events TO opengrant_runtime;
