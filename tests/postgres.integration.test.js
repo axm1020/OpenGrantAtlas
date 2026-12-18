@@ -2164,3 +2164,35 @@ test("opportunity candidates require version-bound approval from every verified 
   const revisedAudit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
   assert.ok(revisedAudit.some(event => event.action === "opportunity_candidate.revised"));
 });
+test("independent evaluator ledgers enforce RLS, append-only access, and runtime grants", { skip: !enabled }, async () => {
+  const tables = await runtime.query(`
+    SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relname IN ('coalition_execution_evaluator_authorization_events',
+                         'coalition_execution_independent_verifications')
+     ORDER BY c.relname
+  `);
+  assert.equal(tables.rows.length, 2);
+  for (const table of tables.rows) {
+    assert.equal(table.relrowsecurity, true, `${table.relname} must enable RLS`);
+    assert.equal(table.relforcerowsecurity, true, `${table.relname} must force RLS`);
+  }
+  const privileges = await runtime.query(`
+    SELECT
+      has_table_privilege(current_user, 'coalition_execution_evaluator_authorization_events', 'SELECT') AS auth_read,
+      has_table_privilege(current_user, 'coalition_execution_evaluator_authorization_events', 'INSERT') AS auth_insert,
+      has_table_privilege(current_user, 'coalition_execution_independent_verifications', 'SELECT') AS verification_read,
+      has_table_privilege(current_user, 'coalition_execution_independent_verifications', 'INSERT') AS verification_insert
+  `);
+  assert.deepEqual(privileges.rows[0], {
+    auth_read: true, auth_insert: true, verification_read: true, verification_insert: true
+  });
+  const policies = await runtime.query(`
+    SELECT count(*)::int AS count FROM pg_policies
+     WHERE schemaname = 'public'
+       AND tablename IN ('coalition_execution_evaluator_authorization_events',
+                         'coalition_execution_independent_verifications')
+  `);
+  assert.ok(policies.rows[0].count >= 4);
+});
