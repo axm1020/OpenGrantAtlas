@@ -413,7 +413,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations|revisions)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
@@ -685,6 +685,28 @@ const server = http.createServer(async (req, res) => {
           const data = await postgresStore.createFundingProgramConcept(principal.subject, organizationId, {
             title: body.title.trim(), concept: body.concept, sourceNeedIds: body.sourceNeedIds
           }, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const candidateRevision = url.pathname.match(/^\\/api\\/opportunity-candidates\\/([0-9a-f-]{36})\\/revisions$/i);
+        if (candidateRevision && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const body = await readJson(req, 64_000);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.expectedVersion !== "number" || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1
+            || typeof body.title !== "string" || body.title.trim().length < 8 || body.title.length > 240
+            || !body.concept || typeof body.concept !== "object" || Array.isArray(body.concept)
+            || Buffer.byteLength(JSON.stringify(body.concept), "utf8") > 50_000) {
+            return send(res, 422, { error: "invalid_opportunity_candidate_revision", requestId });
+          }
+          const data = await postgresStore.reviseFundingProgramConcept(
+            principal.subject, organizationId, candidateRevision[1], {
+              expectedVersion: body.expectedVersion, title: body.title.trim(), concept: body.concept
+            }, idempotencyKey, requestId
+          );
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
         const candidateApproval = url.pathname.match(/^\/api\/opportunity-candidates\/([0-9a-f-]{36})\/approvals$/i);
@@ -1001,6 +1023,11 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_RESOLVED") return send(res, 409, { error: "consortium_invitation_already_resolved", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_EXPIRED") return send(res, 409, { error: "consortium_invitation_expired", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "CANDIDATE_REVISION_NOT_FOUND") return send(res, 404, { error: "candidate_not_found", requestId });
+    if (error.code === "40001" && error.message?.includes("candidate_revision_stale_expected_version")) return send(res, 409, { error: "candidate_revision_stale_expected_version", requestId });
+    if (error.code === "23505" && error.message?.includes("candidate_revision_idempotency_key_reused")) return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "55000" && error.message?.includes("candidate_revision_lifecycle_not_editable")) return send(res, 409, { error: "candidate_revision_lifecycle_not_editable", requestId });
+    if (error.code === "55000" && error.message?.includes("candidate_source_consent_or_evidence_no_longer_active")) return send(res, 409, { error: "candidate_source_consent_or_verified_evidence_not_active", requestId });
     if (error.code === "FUNDING_PROGRAM_CONCEPT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "OPPORTUNITY_CANDIDATE_NOT_READY_FOR_PARTNER_OUTREACH") return send(res, 409, { error: "candidate_not_ready_for_partner_outreach", requestId });
     if (error.code === "OPPORTUNITY_PARTNER_NOT_DISCOVERABLE") return send(res, 409, { error: "partner_not_verified_and_discoverable", requestId });
