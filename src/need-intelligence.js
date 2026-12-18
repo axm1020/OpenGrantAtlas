@@ -453,8 +453,8 @@ export function rankDeliveryPartners(cluster, partners) {
     if (seenOrganizations.has(partner.organizationId)) reason = "duplicate_organization_profile";
     else seenOrganizations.add(partner.organizationId);
     if (!reason && partner.operationalStatus !== "active") reason = "partner_not_active";
-    else if (participating.has(partner.organizationId)) reason = "already_participating";
-    else if (partner.conflictStatus !== "declared_none") reason = "conflict_disclosure_required";
+    if (!reason && participating.has(partner.organizationId)) reason = "already_participating";
+    if (!reason && partner.conflictStatus !== "declared_none") reason = "conflict_disclosure_required";
     const evidence = verifiedPartnerEvidence(partner.evidence);
     if (!reason && evidence.length === 0) reason = "verified_capability_evidence_required";
     if (reason) {
