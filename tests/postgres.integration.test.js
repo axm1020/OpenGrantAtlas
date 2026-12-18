@@ -13,6 +13,7 @@ import { listSourceReviewHistory } from "../src/source-review-history.js";
 import { getSourceReviewSummary } from "../src/source-review-summary.js";
 import { getSourceReviewSnapshot } from "../src/source-review-snapshot.js";
 import { validateNeedSubmission } from "../src/need-intelligence.js";
+import { listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview } from "../src/partner-review.js";
 import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "../src/need-evidence-review.js";
 import { decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewQueue, listOpportunitySignalReviewHistory } from "../src/signal-review.js";
 
@@ -1291,6 +1292,55 @@ test("partner profiles are private by default, discoverable only after verificat
   }, "req-partner-profile-material-change");
   assert.equal(changedProfile.verification_status, "pending_review");
   assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), false);
+
+  const reviewPage = await listPartnerProfileReviewQueue(reviewerPool, { limit: 20 });
+  const reviewItem = reviewPage.data.find(row => row.organization_id === orgOne);
+  assert.ok(reviewItem);
+  assert.match(reviewItem.profileFingerprint, /^[a-f0-9]{64}$/);
+
+  const changedAgain = await store.upsertPartnerProfile("user-one", orgOne, {
+    publicName: "Verified Water Systems",
+    legalName: "Verified Water Systems Ltd",
+    websiteUrl: "https://partners.example.org",
+    sectors: ["water", "health"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "rural infrastructure", "emergency logistics", "disaster recovery"],
+    networkVisibility: "discoverable",
+    evidence
+  }, "req-partner-profile-change-after-queue");
+  assert.equal(changedAgain.verification_status, "pending_review");
+  await assert.rejects(
+    () => decidePartnerProfileReview(reviewerPool, {
+      organizationId: orgOne, reviewer: "curator-subject-1", decision: "verified",
+      note: "Reviewed the official evidence and confirmed the declared capability scope.",
+      expectedProfileFingerprint: reviewItem.profileFingerprint,
+      idempotencyKey: "123e4567-e89b-42d3-a456-426614174070"
+    }),
+    error => error.code === "PARTNER_PROFILE_SNAPSHOT_CHANGED"
+  );
+
+  const refreshedQueue = await listPartnerProfileReviewQueue(reviewerPool, { limit: 20 });
+  const refreshedItem = refreshedQueue.data.find(row => row.organization_id === orgOne);
+  const verified = await decidePartnerProfileReview(reviewerPool, {
+    organizationId: orgOne, reviewer: "curator-subject-1", decision: "verified",
+    note: "Reviewed the official evidence and confirmed the declared capability scope.",
+    expectedProfileFingerprint: refreshedItem.profileFingerprint,
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174069",
+    requestId: "123e4567-e89b-42d3-a456-426614174068"
+  });
+  assert.equal(verified.verificationStatus, "verified");
+  assert.equal(verified.replayed, false);
+  const verifiedReplay = await decidePartnerProfileReview(reviewerPool, {
+    organizationId: orgOne, reviewer: "curator-subject-1", decision: "verified",
+    note: "Reviewed the official evidence and confirmed the declared capability scope.",
+    expectedProfileFingerprint: refreshedItem.profileFingerprint,
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174069"
+  });
+  assert.equal(verifiedReplay.replayed, true);
+  const history = await listPartnerProfileVerificationHistory(reviewerPool, orgOne);
+  assert.equal(history.data.length, 1);
+  assert.equal(history.data[0].decision, "verified");
+  assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), true);
 });
 
 test("partner conflict disclosures are idempotent, admin-only, tenant-private, and immutable", { skip: !enabled }, async () => {
