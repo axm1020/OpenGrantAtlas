@@ -121,3 +121,7 @@ See [docs/PRODUCT_STRATEGY.md](docs/PRODUCT_STRATEGY.md) for the market boundary
 ### Development-finance interoperability
 
 The IATI activity adapter is documented in [docs/IATI_INTEROPERABILITY.md](docs/IATI_INTEROPERABILITY.md). It preserves publisher-reported activity and transaction facts, distinguishes commitments from disbursements and expenditures, and explicitly prevents treating an activity as an open grant or proof that a need is funded. Scheduled ingestion and persistent funding-flow analytics remain future integration gates.
+
+## Opportunity candidate governance
+
+Verified needs can now be combined into a persistent opportunity candidate. Each candidate stores an immutable revision and the organizations that originated its source needs. Every originator must approve the exact revision through an owner/admin decision before the candidate is marked ready for partner outreach. Approval and revocation are auditable, idempotent, and tenant-scoped. Current source consent and verified evidence are rechecked continuously when readiness is read; revoked or expired consent blocks readiness. This does not yet send partner invitations or contact external organizations.
