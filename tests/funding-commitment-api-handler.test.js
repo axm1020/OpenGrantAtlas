@@ -13,7 +13,7 @@ test("commitment listing is tenant scoped",async()=>{
  let args;const res=response();
  await handleFundingCommitments({...context,req:{method:"GET",headers:{}},res,url:new URL("http://local/api/funding-commitments"),
  postgresStore:{async listFundingCommitments(...a){args=a;return {data:[]};}}});
- assert.deepEqual(args,["user-1","org-1"]);assert.equal(res.status,200);assert.equal(res.body.requestId,"req-1");
+ assert.deepEqual(args,["user-1","org-1",null]);assert.equal(res.status,200);assert.equal(res.body.requestId,"req-1");
 });
 
 test("commitment creation validates and preserves replay response semantics",async()=>{
@@ -22,7 +22,7 @@ test("commitment creation validates and preserves replay response semantics",asy
  context.body={engagementId:commitmentId,amount:25000,currency:"USD",termsSnapshot:{conditions:["approval"]}};
  const res=response();
  await handleFundingCommitments({...context,req:{method:"POST",headers:{"content-type":"application/json","idempotency-key":key}},res,url,postgresStore:store});
- assert.equal(context.limit,16000);assert.equal(res.status,201);assert.deepEqual(store.args,["user-1","org-1",context.body,key,"req-1"]);
+ assert.equal(context.limit,24000);assert.equal(res.status,201);assert.deepEqual(store.args,["user-1","org-1",context.body,key,"req-1"]);
 });
 
 test("commitment transitions map route actions to persisted lifecycle events",async()=>{
