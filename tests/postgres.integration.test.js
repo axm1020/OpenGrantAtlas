@@ -1611,6 +1611,70 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(approvedCandidate.approvalSummary.approved_originators, 2);
   assert.equal(approvedCandidate.approvalSummary.source_access_valid, true);
 
+  const partnerProfile = await store.upsertPartnerProfile("user-two-admin", orgTwo, {
+    publicName: "Originator Two Delivery Cooperative",
+    legalName: "Originator Two Delivery Cooperative Ltd",
+    websiteUrl: "https://originator-two.example.org",
+    sectors: ["water"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "community delivery"],
+    networkVisibility: "discoverable",
+    evidence: [{
+      title: "Official delivery capability statement",
+      sourceUrl: "https://originator-two.example.org/capabilities",
+      contentHash: createHash("sha256").update("originator-two-partner-profile").digest("hex"),
+      sourceType: "official"
+    }]
+  });
+  assert.equal(partnerProfile.verification_status, "pending_review");
+  await admin.query("UPDATE partner_profiles SET verification_status = 'verified' WHERE organization_id = $1", [orgTwo]);
+  const invitationInput = {
+    candidateId: candidate.id,
+    partnerOrganizationId: orgTwo,
+    scopeSnapshot: {
+      workstream: "Community water treatment deployment",
+      deliverables: ["Site assessment", "Installation and commissioning", "Local operator training"],
+      geography: ["KE"],
+      acceptanceCriteria: ["Commissioned sites", "Independent water-quality verification"]
+    },
+    dueDiligenceSnapshot: { conflictReview: "no_known_conflict", reviewedAt: new Date().toISOString() },
+    message: "We invite your organization to review and join this verified community water resilience opportunity.",
+    expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString()
+  };
+  const partnerInvitation = await store.createOpportunityPartnerInvitation(
+    "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174720"
+  );
+  assert.equal(partnerInvitation.status, "awaiting_partner_response");
+  const partnerInvitationReplay = await store.createOpportunityPartnerInvitation(
+    "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174720"
+  );
+  assert.equal(partnerInvitationReplay.replayed, true);
+  assert.equal(partnerInvitationReplay.id, partnerInvitation.id);
+  await assert.rejects(
+    () => store.createOpportunityPartnerInvitation(
+      "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174721"
+    ),
+    error => error.code === "OPPORTUNITY_PARTNER_INVITATION_ALREADY_ACTIVE"
+  );
+  const partnerInbox = await store.listOpportunityPartnerInvitations("user-two-admin", orgTwo);
+  assert.equal(partnerInbox.data.some(item => item.id === partnerInvitation.id), true);
+  const partnerAcceptance = await store.transitionOpportunityPartnerInvitation(
+    "user-two-admin", orgTwo, partnerInvitation.id, "accepted",
+    { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+    "123e4567-e89b-42d3-a456-426614174722"
+  );
+  assert.equal(partnerAcceptance.action, "accepted");
+  const ownerConfirmation = await store.transitionOpportunityPartnerInvitation(
+    "user-one", orgOne, partnerInvitation.id, "confirmed", {},
+    "123e4567-e89b-42d3-a456-426614174723"
+  );
+  assert.equal(ownerConfirmation.action, "confirmed");
+  const confirmedInvitations = await store.listOpportunityPartnerInvitations("user-one", orgOne);
+  assert.equal(confirmedInvitations.data.find(item => item.id === partnerInvitation.id).status, "confirmed");
+
+  const pendingRevalidationInvitation = await store.createOpportunityPartnerInvitation(
+    "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174724"
+  );
   await store.revokeNeedSharingConsent(
     "user-two-admin", orgTwo, partnerNeed.id, "consortium",
     "123e4567-e89b-42d3-a456-426614174712"
@@ -1619,6 +1683,14 @@ test("opportunity candidates require version-bound approval from every verified 
   const consentRevokedCandidate = consentRevokedPage.data.find(item => item.id === candidate.id);
   assert.equal(consentRevokedCandidate.readyForPartnerOutreach, false);
   assert.equal(consentRevokedCandidate.approvalSummary.source_access_valid, false);
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, pendingRevalidationInvitation.id, "accepted",
+      { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+      "123e4567-e89b-42d3-a456-426614174725"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_candidate_source_access_stale")
+  );
 
   const approvalRevokedWithoutSourceAccess = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
     candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
@@ -1656,6 +1728,17 @@ test("opportunity candidates require version-bound approval from every verified 
     version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
   }, "123e4567-e89b-42d3-a456-426614174718");
   assert.equal(approvalRestored.all_originators_approved, true);
+  const revalidatedAcceptance = await store.transitionOpportunityPartnerInvitation(
+    "user-two-admin", orgTwo, pendingRevalidationInvitation.id, "accepted",
+    { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+    "123e4567-e89b-42d3-a456-426614174726"
+  );
+  assert.equal(revalidatedAcceptance.action, "accepted");
+  const revalidatedConfirmation = await store.transitionOpportunityPartnerInvitation(
+    "user-one", orgOne, pendingRevalidationInvitation.id, "confirmed", {},
+    "123e4567-e89b-42d3-a456-426614174727"
+  );
+  assert.equal(revalidatedConfirmation.action, "confirmed");
 
   const revoked = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
     candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
