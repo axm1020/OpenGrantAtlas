@@ -428,6 +428,7 @@ export function rankDeliveryPartners(cluster, partners) {
   const participating = new Set(cluster.participatingOrganizations);
   const ranked = [];
   const excluded = [];
+  const seenOrganizations = new Set();
 
   for (const partner of partners) {
     if (!isRecord(partner) || typeof partner.id !== "string" || !partner.id
@@ -449,7 +450,9 @@ export function rankDeliveryPartners(cluster, partners) {
       continue;
     }
     let reason = null;
-    if (partner.operationalStatus !== "active") reason = "partner_not_active";
+    if (seenOrganizations.has(partner.organizationId)) reason = "duplicate_organization_profile";
+    else seenOrganizations.add(partner.organizationId);
+    if (!reason && partner.operationalStatus !== "active") reason = "partner_not_active";
     else if (participating.has(partner.organizationId)) reason = "already_participating";
     else if (partner.conflictStatus !== "declared_none") reason = "conflict_disclosure_required";
     const evidence = verifiedPartnerEvidence(partner.evidence);
