@@ -27,8 +27,7 @@ CREATE TABLE funding_program_concept_originators (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (candidate_owner_organization_id, concept_id, originator_organization_id),
   FOREIGN KEY (candidate_owner_organization_id, concept_id)
-    REFERENCES funding_program_concepts(organization_id, id) ON DELETE RESTRICT,
-  CHECK (candidate_owner_organization_id <> originator_organization_id)
+    REFERENCES funding_program_concepts(organization_id, id) ON DELETE RESTRICT
 );
 
 CREATE TABLE funding_program_concept_approval_events (
@@ -231,16 +230,14 @@ BEGIN
      ORDER BY organization_id, created_at DESC, id DESC
   ) latest WHERE action = ''approved'';
 
-  UPDATE funding_program_concepts
-     SET lifecycle_state = CASE
-       WHEN total_originators > 0 AND approved_originators = total_originators THEN ''approved''
-       ELSE ''awaiting_consent'' END,
-         updated_at = now()
-   WHERE organization_id = target_owner_organization_id AND id = target_concept_id;
-
   RETURN QUERY SELECT inserted.id, inserted.action, false,
     total_originators > 0 AND approved_originators = total_originators;
 END;
 ';
 
 REVOKE ALL ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid) FROM PUBLIC;
+
+GRANT SELECT, INSERT ON funding_program_concept_revisions TO opengrant_runtime;
+GRANT SELECT, INSERT ON funding_program_concept_originators TO opengrant_runtime;
+GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime;
+GRANT EXECUTE ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid) TO opengrant_runtime;
