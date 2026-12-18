@@ -113,6 +113,8 @@ export function rankNeedDeliveryPartners(need, capacityRecords, {
       record.capability
     ]);
     const matchedCapabilities = requestedCapabilities.filter(value => tagMatches(value, candidateCapabilities));
+    const capacityDeclaredCapabilities = [record.capability].filter(Boolean);
+    const uncoveredBySharedCapacity = requestedCapabilities.filter(value => !tagMatches(value, capacityDeclaredCapabilities));
     if (matchedCapabilities.length === 0) continue;
     const capabilityCoverage = matchedCapabilities.length / requestedCapabilities.length;
     const geography = geographyFit(
@@ -148,7 +150,10 @@ export function rankNeedDeliveryPartners(need, capacityRecords, {
           : "No direct sector alignment was found; capability and geography drove this match.",
       timing.status === "available_now"
         ? "The shared capacity window is active at the evaluation time."
-        : "The shared capacity window starts in " + timing.daysUntilStart + " day(s)."
+        : "The shared capacity window starts in " + timing.daysUntilStart + " day(s).",
+      uncoveredBySharedCapacity.length === 0
+        ? "The shared capacity declaration covers every requested capability."
+        : "The shared capacity declaration explicitly names " + capacityDeclaredCapabilities.join(", ") + "; confirm capacity for the other profile capabilities before engagement."
     ];
     scored.push({
       organizationId: record.organizationId,
@@ -159,6 +164,8 @@ export function rankNeedDeliveryPartners(need, capacityRecords, {
       scoreComponents: components,
       matchedCapabilities,
       missingCapabilities: requestedCapabilities.filter(value => !matchedCapabilities.includes(value)),
+      capacityDeclaredCapabilities,
+      uncoveredBySharedCapacity,
       sectorAlignment: sector === 1 ? "aligned" : sector === 0.5 ? "partial" : "unconfirmed",
       availabilityStatus: timing.status,
       daysUntilStart: timing.daysUntilStart,
