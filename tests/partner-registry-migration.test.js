@@ -89,7 +89,7 @@ test("opportunity candidate revisions and originator approvals are immutable and
   assert.match(sql, /snapshot_sha256 text NOT NULL CHECK/);
   assert.match(sql, /CREATE TABLE funding_program_concept_originators/);
   assert.match(sql, /CREATE TABLE funding_program_concept_approval_events/);
-  assert.match(sql, /candidate_approval_immutable/);
+  assert.match(sql, /funding_program_concept_approval_immutable/);
   assert.match(sql, /funding_program_concept_revision_immutable/);
   assert.match(sql, /record_funding_program_concept_approval/);
   assert.match(sql, /get_funding_program_concept_approval_summary/);
