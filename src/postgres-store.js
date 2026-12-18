@@ -2067,9 +2067,10 @@ export class PostgresStore {
         persistedSourceNeedOrganizations: base.source_need_organizations
       });
       const result = await client.query(
-        "SELECT * FROM create_funding_program_concept_source_amendment($1,$2,$3,$4,$5::uuid[],$6,$7,$8,$9,$10,$11)",
+        "SELECT * FROM create_funding_program_concept_source_amendment($1,$2,$3,$4,$5::uuid[],$6::uuid[],$7,$8,$9,$10,$11,$12)",
         [organizationId, candidateId, input.expectedVersion, input.baseSnapshotSha256,
-          sourceNeedIds, reason, amendment.snapshotSha256, amendment.revisionSnapshotSha256,
+          sourceNeedIds, amendment.requiredApproverOrganizationIds, reason,
+          amendment.snapshotSha256, amendment.revisionSnapshotSha256,
           idempotencyKey, fingerprint, requestId]
       );
       const saved = result.rows[0];
