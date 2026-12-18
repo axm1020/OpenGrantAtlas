@@ -211,6 +211,7 @@ export function rankNeedDeliveryPartners(need, capacityRecords, {
     matches,
     methodology: {
       capabilityCoverage: 45,
+      capabilityCoverageBasis: "50% verified profile capability coverage, 50% explicitly shared capacity declaration coverage",
       sectorAlignment: 15,
       geographicFit: 25,
       capacityTiming: 15,
