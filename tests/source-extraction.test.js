@@ -51,6 +51,26 @@ test("extracts explicit programme status and applicant eligibility signals", () 
   ));
 });
 
+test("extracts Turkish funding deadlines, grant amounts, programme status, and eligibility", () => {
+  const result = extractSourceCandidates(
+    "<p>Son başvuru tarihi 30 Haziran 2027. Kurum başına 50.000 TRY hibe desteği sağlanır. Başvurular açık. Uygun başvuru sahipleri üniversiteler ve sivil toplum kuruluşlarıdır.</p>"
+  );
+  assert.ok(result.candidates.some(item => item.field === "deadline_date" && item.candidateValue === "30 Haziran 2027"));
+  assert.ok(result.candidates.some(item => item.field === "funding_amount" && /50\.000 TRY/i.test(item.candidateValue)));
+  assert.ok(result.candidates.some(item => item.field === "programme_status_signal" && /Başvurular açık/i.test(item.candidateValue)));
+  assert.ok(result.candidates.some(item => item.field === "applicant_eligibility_signal" && /Uygun başvuru sahipleri/i.test(item.candidateValue)));
+});
+
+test("extracts Arabic funding deadlines, programme status, and eligibility without translating source evidence", () => {
+  const result = extractSourceCandidates(
+    "<p>آخر موعد للتقديم 30 يونيو 2027. التمويل يصل إلى SAR 50000 للمشاريع المؤهلة. باب التقديم مفتوح. شروط الأهلية: الجامعات والمؤسسات غير الربحية.</p>"
+  );
+  assert.ok(result.candidates.some(item => item.field === "deadline_date" && item.candidateValue === "30 يونيو 2027"));
+  assert.ok(result.candidates.some(item => item.field === "funding_amount" && /SAR 50000/i.test(item.candidateValue)));
+  assert.ok(result.candidates.some(item => item.field === "programme_status_signal" && /باب التقديم مفتوح/.test(item.candidateValue)));
+  assert.ok(result.candidates.some(item => item.field === "applicant_eligibility_signal" && /شروط الأهلية/.test(item.candidateValue)));
+});
+
 test("candidate extraction is deterministic and fingerprints normalized visible text", () => {
   const source = "<p>Call is closed.</p>";
   const first = extractSourceCandidates(source);
