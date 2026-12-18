@@ -101,3 +101,8 @@ The `buildOpportunityFormationCandidates` domain function composes independently
 The PostgreSQL tenant API exposes `GET/PUT /api/partner-profile`, `GET /api/partners/discoverable`, and `GET/POST /api/partner-conflicts`. Profiles are private by default; owners/admins explicitly opt into discoverability. Network discovery returns only profiles whose visibility is discoverable and whose verification state is verified. Any material profile/evidence change resets verification to pending review. The runtime database role cannot set verification status directly.
 
 Conflict disclosures are append-only, idempotent, audit-linked, and tenant-private to owners/admins. They record relationship type, description, disposition, counterparty, and optional validity end date. They are governance declarations, not automated legal determinations. Partner availability, endorsement, or consent to an engagement is never inferred.
+
+
+### Independent partner verification
+
+Partner evidence verification uses the existing curator boundary: an exact OIDC subject in `SOURCE_REVIEWER_SUBJECTS` and a dedicated `DATABASE_REVIEW_URL` connection. `GET /api/partner-review-queue` returns pending profiles with a deterministic profile fingerprint. Curators submit `verified`, `rejected`, or `revoked` decisions to `POST /api/partner-profiles/{organizationId}/review`, including the fingerprint they inspected and an idempotency key. A stale profile snapshot is rejected; each accepted decision stores an immutable profile/evidence snapshot and reviewer note. Verification requires at least one HTTPS evidence reference with a SHA-256 content hash.
