@@ -68,9 +68,6 @@ CREATE TABLE iati_ingestion_requests (
   requested_at timestamptz NOT NULL DEFAULT now(),
   gateway_key_fingerprint text NOT NULL CHECK (gateway_key_fingerprint ~ '^[a-f0-9]{64}
   page_size integer NOT NULL CHECK (page_size BETWEEN 1 AND 1000),
-  http_status integer CHECK (http_status BETWEEN 100 AND 599),
-  duration_ms integer CHECK (duration_ms IS NULL OR duration_ms >= 0),
-  records_returned integer CHECK (records_returned IS NULL OR records_returned >= 0),
   query_fingerprint text NOT NULL CHECK (query_fingerprint ~ '^[a-f0-9]{64}$'),
   error_code text
 );
@@ -79,6 +76,16 @@ CREATE INDEX iati_ingestion_requests_quota_idx
   ON iati_ingestion_requests(source_id, requested_at DESC);
 CREATE INDEX iati_ingestion_requests_gateway_quota_idx
   ON iati_ingestion_requests(gateway_key_fingerprint, requested_at DESC);
+
+CREATE TABLE iati_ingestion_request_results (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_id uuid NOT NULL UNIQUE REFERENCES iati_ingestion_requests(id) ON DELETE RESTRICT,
+  completed_at timestamptz NOT NULL DEFAULT now(),
+  http_status integer CHECK (http_status BETWEEN 100 AND 599),
+  duration_ms integer CHECK (duration_ms IS NULL OR duration_ms >= 0),
+  records_returned integer CHECK (records_returned IS NULL OR records_returned >= 0),
+  error_code text
+);
 
 CREATE TABLE iati_activity_snapshots (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -128,7 +135,7 @@ DECLARE table_name text;
 BEGIN
   FOREACH table_name IN ARRAY ARRAY[
     'iati_ingestion_sources','iati_ingestion_source_state','iati_ingestion_runs',
-    'iati_ingestion_requests','iati_activity_snapshots','iati_funding_transactions'
+    'iati_ingestion_requests','iati_ingestion_request_results','iati_activity_snapshots','iati_funding_transactions'
   ] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', table_name);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', table_name);
@@ -157,11 +164,15 @@ CREATE TRIGGER iati_funding_transactions_immutable
 CREATE TRIGGER iati_ingestion_requests_immutable
   BEFORE UPDATE OR DELETE ON iati_ingestion_requests
   FOR EACH ROW EXECUTE FUNCTION reject_iati_ingestion_fact_mutation();
+CREATE TRIGGER iati_ingestion_request_results_immutable
+  BEFORE UPDATE OR DELETE ON iati_ingestion_request_results
+  FOR EACH ROW EXECUTE FUNCTION reject_iati_ingestion_fact_mutation();
 
 GRANT SELECT ON iati_ingestion_sources TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT, UPDATE ON iati_ingestion_source_state TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT, UPDATE ON iati_ingestion_runs TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT ON iati_ingestion_requests TO opengrant_ingestion_worker;
+GRANT SELECT, INSERT ON iati_ingestion_request_results TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT ON iati_activity_snapshots TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT ON iati_funding_transactions TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT, UPDATE ON iati_ingestion_sources TO opengrant_ingestion_admin;
