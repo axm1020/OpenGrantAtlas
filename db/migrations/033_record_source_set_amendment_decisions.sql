@@ -39,7 +39,7 @@ BEGIN
   END IF;
   IF target_amendment_id IS NULL
      OR target_snapshot_sha256 IS NULL OR target_snapshot_sha256 !~ ''^[a-f0-9]{64}$''
-     OR target_action NOT IN (''approved'',''rejected'',''revoked'')
+     OR target_action IS NULL OR target_action NOT IN (''approved'',''rejected'',''revoked'')
      OR target_idempotency_key IS NULL
      OR target_request_fingerprint IS NULL OR target_request_fingerprint !~ ''^[a-f0-9]{64}$'' THEN
     RAISE EXCEPTION ''invalid_candidate_source_amendment_decision'' USING ERRCODE = ''22023'';
@@ -93,6 +93,7 @@ BEGIN
     RAISE EXCEPTION ''candidate_source_amendment_candidate_not_found'' USING ERRCODE = ''P0002'';
   END IF;
   IF candidate.version <> amendment.base_version
+     OR candidate.lifecycle_state NOT IN (''awaiting_consent'',''approved'')
      OR NOT EXISTS (SELECT 1 FROM funding_program_concept_revisions r
        WHERE r.organization_id = amendment.candidate_owner_organization_id
          AND r.concept_id = amendment.concept_id
