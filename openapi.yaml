@@ -1342,17 +1342,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Workspace is not active or evidence preconditions fail. }
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
-      tags: [Needs]
-      operationId: listUnfundedNeeds
-      summary: List the authenticated organization's own unfunded needs
-      description: Need submissions are always private. Explicit, expiring owner/admin consent is recorded separately; cross-tenant discovery remains disabled until invitations and privacy-preserving aggregation are implemented.
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - $ref: '#/components/parameters/OrganizationId'
-        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
-        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
-      responses:
-        '200': { description: Tenant-scoped demand records and evidence review status. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/Unavailable' }
@@ -2044,6 +2033,18 @@ components:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/needs:
+      tags: [Needs]
+      operationId: listUnfundedNeeds
+      summary: List the authenticated organization's own unfunded needs
+      description: Need submissions are always private. Explicit, expiring owner/admin consent is recorded separately; cross-tenant discovery remains disabled until invitations and privacy-preserving aggregation are implemented.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Tenant-scoped demand records and evidence review status. }
   /api/needs:
     get:
       tags: [Needs]
