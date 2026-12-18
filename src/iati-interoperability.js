@@ -5,6 +5,7 @@ const MAX_TEXT = 2_000;
 
 function text(value, max = MAX_TEXT) {
   if (typeof value === "string") return value.trim().slice(0, max);
+  if (value && typeof value === "object" && typeof value.text === "string") return value.text.trim().slice(0, max);
   if (value && typeof value === "object" && typeof value[0]?.text === "string") return value[0].text.trim().slice(0, max);
   if (value && typeof value === "object" && typeof value[0]?.narrative === "string") {
     return value[0].narrative.trim().slice(0, max);
@@ -28,7 +29,8 @@ function date(value) {
 }
 
 function amount(value) {
-  const raw = value && typeof value === "object" ? value.value : value;
+  const item = Array.isArray(value) ? value[0] : value;
+  const raw = item && typeof item === "object" ? item.value ?? item.text ?? item["#text"] : item;
   if (raw === null || raw === undefined || raw === "") return null;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1_000_000_000_000_000
@@ -100,6 +102,7 @@ export function normalizeIatiActivity(input) {
       transactionTypeCode: type,
       stage,
       transactionDate,
+      valueDate,
       amount: rawAmount,
       currency,
       provider,
