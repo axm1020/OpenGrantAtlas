@@ -649,7 +649,7 @@ paths:
       tags: [Partners]
       operationId: declarePartnerCapacity
       summary: Declare a time-bounded quantity of delivery capacity
-      description: Owner/admin only. Windows are limited to 366 days. The declaration does not reserve capacity or imply availability outside the stated time window.
+      description: Owner/admin only. Windows are limited to 366 days. The declaration does not reserve capacity or imply availability outside the stated time window. Network-sharing intent is accepted only when the matching capability, sector, and geography are present on a verified discoverable partner profile.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
