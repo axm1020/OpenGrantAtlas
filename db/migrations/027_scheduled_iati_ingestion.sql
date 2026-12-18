@@ -10,7 +10,7 @@ BEGIN
     CREATE ROLE opengrant_ingestion_admin NOLOGIN;
   END IF;
 END
-$;
+$$;
 
 GRANT USAGE ON SCHEMA public TO opengrant_ingestion_worker, opengrant_ingestion_admin;
 
