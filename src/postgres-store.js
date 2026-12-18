@@ -1902,6 +1902,7 @@ export class PostgresStore {
 
   async reviseFundingProgramConcept(principalId, organizationId, candidateId, input, idempotencyKey, requestId = null) {
     assertUuid(candidateId, "candidate");
+    candidateId = candidateId.toLowerCase();
     assertUuid(idempotencyKey, "idempotency key");
     if (!input || typeof input !== "object" || Array.isArray(input)
       || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1
@@ -2114,7 +2115,9 @@ export class PostgresStore {
 
   async recordFundingProgramConceptSourceAmendmentDecision(principalId, organizationId, candidateId, amendmentId, input, idempotencyKey, requestId = null) {
     assertUuid(candidateId, "candidate");
+    candidateId = candidateId.toLowerCase();
     assertUuid(amendmentId, "source amendment");
+    amendmentId = amendmentId.toLowerCase();
     assertUuid(idempotencyKey, "idempotency key");
     if (!input || typeof input !== "object" || Array.isArray(input)
       || typeof input.snapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(input.snapshotSha256)
@@ -2139,10 +2142,10 @@ export class PostgresStore {
         [amendmentId, input.snapshotSha256, input.action, idempotencyKey, fingerprint, requestId]
       );
       const decision = result.rows[0];
-      if (!decision.replayed && decision.event_id) {
+      if (!decision.replayed) {
         await appendAuditEvent(client, {
           organizationId, principalId,
-          action: "opportunity_candidate.source_amendment." + input.action,
+          action: "opportunity_candidate.source_amendment." + (decision.amendment_status === "superseded" ? "superseded" : input.action),
           resourceType: "funding_program_concept_source_amendment",
           resourceId: amendmentId, requestId,
           payload: {
