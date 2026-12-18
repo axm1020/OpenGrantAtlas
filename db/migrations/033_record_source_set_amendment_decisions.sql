@@ -26,6 +26,7 @@ DECLARE
   inserted_event funding_program_concept_source_amendment_events%ROWTYPE;
   inserted_revision funding_program_concept_revisions%ROWTYPE;
   latest_action text;
+  derived_originator_ids uuid[];
   approved_count integer;
   required_count integer;
 BEGIN
@@ -99,6 +100,18 @@ BEGIN
          AND r.concept_id = amendment.concept_id
          AND r.version = amendment.base_version
          AND r.snapshot_sha256 = amendment.base_snapshot_sha256) THEN
+    UPDATE funding_program_concept_source_amendments
+       SET status = ''superseded'', updated_at = now()
+     WHERE id = amendment.id;
+    RETURN QUERY SELECT NULL::uuid, target_action, false, ''superseded''::text,
+      false, NULL::uuid, NULL::integer, NULL::text;
+    RETURN;
+  END IF;
+
+  SELECT array_agg(DISTINCT n.organization_id ORDER BY n.organization_id)
+    INTO derived_originator_ids
+    FROM unfunded_needs n WHERE n.id = ANY(amendment.proposed_source_need_ids);
+  IF derived_originator_ids IS DISTINCT FROM amendment.proposed_source_organization_ids THEN
     UPDATE funding_program_concept_source_amendments
        SET status = ''superseded'', updated_at = now()
      WHERE id = amendment.id;
