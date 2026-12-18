@@ -4,6 +4,8 @@ import { normalizeDateFilter } from "./query.js";
 import { attachFunderLifecycle } from "./funder-lifecycle-store.js";
 import { createEvaluatorAppointmentSnapshot, createIndependentVerificationRecord } from "./independent-outcome-verification.js";
 import { createSourceSetAmendmentSnapshot, summarizeSourceSetAmendmentApprovals } from "./source-set-amendments.js";
+import { assessNeedReadiness } from "./need-intelligence.js";
+import { rankNeedDeliveryPartners } from "./delivery-matching.js";
 
 
 function canonicalJson(value) {
@@ -1243,6 +1245,104 @@ export class PostgresStore {
       const hasMore = result.rows.length > safeLimit;
       const data = hasMore ? result.rows.slice(0, safeLimit) : result.rows;
       return { data, limit: safeLimit, offset: safeOffset, hasMore };
+    });
+  }
+
+  async matchDeliveryPartnersForNeed(principalId, organizationId, needId, { limit = 20 } = {}) {
+    assertUuid(needId, "need");
+    needId = needId.toLowerCase();
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(50, Math.max(1, limit)) : 20;
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const needResult = await client.query(
+        "SELECT n.id, n.organization_id, n.title, n.problem_statement, n.category, " +
+        "n.geographies, n.requested_capabilities, n.urgency, n.beneficiary_estimate, " +
+        "n.budget_currency, n.budget_min, n.budget_max, n.budget_basis, n.status, " +
+        "COALESCE(jsonb_agg(jsonb_build_object(" +
+        "'id', e.id, 'sourceUrl', e.source_url, 'contentHash', e.content_hash, " +
+        "'sourceType', e.source_type, 'reviewStatus', e.review_status, 'observedAt', e.observed_at" +
+        ") ORDER BY e.created_at, e.id) FILTER (WHERE e.id IS NOT NULL), '[]'::jsonb) AS evidence " +
+        "FROM unfunded_needs n LEFT JOIN need_evidence e " +
+        "ON e.organization_id = n.organization_id AND e.need_id = n.id " +
+        "WHERE n.organization_id = $1 AND n.id = $2 " +
+        "GROUP BY n.id, n.organization_id, n.title, n.problem_statement, n.category, " +
+        "n.geographies, n.requested_capabilities, n.urgency, n.beneficiary_estimate, " +
+        "n.budget_currency, n.budget_min, n.budget_max, n.budget_basis, n.status",
+        [organizationId, needId]
+      );
+      const storedNeed = needResult.rows[0];
+      if (!storedNeed) {
+        const error = new Error("need_not_found");
+        error.code = "NEED_NOT_FOUND";
+        throw error;
+      }
+      const asOf = new Date();
+      const beneficiaryEstimate = storedNeed.beneficiary_estimate === null
+        ? null : Number(storedNeed.beneficiary_estimate);
+      const need = {
+        id: storedNeed.id,
+        organizationId: storedNeed.organization_id,
+        title: storedNeed.title,
+        problemStatement: storedNeed.problem_statement,
+        category: storedNeed.category,
+        geographies: storedNeed.geographies,
+        requestedCapabilities: storedNeed.requested_capabilities,
+        urgency: storedNeed.urgency,
+        beneficiaryEstimate: Number.isSafeInteger(beneficiaryEstimate) ? beneficiaryEstimate : null,
+        budget: storedNeed.budget_currency ? {
+          currency: storedNeed.budget_currency,
+          minimum: Number(storedNeed.budget_min),
+          maximum: Number(storedNeed.budget_max),
+          basis: storedNeed.budget_basis
+        } : null,
+        status: storedNeed.status,
+        evidence: storedNeed.evidence
+      };
+      const readiness = assessNeedReadiness(need, { now: asOf });
+      const capacityResult = await client.query(
+        "SELECT organization_id, public_name, website_url, profile_sectors, profile_geographies, " +
+        "profile_capabilities, verification_status, network_visibility, declaration_id, capability, " +
+        "sector, geography, capacity_quantity, capacity_unit, window_start, window_end, share_with_network " +
+        "FROM (SELECT organization_id, public_name, website_url, profile_sectors, profile_geographies, " +
+        "profile_capabilities, verification_status, network_visibility, declaration_id, capability, " +
+        "sector, geography, capacity_quantity, capacity_unit, window_start, window_end, share_with_network, " +
+        "row_number() OVER (PARTITION BY organization_id ORDER BY window_start DESC, window_end DESC, declaration_id) AS partner_capacity_rank " +
+        "FROM partner_capacity_directory_public WHERE organization_id <> $1 " +
+        "AND window_end > now() AND window_start <= now() + interval '180 days') capacity " +
+        "WHERE partner_capacity_rank <= 10 " +
+        "ORDER BY window_start DESC, window_end DESC, organization_id, declaration_id LIMIT 1000",
+        [organizationId]
+      );
+      const capacities = capacityResult.rows.map(row => ({
+        organizationId: row.organization_id,
+        publicName: row.public_name,
+        websiteUrl: row.website_url,
+        profileSectors: row.profile_sectors,
+        profileGeographies: row.profile_geographies,
+        profileCapabilities: row.profile_capabilities,
+        verificationStatus: row.verification_status,
+        networkVisibility: row.network_visibility,
+        declarationId: row.declaration_id,
+        capability: row.capability,
+        sector: row.sector,
+        geography: row.geography,
+        capacityQuantity: row.capacity_quantity,
+        capacityUnit: row.capacity_unit,
+        windowStart: row.window_start,
+        windowEnd: row.window_end,
+        shareWithNetwork: row.share_with_network
+      }));
+      const ranked = rankNeedDeliveryPartners(need, capacities, { asOf, limit: safeLimit });
+      return {
+        ...ranked,
+        needId,
+        readiness: readiness.ok ? {
+          score: readiness.readinessScore,
+          interpretation: readiness.interpretation,
+          gaps: readiness.gaps,
+          verifiedEvidenceCount: readiness.evidence.verifiedReferenceCount
+        } : { ok: false, errors: readiness.errors },
+        networkScope: "verified_discoverable_profiles_with_explicitly_shared_active_capacity"
+      };
     });
   }
 

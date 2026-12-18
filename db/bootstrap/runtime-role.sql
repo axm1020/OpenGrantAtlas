@@ -79,6 +79,7 @@ GRANT UPDATE (public_name, legal_name, website_url, sectors, geographies,
 GRANT SELECT, INSERT ON partner_conflict_disclosure_events TO opengrant_runtime;
 
 GRANT SELECT ON partner_directory_public TO opengrant_runtime;
+GRANT SELECT ON partner_capacity_directory_public TO opengrant_runtime;
 
 -- The public directory view is owned by a dedicated NOLOGIN read-only role.
 -- BYPASSRLS is confined to this role so its security-barrier view can project

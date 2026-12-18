@@ -571,6 +571,15 @@ const server = http.createServer(async (req, res) => {
           });
           return send(res, 200, { ...page, requestId });
         }
+        const deliveryPartnerMatches = url.pathname.match(/^\/api\/needs\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/delivery-partners$/i);
+        if (deliveryPartnerMatches && req.method === "GET") {
+          const data = await postgresStore.matchDeliveryPartnersForNeed(
+            principal.subject, organizationId, deliveryPartnerMatches[1], {
+              limit: queryInteger(url.searchParams.get("limit"), 20, 1, 50)
+            }
+          );
+          return send(res, 200, { data, requestId });
+        }
         const consortiumInviteCollection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations$/i);
         const consortiumInviteRevoke = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations\/([0-9a-f-]{36})\/revoke$/i);
         const consortiumInviteResponse = url.pathname.match(/^\/api\/consortium-invitations\/([0-9a-f-]{36})\/(accept|decline)$/i);
@@ -1446,6 +1455,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "PARTNER_CAPACITY_DECLARATION_NOT_FOUND") return send(res, 404, { error: "partner_capacity_declaration_not_found", requestId });
     if (error.code === "PARTNER_CAPACITY_ALREADY_WITHDRAWN") return send(res, 409, { error: "partner_capacity_already_withdrawn", requestId });
     if (error.code === "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "NEED_NOT_FOUND") return send(res, 404, { error: "need_not_found", requestId });
     if (error.code === "NEED_CONSORTIUM_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "consortium_consent_not_active", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "consortium_invitation_already_active", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_NOT_FOUND") return send(res, 404, { error: "consortium_invitation_not_found", requestId });
