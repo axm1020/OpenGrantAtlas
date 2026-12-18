@@ -2218,6 +2218,7 @@ export class PostgresStore {
       `SELECT i.id, i.candidate_owner_organization_id, i.candidate_id,
               i.candidate_version, i.candidate_snapshot_sha256,
               i.partner_organization_id, i.partner_profile_fingerprint,
+              i.partner_profile_updated_at, i.invited_by,
               i.scope_snapshot, i.due_diligence_snapshot, i.invitation_message,
               i.expires_at, i.created_at, latest.action AS latest_action,
               latest.response_snapshot, latest.created_at AS latest_event_at,
@@ -2231,7 +2232,9 @@ export class PostgresStore {
            SELECT action, response_snapshot, created_at FROM opportunity_partner_invitation_events
             WHERE invitation_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1
          ) latest ON true
-        WHERE i.id = $1`,
+        WHERE i.id = $1
+          AND (i.candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+            OR i.partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)`,
       [invitationId]
     );
     return result.rows[0] ? { ...result.rows[0], replayed } : null;
