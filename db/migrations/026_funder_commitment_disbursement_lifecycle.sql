@@ -269,13 +269,13 @@ BEGIN
   SELECT * INTO approvals FROM get_funding_program_concept_approval_summary(
     NEW.candidate_owner_organization_id, NEW.candidate_id, NEW.candidate_version
   );
-  IF candidate.id IS NULL OR revision.id IS NULL OR candidate.lifecycle_state <> 'approved'
+  IF candidate.id IS NULL OR revision.id IS NULL OR candidate.lifecycle_state <> ''approved''
      OR candidate.version <> NEW.candidate_version
      OR revision.snapshot_sha256 <> NEW.candidate_snapshot_sha256
      OR approvals.total_originators < 1
      OR approvals.total_originators <> approvals.approved_originators
      OR approvals.source_access_valid IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'funder_engagement_candidate_not_currently_approved' USING ERRCODE = '55000';
+    RAISE EXCEPTION ''funder_engagement_candidate_not_currently_approved'' USING ERRCODE = ''55000'';
   END IF;
   RETURN NEW;
 END;
