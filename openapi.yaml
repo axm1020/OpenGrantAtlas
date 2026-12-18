@@ -873,7 +873,7 @@ paths:
       tags: [Opportunity Candidates]
       operationId: createOpportunityCandidate
       summary: Persist a candidate opportunity from accessible evidence-verified needs
-      description: All source needs must be submitted, visible to the candidate owner through existing consent controls, and have independently verified evidence. Creation snapshots the source organizations and starts in awaiting_consent. No partner outreach is enabled by this endpoint.
+      description: All source needs must be submitted, visible to the candidate owner through existing consent controls, and have independently verified evidence. Creation snapshots the source organizations and starts in awaiting_consent. Candidate-bound invitations require unanimous originator approval and live source consent.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
@@ -906,7 +906,7 @@ paths:
       tags: [Opportunity Candidates]
       operationId: recordOpportunityCandidateOriginatorApproval
       summary: Approve or revoke the exact candidate revision as an originating organization
-      description: The authenticated organization must be a recorded originator and its principal must be an owner or admin. Approval is bound to the immutable revision hash. Partner outreach remains blocked until every originator has an active approval and all source consent and evidence remain valid.
+      description: The authenticated organization must be a recorded originator and its principal must be an owner or admin. Approval is bound to the immutable revision hash. Partner outreach requires every originator to approve the exact revision and all source consent and evidence to remain valid.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
@@ -931,6 +931,132 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: The caller is not an owner/admin of a recorded originator organization. }
         '409': { description: "Candidate revision conflict, stale snapshot, source consent/evidence invalid, duplicate decision, or invalid revocation." }
+  /api/opportunity-candidates/{candidateId}/partner-invitations:
+    post:
+      tags: [Opportunity Candidates]
+      operationId: inviteVerifiedPartnerToOpportunityCandidate
+      summary: Invite a verified delivery partner to a fully approved candidate
+      description: Creates a candidate- and revision-bound invitation with immutable scope and due-diligence snapshots. The recipient must be a currently verified, discoverable partner. No external message is sent by this API; it records an invitation in the recipient organization's authenticated inbox.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [partnerOrganizationId, scopeSnapshot, dueDiligenceSnapshot, message, expiresAt]
+              properties:
+                partnerOrganizationId: { type: string, format: uuid }
+                scopeSnapshot: { type: object, maxProperties: 100 }
+                dueDiligenceSnapshot:
+                  type: object
+                  required: [conflictReview]
+                  properties:
+                    conflictReview: { type: string, enum: [no_known_conflict, mitigated] }
+                    mitigationPlan: { type: string, minLength: 20, maxLength: 2000 }
+                message: { type: string, minLength: 20, maxLength: 2000 }
+                expiresAt: { type: string, format: date-time }
+      responses:
+        '201': { description: Candidate-bound invitation recorded and visible to both organizations. }
+        '200': { description: Idempotent replay. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Candidate not ready, partner not verified/discoverable, conflict review required, or an active invitation already exists. }
+  /api/partner-invitations:
+    get:
+      tags: [Partner Invitations]
+      operationId: listPartnerInvitations
+      summary: List invitations visible to the authenticated organization
+      description: Returns invitations where the organization is either the candidate owner or the invited partner. Scope and due-diligence snapshots are shared only with these two parties.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Tenant-scoped partner invitation inbox and sent history. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/partner-invitations/{invitationId}/respond:
+    post:
+      tags: [Partner Invitations]
+      operationId: respondToPartnerInvitation
+      summary: Accept or decline a candidate-bound invitation as the invited partner
+      description: Only an owner/admin of the invited partner organization may respond. Acceptance requires an explicit conflict declaration; mitigated conflicts require a mitigation plan. The candidate and source access are revalidated at acceptance.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [accepted, declined] }
+                conflictStatus: { type: string, enum: [no_known_conflict, mitigated] }
+                mitigationPlan: { type: string, minLength: 20, maxLength: 2000 }
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201': { description: Immutable partner response recorded. }
+        '200': { description: Idempotent replay. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Invitation expired, stale, or no longer respondable. }
+  /api/partner-invitations/{invitationId}/confirm:
+    post:
+      tags: [Partner Invitations]
+      operationId: confirmPartnerInvitationAcceptance
+      summary: Confirm partner acceptance as the candidate-owning organization
+      description: Owner/admin confirmation completes bilateral acceptance after the partner's conflict declaration and acceptance. Confirmation is append-only.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201': { description: Bilateral acceptance confirmed. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Invitation is not awaiting owner confirmation. }
+  /api/partner-invitations/{invitationId}/withdraw:
+    post:
+      tags: [Partner Invitations]
+      operationId: withdrawPartnerInvitation
+      summary: Withdraw an unconfirmed invitation as the candidate-owning organization
+      description: Withdrawal is append-only and available while the invitation is sent or accepted but not yet confirmed.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201': { description: Withdrawal recorded. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Invitation is not withdrawable. }
   /api/needs:
     get:
       tags: [Needs]
