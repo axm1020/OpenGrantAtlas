@@ -1628,6 +1628,13 @@ test("opportunity candidates require version-bound approval from every verified 
   });
   assert.equal(partnerProfile.verification_status, "pending_review");
   await admin.query("UPDATE partner_profiles SET verification_status = 'verified' WHERE organization_id = $1", [orgTwo]);
+  await store.createPartnerConflictDisclosure("user-one", orgOne, {
+    counterpartyOrganizationId: orgTwo,
+    conflictType: "prior_contract",
+    relationshipDescription: "The previously disclosed prior contract was reviewed and cleared for this candidate engagement.",
+    disposition: "cleared",
+    validUntil: null
+  }, "123e4567-e89b-42d3-a456-426614174739");
   const invitationInput = {
     candidateId: candidate.id,
     partnerOrganizationId: orgTwo,
