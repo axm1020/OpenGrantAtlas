@@ -12,6 +12,7 @@ servers:
   - url: /
     description: Same-origin deployment
 tags:
+  - name: Funding Lifecycle
   - name: Coalition Execution
   - name: System
   - name: Catalogue
@@ -1702,6 +1703,199 @@ paths:
         '201': { description: Evidence-linked outcome stored with reported status. }
         '200': { description: Idempotent replay. }
         '409': { description: Evidence has not been accepted by the counterparty or workspace is inactive. }
+
+  /api/funder-engagements:
+    get:
+      tags: [Funding Lifecycle]
+      operationId: listFunderEngagements
+      summary: List funder interest and due-diligence exchanges visible to the organization
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: Tenant-scoped funder engagement ledger with latest lifecycle event. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Funding Lifecycle]
+      operationId: createFunderEngagement
+      summary: Register funder interest in a currently approved opportunity candidate
+      description: Interest is non-binding and does not create a funding commitment.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [candidateOwnerOrganizationId, candidateId, candidateVersion, candidateSnapshotSha256]
+              properties:
+                candidateOwnerOrganizationId: { type: string, format: uuid }
+                candidateId: { type: string, format: uuid }
+                candidateVersion: { type: integer, minimum: 1 }
+                candidateSnapshotSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '201': { description: Non-binding funder interest recorded against the approved candidate revision. }
+        '200': { description: Idempotent replay or existing engagement. }
+        '409': { description: Candidate is no longer approved or its source access has changed. }
+  /api/funder-engagements/{engagementId}/{action}:
+    post:
+      tags: [Funding Lifecycle]
+      operationId: transitionFunderEngagement
+      summary: Record due diligence, indicative terms, withdrawal, or closure
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: engagementId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [withdraw-interest, request-due-diligence, submit-due-diligence, issue-indicative-terms, close] } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, minLength: 3, maxLength: 2000 }
+                details: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Immutable engagement event recorded. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Engagement is closed, withdrawn, or transition preconditions fail. }
+  /api/funding-commitments:
+    get:
+      tags: [Funding Lifecycle]
+      operationId: listFundingCommitments
+      summary: List funding proposals, accepted commitments, and agreement confirmation state
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: engagementId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Tenant-scoped commitment ledger with two-party agreement confirmation counts. }
+    post:
+      tags: [Funding Lifecycle]
+      operationId: proposeFundingCommitment
+      summary: Propose a quantified funding commitment
+      description: A proposal is not a binding commitment until the recipient accepts it and both parties confirm the same executed agreement evidence.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [engagementId, amount, currency, termsSnapshot]
+              properties:
+                engagementId: { type: string, format: uuid }
+                amount: { type: number, exclusiveMinimum: 0, maximum: 1000000000000 }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                commitmentReference: { type: string, maxLength: 160 }
+                termsSnapshot: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Immutable funding proposal created; no binding commitment is inferred. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Engagement is no longer active or actor is not the funder. }
+  /api/funding-commitments/{commitmentId}/{action}:
+    post:
+      tags: [Funding Lifecycle]
+      operationId: transitionFundingCommitment
+      summary: Accept, confirm an executed agreement, or cancel a funding proposal
+      description: Agreement confirmation requires the same HTTPS document hash to be confirmed by both parties. Only then is the commitment treated as executed.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: commitmentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [accept, confirm-agreement, cancel] } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agreementReference: { type: string, maxLength: 160 }
+                agreementUrl: { type: string, format: uri }
+                agreementSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                reason: { type: string, minLength: 3, maxLength: 2000 }
+      responses:
+        '201': { description: Immutable commitment event recorded. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Invalid acceptance, agreement confirmation, or cancellation transition. }
+  /api/funding-commitments/{commitmentId}/disbursements:
+    get:
+      tags: [Funding Lifecycle]
+      operationId: listFundingDisbursements
+      summary: List scheduled and evidenced disbursement installments
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: commitmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Party-scoped installment ledger with latest payment event. }
+    post:
+      tags: [Funding Lifecycle]
+      operationId: scheduleFundingDisbursement
+      summary: Schedule an installment under a fully executed commitment
+      description: Scheduled installments are evidence records only; this API does not initiate a bank transfer or payment.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: commitmentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [installmentNumber, amount, currency, scheduledDate]
+              properties:
+                installmentNumber: { type: integer, minimum: 1 }
+                amount: { type: number, exclusiveMinimum: 0 }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                scheduledDate: { type: string, format: date }
+      responses:
+        '201': { description: Immutable installment schedule record created within the commitment balance. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Commitment is not fully executed or available commitment balance is insufficient. }
+  /api/funding-disbursements/{disbursementId}/{action}:
+    post:
+      tags: [Funding Lifecycle]
+      operationId: transitionFundingDisbursement
+      summary: Record a paid installment, reversal, or cancellation
+      description: Paid status requires a transfer reference and immutable HTTPS evidence hash. The system records evidence and never moves funds.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: disbursementId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [paid, reverse, cancel] } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paidAt: { type: string, format: date-time }
+                transferReference: { type: string, maxLength: 200 }
+                evidenceUrl: { type: string, format: uri }
+                evidenceSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                reason: { type: string, minLength: 3, maxLength: 2000 }
+      responses:
+        '201': { description: Immutable disbursement event recorded. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Invalid payment, reversal, or cancellation transition. }
 
         '503': { $ref: '#/components/responses/Unavailable' }
 components:
