@@ -1301,8 +1301,9 @@ export class PostgresStore {
         "profile_capabilities, verification_status, network_visibility, declaration_id, capability, " +
         "sector, geography, capacity_quantity, capacity_unit, window_start, window_end, share_with_network " +
         "FROM partner_capacity_directory_public " +
-        "WHERE window_end > now() AND window_start <= now() + interval '180 days' " +
-        "ORDER BY organization_id, window_start, declaration_id LIMIT 500"
+        "WHERE organization_id <> $1 AND window_end > now() AND window_start <= now() + interval '180 days' " +
+        "ORDER BY organization_id, window_start, declaration_id LIMIT 500",
+        [organizationId]
       );
       const capacities = capacityResult.rows.map(row => ({
         organizationId: row.organization_id,
