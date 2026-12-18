@@ -112,6 +112,7 @@ GRANT SELECT, INSERT ON funding_program_concept_originators TO opengrant_runtime
 GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid) TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer) TO opengrant_runtime;
+GRANT EXECUTE ON FUNCTION revise_funding_program_concept(uuid, uuid, integer, text, jsonb, text, uuid, text, uuid) TO opengrant_runtime;
 
 -- Candidate-bound partner invitation ledger.
 GRANT SELECT, INSERT ON opportunity_partner_invitations TO opengrant_runtime;

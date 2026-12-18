@@ -1897,6 +1897,97 @@ export class PostgresStore {
     });
   }
 
+  async reviseFundingProgramConcept(principalId, organizationId, candidateId, input, idempotencyKey, requestId = null) {
+    assertUuid(candidateId, "candidate");
+    assertUuid(idempotencyKey, "idempotency key");
+    if (!input || typeof input !== "object" || Array.isArray(input)
+      || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1
+      || typeof input.title !== "string" || input.title.trim().length < 8 || input.title.trim().length > 240
+      || !input.concept || typeof input.concept !== "object" || Array.isArray(input.concept)) {
+      throw new TypeError("A candidate version, title, and structured concept object are required");
+    }
+    const title = input.title.trim();
+    const conceptJson = canonicalJson(input.concept);
+    if (Buffer.byteLength(conceptJson, "utf8") > 50_000) {
+      throw new TypeError("Concept snapshot exceeds 50 KB");
+    }
+    const fingerprint = createHash("sha256").update(canonicalJson({
+      candidateId, expectedVersion: input.expectedVersion, title, concept: input.concept
+    })).digest("hex");
+
+    return this.withTenant(principalId, organizationId, "write", async client => {
+      const current = await client.query(
+        `SELECT r.source_need_ids, r.source_organization_ids
+           FROM funding_program_concept_revisions r
+          WHERE r.organization_id = $1 AND r.concept_id = $2 AND r.version = $3`,
+        [organizationId, candidateId, input.expectedVersion]
+      );
+      if (!current.rows[0]) {
+        const error = new Error("candidate_revision_not_found");
+        error.code = "CANDIDATE_REVISION_NOT_FOUND";
+        throw error;
+      }
+      const sourceNeedIds = [...current.rows[0].source_need_ids].sort();
+      const sourceOrganizationIds = [...current.rows[0].source_organization_ids].sort();
+      const nextVersion = input.expectedVersion + 1;
+      const snapshot = {
+        title, concept: input.concept, sourceNeedIds,
+        sourceOrganizationIds, version: nextVersion
+      };
+      const snapshotSha256 = createHash("sha256").update(canonicalJson(snapshot)).digest("hex");
+      const result = await client.query(
+        `SELECT * FROM revise_funding_program_concept(
+          $1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9
+        )`,
+        [organizationId, candidateId, input.expectedVersion, title,
+          JSON.stringify(input.concept), snapshotSha256, idempotencyKey,
+          fingerprint, requestId]
+      );
+      const revision = result.rows[0];
+      if (!revision.replayed) {
+        await appendAuditEvent(client, {
+          organizationId, principalId, action: "opportunity_candidate.revised",
+          resourceType: "funding_program_concept", resourceId: candidateId, requestId,
+          payload: {
+            previousVersion: input.expectedVersion,
+            version: revision.revision_version,
+            snapshotSha256: revision.snapshot_sha256,
+            sourceNeedSetChanged: false,
+            lifecycleState: "awaiting_consent"
+          }
+        });
+      }
+      const [candidate, summary] = await Promise.all([
+        client.query(
+          `SELECT c.id, r.title, r.concept_snapshot AS concept, r.source_need_ids,
+                  c.lifecycle_state, r.version, c.created_at, c.updated_at
+             FROM funding_program_concept_revisions r
+             JOIN funding_program_concepts c
+               ON c.organization_id = r.organization_id AND c.id = r.concept_id
+            WHERE r.organization_id = $1 AND r.concept_id = $2 AND r.id = $3`,
+          [organizationId, candidateId, revision.revision_id]
+        ),
+        client.query(
+          "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
+          [organizationId, candidateId, revision.revision_version]
+        )
+      ]);
+      const approvalSummary = summary.rows[0];
+      return {
+        ...candidate.rows[0],
+        revisionId: revision.revision_id,
+        snapshot_sha256: revision.snapshot_sha256,
+        approvalSummary,
+        readyForPartnerOutreach: candidate.rows[0].lifecycle_state === "approved"
+          && candidate.rows[0].version === revision.revision_version
+          && approvalSummary.total_originators > 0
+          && approvalSummary.approved_originators === approvalSummary.total_originators
+          && approvalSummary.source_access_valid === true,
+        replayed: revision.replayed
+      };
+    });
+  }
+
   async listFundingProgramConcepts(principalId, organizationId, { limit = 50, offset = 0 } = {}) {
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
     const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
