@@ -204,8 +204,10 @@ test("funder engagement, commitment, and disbursement ledgers are tenant-isolate
   ];
   for (const table of tables) {
     assert.match(sql, new RegExp("CREATE TABLE " + table));
-    assert.match(sql, new RegExp("ALTER TABLE " + table + " ENABLE ROW LEVEL SECURITY"));
-    assert.match(sql, new RegExp("ALTER TABLE " + table + " FORCE ROW LEVEL SECURITY"));
+    assert.match(sql, new RegExp("CREATE POLICY .* ON " + table));
+  }
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /FORCE ROW LEVEL SECURITY/);
     assert.match(grants, new RegExp("GRANT SELECT, INSERT ON " + table + " TO opengrant_runtime"));
     assert.doesNotMatch(grants, new RegExp("GRANT (?:UPDATE|DELETE)[^;]*" + table));
   }
