@@ -2132,7 +2132,8 @@ export class PostgresStore {
               latest.response_snapshot, latest.created_at AS latest_event_at,
               CASE WHEN latest.action = 'sent' AND i.expires_at <= now() THEN 'expired'
                    WHEN latest.action = 'sent' THEN 'awaiting_partner_response'
-                   WHEN latest.action = 'accepted' AND i.expires_at <= now() THEN 'expired_pending_owner_confirmation'\n                   WHEN latest.action = 'accepted' THEN 'awaiting_owner_confirmation'
+                   WHEN latest.action = 'accepted' AND i.expires_at <= now() THEN 'expired_pending_owner_confirmation'
+                   WHEN latest.action = 'accepted' THEN 'awaiting_owner_confirmation'
                    ELSE latest.action END AS status
          FROM opportunity_partner_invitations i
          LEFT JOIN LATERAL (
