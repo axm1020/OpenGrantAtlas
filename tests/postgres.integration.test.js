@@ -2194,6 +2194,14 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(amendment.status, "pending");
   assert.deepEqual(amendment.sourceOrganizationIds, [orgOne, orgThree]);
   assert.equal(amendment.approvalSummary.totalApprovers, 2);
+  const originatorAmendments = await store.listFundingProgramConceptSourceAmendments("user-three", orgThree, candidate.id);
+  assert.equal(originatorAmendments.data.length, 1);
+  assert.equal(originatorAmendments.data[0].id, amendment.id);
+  assert.equal(originatorAmendments.data[0].approvalSummary, null);
+  const unrelatedAmendments = await store.listFundingProgramConceptSourceAmendments("user-four", orgFour, candidate.id);
+  assert.equal(unrelatedAmendments.data.length, 0);
+  const ownerAmendmentsBeforeDecision = await store.listFundingProgramConceptSourceAmendments("user-one", orgOne, candidate.id);
+  assert.equal(ownerAmendmentsBeforeDecision.data[0].approvalSummary.pendingApprovers, 2);
   const amendmentReplay = await store.createFundingProgramConceptSourceAmendment(
     "user-one", orgOne, candidate.id, amendmentInput,
     "123e4567-e89b-42d3-a456-426614174748"
@@ -2214,6 +2222,9 @@ test("opportunity candidates require version-bound approval from every verified 
   );
   assert.equal(amendmentOwnerApproval.amendment_status, "pending");
   assert.equal(amendmentOwnerApproval.all_approvers_approved, false);
+  const ownerAmendmentsAfterPartial = await store.listFundingProgramConceptSourceAmendments("user-one", orgOne, candidate.id);
+  assert.equal(ownerAmendmentsAfterPartial.data[0].approvalSummary.approvedApprovers, 1);
+  assert.equal(ownerAmendmentsAfterPartial.data[0].approvalSummary.pendingApprovers, 1);
   const stillUnchanged = await store.withTenant("user-one", orgOne, "read", client =>
     client.query("SELECT source_need_ids, version FROM funding_program_concepts WHERE organization_id = $1 AND id = $2", [orgOne, candidate.id])
   );
@@ -2239,6 +2250,8 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(amendedCandidate.approvalSummary.approved_originators, 0);
   assert.equal(amendedCandidate.approvalSummary.pending_originators, 2);
   assert.equal(amendedCandidate.approvalSummary.source_access_valid, true);
+  const ownerAmendmentsAfterUnanimity = await store.listFundingProgramConceptSourceAmendments("user-one", orgOne, candidate.id);
+  assert.equal(ownerAmendmentsAfterUnanimity.data[0].approvalSummary.unanimous, true);
   const replacedOriginators = await store.withTenant("user-one", orgOne, "read", client =>
     client.query("SELECT originator_organization_id FROM funding_program_concept_originators WHERE candidate_owner_organization_id = $1 AND concept_id = $2 ORDER BY originator_organization_id", [orgOne, candidate.id])
   );
