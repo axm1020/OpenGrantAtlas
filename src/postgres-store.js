@@ -2234,7 +2234,8 @@ export class PostgresStore {
          ) latest ON true
         WHERE i.id = $1
           AND (i.candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-            OR i.partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)`,
+            OR i.partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+            OR current_setting('app.organization_id', true) IS NULL)`,
       [invitationId]
     );
     return result.rows[0] ? { ...result.rows[0], replayed } : null;
