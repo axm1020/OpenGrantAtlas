@@ -260,8 +260,8 @@ async function addSource(client, args) {
   const pageSize = parseInteger(args["page-size"], 250, 1, 1000);
   const maxPages = parseInteger(args["max-pages"], 10, 1, 100);
   const interval = parseInteger(args["interval-seconds"], 86400, 300, 2592000);
-  const minInterval = parseInteger(args["min-request-interval-seconds"], 12, 1, 3600);
-  const weeklyLimit = parseInteger(args["daily-request-limit"], 500, 1, 1000000);
+  const minInterval = parseInteger(args["min-request-interval-seconds"], 1, 1, 3600);
+  const dailyLimit = parseInteger(args["daily-request-limit"], 500, 1, 1000000);
   const active = args.active === true || args.active === "true";
   await client.query("BEGIN");
   try {
