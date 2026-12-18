@@ -80,7 +80,7 @@ export function extractSourceCandidates(source) {
 
   const currencyCodes = "EUR|USD|GBP|CHF|CAD|AUD|TRY|SAR|AED|QAR|KWD|BHD|OMR|JPY|INR|CNY|SGD|NZD|ZAR|BRL|MXN|KRW|IDR|MYR|THB|PHP|EGP|PKR|BDT";
   const amountPattern = new RegExp(
-    `(?:€|\\\\$|£|₺|﷼|¥|₹|\\\b(?:${currencyCodes})\\\b)\\\\s?\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?(?:\\\\s?(?:${currencyCodes}))?|\\\b\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?\\\\s?(?:${currencyCodes})\\\b`,
+    `(?:€|\\\\$|£|₺|﷼|¥|₹|\\b(?:${currencyCodes})\\b)\\\\s?\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?(?:\\\\s?(?:${currencyCodes}))?|\\b\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?\\\\s?(?:${currencyCodes})\\b`,
     "giu"
   );
   const fundingContext = /grant|funding|award|budget|financial support|up to|maximum amount|fund size|hibe|fon|finansman|bütçe|destek|azami|en fazla|منحة|تمويل|مبلغ|ميزانية|دعم مالي|حتى|قيمة التمويل/i;
