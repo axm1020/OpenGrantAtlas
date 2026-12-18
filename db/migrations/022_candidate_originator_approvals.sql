@@ -236,6 +236,13 @@ BEGIN
      ORDER BY organization_id, created_at DESC, id DESC
   ) latest WHERE action = ''approved'';
 
+  UPDATE funding_program_concepts
+     SET lifecycle_state = CASE
+       WHEN total_originators > 0 AND approved_originators = total_originators THEN ''approved''
+       ELSE ''awaiting_consent'' END,
+         updated_at = now()
+   WHERE organization_id = target_owner_organization_id AND id = target_concept_id;
+
   RETURN QUERY SELECT inserted.id, inserted.action, false,
     total_originators > 0 AND approved_originators = total_originators;
 END;
@@ -246,6 +253,7 @@ REVOKE ALL ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integ
 GRANT SELECT, INSERT ON funding_program_concept_revisions TO opengrant_runtime;
 GRANT SELECT, INSERT ON funding_program_concept_originators TO opengrant_runtime;
 GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime;
+REVOKE UPDATE (title, concept, source_need_ids, lifecycle_state, version, updated_at) ON funding_program_concepts FROM opengrant_runtime;
 GRANT EXECUTE ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid) TO opengrant_runtime;
 );
 CREATE UNIQUE INDEX funding_program_concepts_tenant_idempotency_idx
@@ -509,7 +517,7 @@ GRANT opengrant_concept_governor TO CURRENT_USER;
 ALTER FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid)
   OWNER TO opengrant_concept_governor;
 REVOKE opengrant_concept_governor FROM CURRENT_USER;
-REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor;
+GRANT UPDATE (lifecycle_state, updated_at) ON funding_program_concepts TO opengrant_concept_governor;
 
 CREATE FUNCTION get_funding_program_concept_approval_summary(
   target_owner_organization_id uuid,
@@ -548,6 +556,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
 REVOKE ALL ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer) FROM PUBLIC;
 ALTER FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer)
   OWNER TO opengrant_concept_governor;
+REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor;
 GRANT EXECUTE ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid)
   TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer)
