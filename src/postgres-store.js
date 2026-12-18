@@ -1829,14 +1829,14 @@ export class PostgresStore {
       const needs = await client.query(
         `SELECT n.id, n.organization_id
            FROM unfunded_needs n
-          WHERE n.id = ANY($2::uuid[]) AND n.status = 'submitted'
+          WHERE n.id = ANY($1::uuid[]) AND n.status = 'submitted'
             AND EXISTS (
               SELECT 1 FROM need_evidence e
                WHERE e.organization_id = n.organization_id AND e.need_id = n.id
                  AND e.review_status = 'verified'
             )
           ORDER BY n.id`,
-        [organizationId, uniqueNeedIds]
+        [uniqueNeedIds]
       );
       if (needs.rows.length !== uniqueNeedIds.length) {
         const error = new Error("candidate_source_needs_must_be_accessible_and_evidence_verified");
@@ -1904,32 +1904,33 @@ export class PostgresStore {
         client.query(
           `SELECT c.id, c.title, c.concept, c.source_need_ids, c.lifecycle_state,
                   c.version, c.created_at, c.updated_at, r.snapshot_sha256,
-                  r.source_organization_ids
+                  r.source_organization_ids, approval.total_originators,
+                  approval.approved_originators, approval.pending_originators,
+                  approval.approvals
              FROM funding_program_concepts c
              JOIN funding_program_concept_revisions r
                ON r.organization_id = c.organization_id AND r.concept_id = c.id
               AND r.version = c.version
+             CROSS JOIN LATERAL get_funding_program_concept_approval_summary(
+               c.organization_id, c.id, c.version
+             ) approval
             WHERE c.organization_id = $1
             ORDER BY c.updated_at DESC, c.id ASC LIMIT $2 OFFSET $3`,
           [organizationId, safeLimit, safeOffset]
         ),
         client.query("SELECT count(*)::int AS count FROM funding_program_concepts WHERE organization_id = $1", [organizationId])
       ]);
-      const data = [];
-      for (const candidate of page.rows) {
-        const summary = await client.query(
-          "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
-          [organizationId, candidate.id, candidate.version]
-        );
-        const approvalSummary = summary.rows[0] || {
-          total_originators: 0, approved_originators: 0, pending_originators: 0, approvals: []
-        };
-        data.push({
-          ...candidate, approvalSummary,
-          readyForPartnerOutreach: approvalSummary.total_originators > 0
-            && approvalSummary.approved_originators === approvalSummary.total_originators
-        });
-      }
+      const data = page.rows.map(candidate => ({
+        ...candidate,
+        approvalSummary: {
+          total_originators: candidate.total_originators,
+          approved_originators: candidate.approved_originators,
+          pending_originators: candidate.pending_originators,
+          approvals: candidate.approvals
+        },
+        readyForPartnerOutreach: candidate.total_originators > 0
+          && candidate.approved_originators === candidate.total_originators
+      }));
       const count = total.rows[0]?.count ?? 0;
       return { data, count, limit: safeLimit, offset: safeOffset, hasMore: safeOffset + data.length < count };
     });
