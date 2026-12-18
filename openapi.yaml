@@ -969,6 +969,80 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: The caller is not an owner/admin of a recorded originator organization. }
         '409': { description: "Candidate revision conflict, stale snapshot, source consent/evidence invalid, duplicate decision, or invalid revocation." }
+  /api/opportunity-candidates/{candidateId}/source-amendments:
+    post:
+      tags: [Opportunity Candidates]
+      operationId: createOpportunityCandidateSourceAmendment
+      summary: Propose a governed change to a candidate's source-need membership
+      description: The candidate owner may propose a replacement source-need set against an exact current revision. Source organization IDs are derived from persisted need ownership and are never accepted from the caller. Every proposed need must remain submitted with verified evidence and active sharing consent; consortium sources additionally require an accepted, unexpired invitation. The candidate source set is unchanged until every proposed originator approves this exact amendment snapshot.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion, baseSnapshotSha256, sourceNeedIds, reason]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+                baseSnapshotSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+                sourceNeedIds:
+                  type: array
+                  minItems: 2
+                  maxItems: 30
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                reason: { type: string, minLength: 20, maxLength: 2000 }
+      responses:
+        '201': { description: Immutable amendment proposal created with originators derived from source-need ownership. }
+        '200': { description: Idempotent replay of the original amendment proposal. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Stale base revision, inaccessible or unverified source, inactive consent, or another pending amendment exists. }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid source set, reason, or snapshot metadata. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/opportunity-candidates/{candidateId}/source-amendments/{amendmentId}/approvals:
+    post:
+      tags: [Opportunity Candidates]
+      operationId: decideOpportunityCandidateSourceAmendment
+      summary: Approve, reject, or revoke an exact source-set amendment
+      description: The caller must be an owner or admin of one of the proposed source-originator organizations. Every decision is bound to the exact amendment snapshot. Evidence, sharing consent, and consortium invitations are revalidated at decision time. Unanimous approval atomically creates the next immutable candidate revision, replaces the candidate source set and originator projection, and resets the candidate to awaiting_consent; no source changes occur before unanimity.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: amendmentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [snapshotSha256, action]
+              properties:
+                snapshotSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+                action: { type: string, enum: [approved, rejected, revoked] }
+      responses:
+        '201': { description: Immutable decision recorded; unanimous approval may also publish the next revision atomically. }
+        '200': { description: Idempotent replay. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Caller is not an owner/admin of a proposed source originator. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Amendment superseded, source evidence or consent invalid, decision conflict, or idempotency-key reuse. }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid decision or amendment snapshot hash. }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/opportunity-candidates/{candidateId}/partner-invitations:
     post:
       tags: [Opportunity Candidates]
