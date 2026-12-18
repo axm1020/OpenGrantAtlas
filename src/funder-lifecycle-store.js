@@ -138,7 +138,7 @@ export function attachFunderLifecycle(PostgresStore) {
       if (engagementId) assertUuid(engagementId, "funder engagement");
       return this.withTenant(principalId, organizationId, "read", async client => {
         const result = await client.query(
-          "SELECT c.*, latest.action AS latest_action, (SELECT count(DISTINCT ev.actor_organization_id)::int FROM opportunity_funding_commitment_events ev WHERE ev.commitment_id = c.id AND ev.action = 'agreement_confirmed') AS agreement_confirmations, (SELECT coalesce(sum(d.amount),0)::numeric(18,2) FROM opportunity_funding_disbursements d WHERE d.commitment_id = c.id) AS scheduled_amount FROM opportunity_funding_commitments c LEFT JOIN LATERAL (SELECT action FROM opportunity_funding_commitment_events WHERE commitment_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true WHERE ($1::uuid IS NULL OR c.engagement_id = $1) ORDER BY c.created_at DESC, c.id ASC",
+          "SELECT c.*, coalesce(latest.action, 'proposed') AS latest_action, (SELECT count(DISTINCT ev.actor_organization_id)::int FROM opportunity_funding_commitment_events ev WHERE ev.commitment_id = c.id AND ev.action = 'agreement_confirmed') AS agreement_confirmations, (SELECT coalesce(sum(d.amount),0)::numeric(18,2) FROM opportunity_funding_disbursements d WHERE d.commitment_id = c.id) AS scheduled_amount FROM opportunity_funding_commitments c LEFT JOIN LATERAL (SELECT action FROM opportunity_funding_commitment_events WHERE commitment_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true WHERE ($1::uuid IS NULL OR c.engagement_id = $1) ORDER BY c.created_at DESC, c.id ASC",
           [engagementId]);
         return { data: result.rows };
       });
@@ -171,7 +171,7 @@ export function attachFunderLifecycle(PostgresStore) {
 
     async getFundingCommitment(client, commitmentId, replayed = false) {
       const result = await client.query(
-        "SELECT c.*, latest.action AS latest_action, (SELECT count(DISTINCT ev.actor_organization_id)::int FROM opportunity_funding_commitment_events ev WHERE ev.commitment_id = c.id AND ev.action = 'agreement_confirmed') AS agreement_confirmations, (SELECT coalesce(sum(d.amount),0)::numeric(18,2) FROM opportunity_funding_disbursements d WHERE d.commitment_id = c.id) AS scheduled_amount FROM opportunity_funding_commitments c LEFT JOIN LATERAL (SELECT action FROM opportunity_funding_commitment_events WHERE commitment_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true WHERE c.id = $1",
+        "SELECT c.*, coalesce(latest.action, 'proposed') AS latest_action, (SELECT count(DISTINCT ev.actor_organization_id)::int FROM opportunity_funding_commitment_events ev WHERE ev.commitment_id = c.id AND ev.action = 'agreement_confirmed') AS agreement_confirmations, (SELECT coalesce(sum(d.amount),0)::numeric(18,2) FROM opportunity_funding_disbursements d WHERE d.commitment_id = c.id) AS scheduled_amount FROM opportunity_funding_commitments c LEFT JOIN LATERAL (SELECT action FROM opportunity_funding_commitment_events WHERE commitment_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true WHERE c.id = $1",
         [commitmentId]);
       return result.rows[0] ? { ...result.rows[0], replayed } : null;
     },
@@ -205,7 +205,7 @@ export function attachFunderLifecycle(PostgresStore) {
       assertUuid(commitmentId, "funding commitment");
       return this.withTenant(principalId, organizationId, "read", async client => {
         const result = await client.query(
-          "SELECT d.*, latest.action AS latest_action, latest.paid_at, latest.transfer_reference, latest.evidence_url, latest.evidence_sha256, latest.reason FROM opportunity_funding_disbursements d LEFT JOIN LATERAL (SELECT action, paid_at, transfer_reference, evidence_url, evidence_sha256, reason FROM opportunity_funding_disbursement_events WHERE disbursement_id = d.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true WHERE d.commitment_id = $1 ORDER BY d.installment_number ASC",
+          "SELECT d.*, coalesce(latest.action, 'scheduled') AS latest_action, latest.paid_at, latest.transfer_reference, latest.evidence_url, latest.evidence_sha256, latest.reason FROM opportunity_funding_disbursements d LEFT JOIN LATERAL (SELECT action, paid_at, transfer_reference, evidence_url, evidence_sha256, reason FROM opportunity_funding_disbursement_events WHERE disbursement_id = d.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true WHERE d.commitment_id = $1 ORDER BY d.installment_number ASC",
           [commitmentId]);
         return { data: result.rows };
       });
