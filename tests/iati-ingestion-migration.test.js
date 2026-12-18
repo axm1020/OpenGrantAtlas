@@ -20,7 +20,7 @@ test("scheduled IATI ingestion uses durable quota controls and immutable publish
     assert.match(sql, new RegExp("ALTER TABLE %I ENABLE ROW LEVEL SECURITY"));
     assert.match(sql, new RegExp("ALTER TABLE %I FORCE ROW LEVEL SECURITY"));
   }
-  assert.match(sql, /daily_request_limit integer NOT NULL DEFAULT 100/);
+  assert.match(sql, /daily_request_limit integer NOT NULL DEFAULT 500/);
   assert.match(sql, /gateway_key_fingerprint text NOT NULL/);
   assert.match(sql, /iati_ingestion_requests_gateway_quota_idx/);
   assert.match(sql, /CREATE TABLE iati_ingestion_request_results/);
