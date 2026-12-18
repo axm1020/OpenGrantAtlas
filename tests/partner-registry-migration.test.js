@@ -189,3 +189,45 @@ test("partner scope negotiations are bilateral, append-only, versioned, and runt
   assert.doesNotMatch(grants, /GRANT UPDATE[^;]*opportunity_partner_scope/);
   assert.doesNotMatch(grants, /GRANT DELETE[^;]*opportunity_partner_scope/);
 });
+
+test("coalition agreement and execution ledger is dual-party approved, immutable, evidence-backed, and tenant-isolated", async () => {
+  const sql = await readFile(resolve("db/migrations/025_partner_scope_negotiation.sql"), "utf8");
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  const tables = [
+    "opportunity_partner_scope_agreements",
+    "opportunity_partner_scope_agreement_events",
+    "coalition_execution_workspaces",
+    "coalition_execution_milestones",
+    "coalition_execution_milestone_events",
+    "coalition_execution_evidence",
+    "coalition_execution_evidence_review_events",
+    "coalition_execution_outcomes"
+  ];
+  for (const table of tables) {
+    assert.match(sql, new RegExp("CREATE TABLE " + table));
+    assert.match(sql, new RegExp("ALTER TABLE " + table + " ENABLE ROW LEVEL SECURITY"));
+    assert.match(sql, new RegExp("ALTER TABLE " + table + " FORCE ROW LEVEL SECURITY"));
+  }
+  assert.match(sql, /coalition_agreement_requires_accepted_final_scope/);
+  assert.match(sql, /coalition_agreement_originator_approval_order_invalid/);
+  assert.match(sql, /coalition_agreement_partner_approval_order_invalid/);
+  assert.match(sql, /coalition_execution_requires_dual_party_scope_approval/);
+  assert.match(sql, /coalition_milestone_responsible_party_required/);
+  assert.match(sql, /coalition_milestone_accept_transition_invalid/);
+  assert.match(sql, /coalition_evidence_review_precondition_invalid/);
+  assert.doesNotMatch(sql, /UPDATE coalition_execution_evidence SET review_status/);
+  assert.match(sql, /CREATE POLICY coalition_workspace_party_insert/);
+  assert.match(sql, /CREATE POLICY coalition_milestone_party_insert[\s\S]*w.status = 'active'/);
+  assert.match(sql, /coalition_outcome_party_insert[\s\S]*coalition_execution_evidence_review_events/);
+  assert.match(sql, /coalition_outcome_requires_accepted_evidence/);
+  assert.match(sql, /CREATE POLICY coalition_workspace_party_insert/);
+  assert.doesNotMatch(sql, /CREATE POLICY coalition_workspace_owner_insert/);
+  assert.doesNotMatch(sql, /UPDATE coalition_execution_evidence SET review_status/);
+  assert.match(sql, /coalition_outcome_party_insert[\s\S]*coalition_execution_evidence_review_events/);
+  assert.match(sql, /coalition_milestone_party_insert[\s\S]*w.status = 'active'/);
+  assert.match(sql, /coalition_execution_records_are_immutable/);
+  for (const table of tables) {
+    assert.match(grants, new RegExp("GRANT SELECT, INSERT ON " + table + " TO opengrant_runtime"));
+    assert.doesNotMatch(grants, new RegExp("GRANT (?:UPDATE|DELETE)[^;]*" + table));
+  }
+});
