@@ -528,6 +528,12 @@ export function buildOpportunityFormationCandidates(cluster, fundingSignals, par
     return { ok: false, errors: ["invalid_opportunity_formation_inputs"] };
   }
 
+  const signalIds = fundingSignals.map(signal => isRecord(signal) ? signal.id : null);
+  if (signalIds.some(id => typeof id !== "string" || !id.trim() || id.length > 128)
+    || new Set(signalIds).size !== signalIds.length) {
+    return { ok: false, errors: ["funding_signal_ids_must_be_unique_and_valid"] };
+  }
+
   const needProjection = {
     category: cluster.category,
     geographies: cluster.geographies,
