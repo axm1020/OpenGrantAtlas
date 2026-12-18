@@ -165,3 +165,10 @@ This migration establishes the persistence and database authorization boundary o
 
 
 Partner discovery is exposed through a security-barrier view that returns only public organization name, website, sectors, geographies, capabilities, verification state, and update time. The base profile table remains tenant-private under forced RLS. The view is owned by a dedicated NOLOGIN, non-superuser, SELECT-only BYPASSRLS role; the application runtime role is not a member and cannot query private cross-tenant columns through the base table. The bootstrap temporarily grants schema CREATE only to transfer view ownership, then revokes it.
+
+
+## Independent partner verification operations
+
+The partner review queue and decision APIs reuse the exact OIDC subject allowlist in `SOURCE_REVIEWER_SUBJECTS` and the separate `DATABASE_REVIEW_URL` connection. Run `db/bootstrap/reviewer-role.sql` with the database administrator after migrations and runtime-role bootstrap, then grant `opengrant_reviewer` to the dedicated reviewer login (for example, `GRANT opengrant_reviewer TO opengrant_curator`). The reviewer login must not own protected tables and must not be a superuser or BYPASSRLS role.
+
+Review decisions are bound to the profile fingerprint returned by the queue. A changed profile/evidence payload returns HTTP 409 and requires the curator to reload the queue. Verification decisions require at least one HTTPS evidence reference with a SHA-256 hash. Each decision stores an immutable JSON snapshot of the exact profile/evidence reviewed, the reviewer subject, note, decision, request ID, and idempotency fingerprint. The reviewer role can update only the verification state and timestamp; it cannot modify profile facts or evidence. Revocation moves the current profile to `stale` and appends a `revoked` event.
