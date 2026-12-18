@@ -180,6 +180,7 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
   );
   const results = [];
   for (const opportunity of due.rows) {
+    const checkStartedAt = new Date();
     try {
       const previousResult = await pool.query(
         `SELECT content_hash, source_url, extracted_content FROM opportunity_snapshots
@@ -195,7 +196,6 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         etag: typeof previousContent.etag === "string" ? previousContent.etag : null,
         lastModified: typeof previousContent.lastModified === "string" ? previousContent.lastModified : null
       } : {};
-      const checkStartedAt = new Date();
       const fetched = await fetcher(opportunity.source_url, { validators });
       if (fetched.unchanged && !previousSnapshot) throw new Error("source_304_without_snapshot");
       const contentHash = fetched.unchanged
@@ -223,13 +223,21 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
           `opportunity-source-refresh:${opportunity.id}`
         ]);
         const newestSnapshot = await client.query(
-          `SELECT captured_at FROM opportunity_snapshots
-            WHERE opportunity_id = $1
-            ORDER BY captured_at DESC, id DESC LIMIT 1`,
+          `SELECT opportunity.last_source_check_at, snapshot.captured_at
+             FROM opportunities opportunity
+             LEFT JOIN LATERAL (
+               SELECT captured_at FROM opportunity_snapshots
+                WHERE opportunity_id = opportunity.id
+                ORDER BY captured_at DESC, id DESC LIMIT 1
+             ) snapshot ON true
+            WHERE opportunity.id = $1`,
           [opportunity.id]
         );
-        if (newestSnapshot.rows[0]
-          && new Date(newestSnapshot.rows[0].captured_at).getTime() > checkStartedAt.getTime()) {
+        const newestCheckAt = newestSnapshot.rows[0]?.last_source_check_at
+          ? new Date(newestSnapshot.rows[0].last_source_check_at).getTime() : 0;
+        const newestSnapshotAt = newestSnapshot.rows[0]?.captured_at
+          ? new Date(newestSnapshot.rows[0].captured_at).getTime() : 0;
+        if (newestCheckAt > checkStartedAt.getTime() || newestSnapshotAt > checkStartedAt.getTime()) {
           await client.query("COMMIT");
           results.push({ id: opportunity.id, skipped: true, reason: "superseded_source_check" });
           continue;
@@ -317,26 +325,50 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         unchanged: fetched.unchanged === true, sourceChanged });
     } catch (error) {
       const failureClass = sourceFailureClass(error);
-      await pool.query(
-        "UPDATE opportunity_signals SET is_current = false WHERE opportunity_id = $1 AND is_current = true",
-        [opportunity.id]
-      );
-      await pool.query(
-        `UPDATE opportunities
-            SET source_health_status = $2,
-                last_source_check_at = now(),
-                last_source_http_status = NULL,
-                verification_status = CASE WHEN verification_status = 'verified' THEN 'stale' ELSE verification_status END,
-                last_verified_at = CASE WHEN verification_status = 'verified' THEN NULL ELSE last_verified_at END,
-                next_review_at = now() + interval '1 day',
-                source_review_status = 'pending',
-                source_review_reason = CASE WHEN $2 = 'blocked' THEN 'source_blocked' ELSE 'source_unreachable' END,
-                source_reviewed_by = NULL,
-                source_reviewed_at = NULL,
-                source_review_notes = ''
-          WHERE id = $1`,
-        [opportunity.id, failureClass]
-      );
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+          `opportunity-source-refresh:${opportunity.id}`
+        ]);
+        const latestCheck = await client.query(
+          `SELECT last_source_check_at FROM opportunities WHERE id = $1`,
+          [opportunity.id]
+        );
+        const latestCheckAt = latestCheck.rows[0]?.last_source_check_at
+          ? new Date(latestCheck.rows[0].last_source_check_at).getTime() : 0;
+        if (latestCheckAt > checkStartedAt.getTime()) {
+          await client.query("COMMIT");
+          results.push({ id: opportunity.id, skipped: true, reason: "superseded_source_check" });
+          continue;
+        }
+        await client.query(
+          "UPDATE opportunity_signals SET is_current = false WHERE opportunity_id = $1 AND is_current = true",
+          [opportunity.id]
+        );
+        await client.query(
+          `UPDATE opportunities
+              SET source_health_status = $2,
+                  last_source_check_at = now(),
+                  last_source_http_status = NULL,
+                  verification_status = CASE WHEN verification_status = 'verified' THEN 'stale' ELSE verification_status END,
+                  last_verified_at = CASE WHEN verification_status = 'verified' THEN NULL ELSE last_verified_at END,
+                  next_review_at = now() + interval '1 day',
+                  source_review_status = 'pending',
+                  source_review_reason = CASE WHEN $2 = 'blocked' THEN 'source_blocked' ELSE 'source_unreachable' END,
+                  source_reviewed_by = NULL,
+                  source_reviewed_at = NULL,
+                  source_review_notes = ''
+            WHERE id = $1`,
+          [opportunity.id, failureClass]
+        );
+        await client.query("COMMIT");
+      } catch (failureUpdateError) {
+        try { await client.query("ROLLBACK"); } catch {}
+        throw failureUpdateError;
+      } finally {
+        client.release();
+      }
       results.push({ id: opportunity.id, error: error.message, failureClass, reachable: false });
     }
   }
