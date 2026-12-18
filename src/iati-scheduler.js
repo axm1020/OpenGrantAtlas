@@ -189,13 +189,11 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
         "UPDATE iati_ingestion_runs SET pages_processed = $2, records_seen = $3, records_inserted = $4, records_unchanged = $5, transactions_inserted = $6, next_cursor_start = $7 WHERE id = $1",
         [source.runId, pages, seen, inserted, unchanged, transactionsInserted, cursor]
       );
-      complete = page.activities.length < source.page_size
-        || (page.total !== null && cursor >= page.total);
+      complete = page.total !== null
+        ? cursor >= page.total
+        : page.activities.length < source.page_size;
       if (complete) break;
-      if (page.activities.length === 0) {
-        complete = true;
-        break;
-      }
+      if (page.activities.length === 0) break;
     }
     const status = deferredByQuota ? "quota_deferred" : complete ? "succeeded" : "partial";
     const nextRunAt = deferredByQuota
