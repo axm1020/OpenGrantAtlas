@@ -6,6 +6,7 @@ import { handleOpportunitySignals } from "./api/domains/opportunities/handlers.j
 import { handleComplianceAssessment } from "./api/domains/compliance/handlers.js";
 import { handleNeedEvidenceReview } from "./api/domains/needs/handlers.js";
 import { handlePartnerProfileReview } from "./api/domains/partners/handlers.js";
+import { handlePartnerCapacity } from "./api/domains/partners/capacity-handlers.js";
 import { handleSourceReviewReads } from "./api/domains/reviews/read-handlers.js";
 import { handleReviewDecisions } from "./api/domains/reviews/decision-handlers.js";
 import { Pool } from "pg";
@@ -149,56 +150,7 @@ const server = http.createServer(async (req, res) => {
         const organizationId = req.headers["x-organization-id"];
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
-        if (url.pathname === "/api/partner-capacity" && req.method === "GET") {
-          const data = await postgresStore.listPartnerCapacity(principal.subject, organizationId, {
-            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000),
-            includeHistory: url.searchParams.get("history") === "true"
-          });
-          return send(res, 200, { ...data, requestId });
-        }
-        if (url.pathname === "/api/partner-capacity" && req.method === "POST") {
-          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const body = await readJson(req, 8_192);
-          const start = typeof body?.windowStart === "string" ? Date.parse(body.windowStart) : NaN;
-          const end = typeof body?.windowEnd === "string" ? Date.parse(body.windowEnd) : NaN;
-          if (!body || typeof body !== "object" || Array.isArray(body)
-            || typeof body.capability !== "string" || body.capability.trim().length < 2 || body.capability.length > 100
-            || typeof body.sector !== "string" || body.sector.trim().length < 2 || body.sector.length > 80
-            || typeof body.geography !== "string" || !(body.geography.toUpperCase() === "GLOBAL" || /^[A-Za-z]{2}$/.test(body.geography))
-            || typeof body.capacityQuantity !== "number" || !Number.isFinite(body.capacityQuantity) || body.capacityQuantity <= 0 || body.capacityQuantity > 1_000_000_000
-            || typeof body.capacityUnit !== "string" || !body.capacityUnit.trim() || body.capacityUnit.length > 40
-            || !Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 366 * 24 * 60 * 60 * 1000
-            || typeof body.shareWithNetwork !== "boolean") {
-            return send(res, 422, { error: "invalid_partner_capacity_declaration", requestId });
-          }
-          const data = await postgresStore.declarePartnerCapacity(principal.subject, organizationId, {
-            capability: body.capability.trim(), sector: body.sector.trim(),
-            geography: body.geography.toUpperCase(), capacityQuantity: body.capacityQuantity,
-            capacityUnit: body.capacityUnit.trim(), windowStart: new Date(start).toISOString(),
-            windowEnd: new Date(end).toISOString(), shareWithNetwork: body.shareWithNetwork
-          }, idempotencyKey, requestId);
-          return send(res, data.replayed ? 200 : 201, { data, requestId });
-        }
-        const capacityWithdraw = url.pathname.match(new RegExp("^/api/partner-capacity/([0-9a-f-]{36})/withdraw$", "i"));
-        if (capacityWithdraw && req.method === "POST") {
-          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const body = await readJson(req, 2_048);
-          if (!body || typeof body.reason !== "string" || body.reason.trim().length < 3 || body.reason.length > 500) {
-            return send(res, 422, { error: "invalid_partner_capacity_withdrawal", requestId });
-          }
-          const data = await postgresStore.withdrawPartnerCapacity(principal.subject, organizationId,
-            capacityWithdraw[1], body.reason, idempotencyKey, requestId);
-          return send(res, data.replayed ? 200 : 201, { data, requestId });
-        }
+        if (await handlePartnerCapacity({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
         if (url.pathname === "/api/partner-profile/verification-history" && req.method === "GET") {
           const data = await postgresStore.listPartnerProfileVerificationHistory(principal.subject, organizationId, {
             limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
