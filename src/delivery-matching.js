@@ -48,7 +48,9 @@ function geographyFit(needGeographies, partnerGeographies, capacityGeography) {
 }
 
 function sectorFit(category, sector, profileSectors) {
-  const terms = CATEGORY_TERMS[clean(category)] ?? [clean(category)];
+  const normalizedCategory = clean(category);
+  if (!normalizedCategory) return 0;
+  const terms = CATEGORY_TERMS[normalizedCategory] ?? [normalizedCategory];
   const candidates = [sector, ...profileSectors].map(clean).filter(Boolean);
   if (!candidates.length) return 0;
   if (candidates.some(candidate => terms.some(term => candidate === term || candidate.includes(term) || term.includes(candidate)))) return 1;
