@@ -587,7 +587,13 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   assert.equal(firstSignalDecision.decision, "verified");
   assert.ok(firstSignalDecision.signalId);
   const firstVerifiedSignals = await listOpportunitySignals(runtime, "nlnet-open-call-2027-01");
-  assert.equal(firstVerifiedSignals.data.length, 1);
+  const adminSignalDebug = await admin.query("SELECT opportunity_id, field, is_current FROM opportunity_signals");
+  const runtimeRoleDebug = await runtime.query("SELECT current_user, session_user, pg_has_role(current_user, 'opengrant_runtime', 'member') AS current_member, pg_has_role(session_user, 'opengrant_runtime', 'member') AS session_member");
+  assert.equal(firstVerifiedSignals.data.length, 1, JSON.stringify({
+    adminSignals: adminSignalDebug.rows,
+    runtimeRole: runtimeRoleDebug.rows,
+    runtimeResult: firstVerifiedSignals.data
+  }));
   assert.equal(firstVerifiedSignals.data[0].normalized_value.date, "2027-06-30");
   const filteredCatalogue = await store.listOpportunities({
     verification: "unverified",
