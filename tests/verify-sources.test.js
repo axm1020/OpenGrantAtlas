@@ -417,7 +417,8 @@ test("discards an out-of-order source response after a newer immutable snapshot 
   assert.equal(result.checked, 1);
   assert.equal(result.results[0].skipped, true);
   assert.equal(result.results[0].reason, "superseded_source_check");
-  assert.ok(calls.some(call => call.sql.includes("opportunity-source-refresh:opp-stale-check")));
+  assert.ok(calls.some(call => call.sql.includes("pg_advisory_xact_lock")
+    && call.params.includes("opportunity-source-refresh:opp-stale-check")));
   assert.equal(calls.some(call => call.sql.includes("INSERT INTO opportunity_snapshots")), false);
   assert.equal(calls.some(call => call.sql.includes("UPDATE opportunities")), false);
 });
