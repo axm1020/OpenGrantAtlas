@@ -54,8 +54,10 @@ test("partner verification ledger is curator-only and immutable", async () => {
   assert.match(sql, /partner_profiles_reviewer_read/);
   assert.match(sql, /partner_profiles_reviewer_update/);
   assert.match(sql, /partner_profile_verification_reviewer_insert/);
+  assert.match(sql, /pg_has_role\(current_user, 'opengrant_reviewer', 'member'\)/);
   assert.match(sql, /partner_profile_verification_events_are_append_only/);
   assert.match(grants, /GRANT UPDATE \(verification_status, updated_at\) ON partner_profiles TO opengrant_reviewer/);
+  assert.match(grants, /CREATE ROLE opengrant_reviewer/);
   assert.match(grants, /GRANT SELECT, INSERT ON partner_profile_verification_events TO opengrant_reviewer/);
   assert.doesNotMatch(grants, /GRANT UPDATE[^;]*partner_profile_verification_events/);
 });
