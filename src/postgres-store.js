@@ -2093,7 +2093,7 @@ export class PostgresStore {
         throw error;
       }
       const profileFingerprint = createHash("sha256").update(canonicalJson(profile.rows[0])).digest("hex");
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      await client.query(
         `INSERT INTO opportunity_partner_invitations
           (id, candidate_owner_organization_id, candidate_id, candidate_version,
            candidate_snapshot_sha256, partner_organization_id, partner_profile_fingerprint, partner_profile_updated_at,
