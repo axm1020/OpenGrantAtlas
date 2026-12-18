@@ -156,7 +156,6 @@ CREATE TRIGGER iati_ingestion_requests_immutable
   BEFORE UPDATE OR DELETE ON iati_ingestion_requests
   FOR EACH ROW EXECUTE FUNCTION reject_iati_ingestion_fact_mutation();
 
-GRANT SELECT ON iati_activity_snapshots, iati_funding_transactions TO opengrant_runtime;
 GRANT SELECT ON iati_ingestion_sources TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT, UPDATE ON iati_ingestion_source_state TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT, UPDATE ON iati_ingestion_runs TO opengrant_ingestion_worker;
