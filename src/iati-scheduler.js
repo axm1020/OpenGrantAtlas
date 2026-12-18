@@ -126,7 +126,7 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
   let deferredByQuota = false;
   const gatewayKeyFingerprint = hash(apiKey);
   const globalDailyLimit = parseInteger(process.env.IATI_DAILY_REQUEST_LIMIT, 500, 1, 1_000_000);
-  const globalMinIntervalSeconds = parseInteger(process.env.IATI_MIN_REQUEST_INTERVAL_MS, 1000, 200, 3600000);
+  const globalMinIntervalMs = parseInteger(process.env.IATI_MIN_REQUEST_INTERVAL_MS, 1000, 200, 3600000);
   try {
     while (pages < source.max_pages_per_run) {
       const lease = await client.query("UPDATE iati_ingestion_source_state SET lease_expires_at = now() + ($3 * interval '1 second'), updated_at = now() WHERE source_id = $1 AND lease_owner = $2 AND lease_expires_at > now() RETURNING source_id", [source.id, source.workerId, WORKER_LEASE_SECONDS]);
