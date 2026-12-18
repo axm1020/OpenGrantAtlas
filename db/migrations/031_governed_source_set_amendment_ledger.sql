@@ -119,13 +119,17 @@ CREATE POLICY funding_program_concept_source_amendments_party_read
   );
 CREATE POLICY funding_program_concept_source_amendment_events_party_read
   ON funding_program_concept_source_amendment_events FOR SELECT USING (
-    EXISTS (SELECT 1 FROM organization_memberships m
-      WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-        AND m.principal_id = current_setting('app.principal_id', true)
-        AND m.role IN ('owner','admin'))
-    AND (
+    (
+      candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+      AND EXISTS (SELECT 1 FROM organization_memberships m
+        WHERE m.organization_id = candidate_owner_organization_id
+          AND m.principal_id = current_setting('app.principal_id', true))
+    ) OR (
       organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-      OR candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+      AND EXISTS (SELECT 1 FROM organization_memberships m
+        WHERE m.organization_id = organization_id
+          AND m.principal_id = current_setting('app.principal_id', true)
+          AND m.role IN ('owner','admin'))
     )
   );
 
