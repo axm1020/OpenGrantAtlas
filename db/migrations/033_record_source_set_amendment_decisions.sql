@@ -234,7 +234,7 @@ BEGIN
     INSERT INTO funding_program_concept_originators
       (candidate_owner_organization_id, concept_id, originator_organization_id)
     SELECT amendment.candidate_owner_organization_id, amendment.concept_id, originator_id
-      FROM unnest(amendment.proposed_source_organization_ids) originator_id;
+      FROM unnest(amendment.proposed_source_organization_ids) AS proposed_originators(originator_id);
 
     UPDATE funding_program_concept_source_amendments
        SET status = ''approved'', updated_at = now()
