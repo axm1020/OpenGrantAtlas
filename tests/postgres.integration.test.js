@@ -1326,3 +1326,21 @@ test("partner conflict disclosures are idempotent, admin-only, tenant-private, a
     /permission denied/
   );
 });
+
+
+test("public partner directory uses a dedicated non-login read-only RLS projection owner", { skip: !enabled }, async () => {
+  const roles = await admin.query(
+    "SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname IN ('opengrant_runtime','opengrant_directory_reader') ORDER BY rolname"
+  );
+  const directory = await admin.query("SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'opengrant_directory_reader'");
+  const runtimeRole = await admin.query("SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'opengrant_runtime'");
+  assert.equal(directory.rows[0].rolcanlogin, false);
+  assert.equal(directory.rows[0].rolsuper, false);
+  assert.equal(directory.rows[0].rolbypassrls, true);
+  assert.equal(runtimeRole.rows[0].rolbypassrls, false);
+  assert.ok(roles.rows.length >= 2);
+  const viewOwner = await admin.query(
+    "SELECT pg_get_userbyid(c.relowner) AS owner FROM pg_class c WHERE c.relname = 'partner_directory_public'"
+  );
+  assert.equal(viewOwner.rows[0].owner, "opengrant_directory_reader");
+});
