@@ -51,7 +51,7 @@ test("proposal creation derives originators from persisted needs and revalidates
   assert.match(createFunction, /candidate_source_amendment_base_snapshot_mismatch/);
   assert.match(createFunction, /candidate_source_amendment_idempotency_key_reused/);
   assert.match(createFunction, /status = ''superseded''/);
-  assert.doesNotMatch(createFunction, /proposed_source_organization_ids uuid\\[\\]/);
+  assert.doesNotMatch(createFunction, /target_source_organization_ids/);
 });
 
 test("unanimous decisions atomically create a new immutable revision and replace originators", () => {
