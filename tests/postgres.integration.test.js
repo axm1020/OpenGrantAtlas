@@ -2342,3 +2342,106 @@ test("independent evaluator ledgers enforce RLS, append-only access, and runtime
   `);
   assert.ok(policies.rows[0].count >= 4);
 });
+
+
+test("delivery matching uses only verified profiles and explicitly shared active capacity", { skip: !enabled }, async () => {
+  const needInput = validateNeedSubmission({
+    title: "Rural water treatment capacity",
+    problemStatement: "Remote communities need deployable water treatment and distribution teams to restore safe water access during seasonal service interruptions.",
+    category: "water",
+    geographies: ["KE"],
+    requestedCapabilities: ["water treatment", "rural distribution"],
+    urgency: 3,
+    beneficiaryEstimate: 1200,
+    budget: null,
+    sharingScope: "private",
+    evidence: [{
+      sourceUrl: "https://evidence.example.org/rural-water-capacity",
+      contentHash: createHash("sha256").update("rural-water-capacity-evidence").digest("hex"),
+      sourceType: "official",
+      reviewStatus: "verified"
+    }]
+  });
+  assert.equal(needInput.ok, true);
+  const createdNeed = await store.createUnfundedNeed(
+    "user-one", orgOne, needInput.value, "123e4567-e89b-42d3-a456-4266141749301"
+  );
+  const needQueue = await listNeedEvidenceReviewQueue(reviewerPool, { limit: 100 });
+  assert.ok(needQueue.data.some(item => item.id === createdNeed.evidence[0].id));
+  await decideNeedEvidence(reviewerPool, {
+    evidenceId: createdNeed.evidence[0].id,
+    reviewer: "curator-subject-1",
+    decision: "verified",
+    note: "Official source evidence and content hash independently checked.",
+    idempotencyKey: "123e4567-e89b-42d3-a456-4266141749302"
+  });
+
+  const partnerEvidence = [{
+    sourceUrl: "https://partners.example.org/water-delivery-capacity",
+    contentHash: createHash("sha256").update("verified-water-delivery-partner").digest("hex"),
+    sourceType: "official"
+  }];
+  await store.upsertPartnerProfile("user-three", orgThree, {
+    publicName: "Regional Water Delivery Cooperative",
+    legalName: "Regional Water Delivery Cooperative Ltd",
+    websiteUrl: "https://partners.example.org",
+    sectors: ["water", "water and sanitation"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "rural distribution"],
+    networkVisibility: "discoverable",
+    evidence: partnerEvidence
+  }, "req-delivery-partner-profile");
+  const partnerQueue = await listPartnerProfileReviewQueue(reviewerPool, { limit: 100 });
+  const partnerReview = partnerQueue.data.find(row => row.organization_id === orgThree);
+  assert.ok(partnerReview);
+  const partnerVerification = await decidePartnerProfileReview(reviewerPool, {
+    organizationId: orgThree,
+    reviewer: "curator-subject-1",
+    decision: "verified",
+    note: "Official capability and organizational evidence reviewed.",
+    expectedProfileFingerprint: partnerReview.profileFingerprint,
+    idempotencyKey: "123e4567-e89b-42d3-a456-4266141749303"
+  });
+  assert.equal(partnerVerification.verificationStatus, "verified");
+
+  const sharedCapacity = await store.declarePartnerCapacity("user-three", orgThree, {
+    capability: "water treatment",
+    sector: "water",
+    geography: "KE",
+    capacityQuantity: 4,
+    capacityUnit: "deployment teams",
+    windowStart: new Date(Date.now() - 60_000).toISOString(),
+    windowEnd: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
+    shareWithNetwork: true
+  }, "123e4567-e89b-42d3-a456-4266141749304");
+  const privateCapacity = await store.declarePartnerCapacity("user-four", orgFour, {
+    capability: "water treatment",
+    sector: "water",
+    geography: "KE",
+    capacityQuantity: 10,
+    capacityUnit: "deployment teams",
+    windowStart: new Date(Date.now() - 60_000).toISOString(),
+    windowEnd: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
+    shareWithNetwork: false
+  }, "123e4567-e89b-42d3-a456-4266141749305");
+  assert.equal(privateCapacity.share_with_network, false);
+
+  const matches = await store.matchDeliveryPartnersForNeed("user-one", orgOne, createdNeed.id, { limit: 10 });
+  assert.equal(matches.algorithmVersion, "delivery-fit-v1");
+  assert.equal(matches.matchCount, 1);
+  assert.equal(matches.matches[0].organizationId, orgThree);
+  assert.equal(matches.matches[0].matchScore, 100);
+  assert.equal(matches.matches[0].availabilityStatus, "available_now");
+  assert.deepEqual(matches.matches[0].matchedCapabilities, ["water treatment", "rural distribution"]);
+  assert.equal(matches.readiness.verifiedEvidenceCount, 1);
+  assert.equal(matches.networkScope, "verified_discoverable_profiles_with_explicitly_shared_active_capacity");
+
+  await store.withdrawPartnerCapacity(
+    "user-three", orgThree, sharedCapacity.declaration_id,
+    "Capacity window withdrawn for the current deployment cycle.",
+    "123e4567-e89b-42d3-a456-4266141749306"
+  );
+  const afterWithdrawal = await store.matchDeliveryPartnersForNeed("user-one", orgOne, createdNeed.id, { limit: 10 });
+  assert.equal(afterWithdrawal.matchCount, 0);
+  assert.equal(privateCapacity.share_with_network, false);
+});
