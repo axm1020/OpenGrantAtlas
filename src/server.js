@@ -7,6 +7,7 @@ import { handleComplianceAssessment } from "./api/domains/compliance/handlers.js
 import { handleNeedEvidenceReview } from "./api/domains/needs/handlers.js";
 import { handlePartnerProfileReview } from "./api/domains/partners/handlers.js";
 import { handleSourceReviewReads } from "./api/domains/reviews/read-handlers.js";
+import { handleReviewDecisions } from "./api/domains/reviews/decision-handlers.js";
 import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -130,61 +131,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (await handlePartnerProfileReview({ req, res, url, requestId, sourceReviewPool, principal, queryInteger, readJson, listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview })) return;
         if (await handleSourceReviewReads({ req, res, url, requestId, sourceReviewPool, queryInteger, getSourceReviewSummary, getSourceReviewSnapshot, listSourceReviewHistory, listSourceReviewQueue, countSourceReviewQueue, listOpportunitySignalReviewQueue, listOpportunitySignalReviewHistory })) return;
-        const signalReviewMatch = url.pathname.match(/^\/api\/signal-candidates\/([0-9a-f-]{36})\/review$/i);
-        if (req.method === "POST" && signalReviewMatch) {
-          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
-            return send(res, 415, { error: "application_json_required", requestId });
-          }
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const body = await readJson(req, 8_192);
-          if (!body || typeof body !== "object" || Array.isArray(body)
-            || !["verified", "disputed", "rejected"].includes(body.decision)
-            || typeof body.note !== "string" || !body.note.trim() || body.note.length > 2000) {
-            return send(res, 422, { error: "invalid_signal_review", requestId });
-          }
-          try {
-            const result = await decideOpportunitySignal(sourceReviewPool, {
-              candidateId: signalReviewMatch[1],
-              reviewer: principal.subject,
-              decision: body.decision,
-              normalizedValue: body.normalizedValue,
-              note: body.note,
-              idempotencyKey
-            });
-            return send(res, 200, { data: result, requestId });
-          } catch (error) {
-            if (error instanceof TypeError) return send(res, 422, { error: "invalid_signal_normalization", requestId });
-            throw error;
-          }
-        }
-        const reviewParts = url.pathname.split("/").filter(Boolean);
-        if (req.method === "POST" && reviewParts.length === 4 &&
-            reviewParts[0] === "api" && reviewParts[1] === "source-reviews" && reviewParts[3] === "decision") {
-          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
-            return send(res, 415, { error: "application_json_required", requestId });
-          }
-          const opportunityId = decodeURIComponent(reviewParts[2]);
-          const body = await readJson(req, 8_192);
-          if (typeof body.expectedSnapshotId !== "string") {
-            return send(res, 400, { error: "expected_source_snapshot_required", requestId });
-          }
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string") {
-            return send(res, 400, { error: "idempotency_key_required", requestId });
-          }
-          const result = await decideSourceReview(sourceReviewPool, {
-            opportunityId,
-            reviewer: principal.subject,
-            decision: body.decision,
-            notes: body.notes,
-            expectedSnapshotId: body.expectedSnapshotId,
-            idempotencyKey
-          });
-          return send(res, 200, { data: result, requestId });
-        }
+        if (await handleReviewDecisions({ req, res, url, requestId, sourceReviewPool, principal, readJson, decideOpportunitySignal, decideSourceReview })) return;
         return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
       }
       if (await handleCatalogueRead({ req, res, url, requestId, storageDriver, postgresStore, store, queryOpportunities })) return;

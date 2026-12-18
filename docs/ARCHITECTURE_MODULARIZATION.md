@@ -69,6 +69,7 @@ src/
 - `src/api/domains/needs/handlers.js` owns need-evidence curator review queue and decision routes; storage availability, bearer authentication, reviewer authorization, pagination, idempotency validation, and decision services remain injected and execute in their original order.
 - `src/api/domains/partners/handlers.js` owns partner-profile review queue, verification history, and review decisions. The enclosing source-review gate retains storage configuration checks, bearer authentication, and reviewer authorization before dispatch.
 - `src/api/domains/reviews/read-handlers.js` owns read-only source-review and signal-review queue, summary, snapshot, and history routes. Reviewer authentication remains in the enclosing gate; query services remain injected.
+- `src/api/domains/reviews/decision-handlers.js` owns source-review and signal-review decision HTTP validation and dispatch. Existing decision services retain their transaction, idempotency, concurrency, and audit responsibilities.
 - Opportunity signal handler regression coverage includes storage-unavailable behavior, route fallthrough, response compatibility, and URL-encoded identifiers.
 - `src/postgres-store.js` imports canonical serialization and re-exports `verifyAuditEvents` from its historical path.
 - No SQL queries, transaction scopes, schemas, or API contracts have been changed in these extraction slices.
