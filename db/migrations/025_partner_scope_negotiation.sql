@@ -523,6 +523,10 @@ CREATE POLICY coalition_workspace_party_read ON coalition_execution_workspaces F
 CREATE POLICY coalition_workspace_owner_insert ON coalition_execution_workspaces FOR INSERT WITH CHECK (
   candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
   AND created_by = current_setting('app.principal_id', true)
+  AND EXISTS (SELECT 1 FROM organization_memberships m
+    WHERE m.organization_id = candidate_owner_organization_id
+      AND m.principal_id = current_setting('app.principal_id', true)
+      AND m.role IN ('owner','admin'))
   AND EXISTS (SELECT 1 FROM opportunity_partner_scope_agreements a
     WHERE a.id = agreement_id AND a.candidate_owner_organization_id = candidate_owner_organization_id
       AND a.partner_organization_id = partner_organization_id)
@@ -538,6 +542,10 @@ CREATE POLICY coalition_milestone_party_insert ON coalition_execution_milestones
     SELECT candidate_owner_organization_id FROM coalition_execution_workspaces WHERE id = workspace_id
     UNION SELECT partner_organization_id FROM coalition_execution_workspaces WHERE id = workspace_id
   )
+  AND EXISTS (SELECT 1 FROM coalition_execution_workspaces w
+    WHERE w.id = workspace_id
+      AND (w.candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+        OR w.partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid))
   AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
     AND m.principal_id = current_setting('app.principal_id', true) AND m.role IN ('owner','admin'))
 );
@@ -625,7 +633,7 @@ BEGIN
 
   IF NEW.action = ''originator_approved'' THEN
     IF current_org <> agreement.candidate_owner_organization_id
-       OR latest_agreement_action IN (''originator_approved'', ''partner_approved'') THEN
+       OR latest_agreement_action IS NOT NULL THEN
       RAISE EXCEPTION ''coalition_agreement_originator_approval_order_invalid'' USING ERRCODE = ''55000'';
     END IF;
   ELSIF NEW.action = ''partner_approved'' THEN
