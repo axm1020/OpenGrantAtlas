@@ -190,6 +190,35 @@ test("partner scope negotiations are bilateral, append-only, versioned, and runt
   assert.doesNotMatch(grants, /GRANT DELETE[^;]*opportunity_partner_scope/);
 });
 
+
+test("funder engagement, commitment, and disbursement ledgers are tenant-isolated and immutable", async () => {
+  const sql = await readFile(resolve("db/migrations/026_funder_commitment_disbursement_lifecycle.sql"), "utf8");
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  const tables = [
+    "opportunity_funder_engagements",
+    "opportunity_funder_engagement_events",
+    "opportunity_funding_commitments",
+    "opportunity_funding_commitment_events",
+    "opportunity_funding_disbursements",
+    "opportunity_funding_disbursement_events"
+  ];
+  for (const table of tables) {
+    assert.match(sql, new RegExp("CREATE TABLE " + table));
+    assert.match(sql, new RegExp("ALTER TABLE " + table + " ENABLE ROW LEVEL SECURITY"));
+    assert.match(sql, new RegExp("ALTER TABLE " + table + " FORCE ROW LEVEL SECURITY"));
+    assert.match(grants, new RegExp("GRANT SELECT, INSERT ON " + table + " TO opengrant_runtime"));
+    assert.doesNotMatch(grants, new RegExp("GRANT (?:UPDATE|DELETE)[^;]*" + table));
+  }
+  assert.match(sql, /funder_engagement_candidate_not_currently_approved/);
+  assert.match(sql, /funding_commitment_funder_proposal_required/);
+  assert.match(sql, /funding_agreement_requires_matching_dual_party_confirmation/);
+  assert.match(sql, /funding_disbursement_requires_executed_commitment_and_available_balance/);
+  assert.match(sql, /funding_disbursement_paid_precondition_invalid/);
+  assert.match(sql, /opportunity_funding_ledger_is_immutable/);
+  assert.doesNotMatch(sql, /UPDATE opportunity_funding_commitments SET/);
+  assert.doesNotMatch(sql, /UPDATE opportunity_funding_disbursements SET/);
+});
+
 test("coalition agreement and execution ledger is dual-party approved, immutable, evidence-backed, and tenant-isolated", async () => {
   const sql = await readFile(resolve("db/migrations/025_partner_scope_negotiation.sql"), "utf8");
   const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
