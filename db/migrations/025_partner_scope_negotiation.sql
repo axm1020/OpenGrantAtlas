@@ -193,6 +193,31 @@ BEGIN
 END;
 ';
 
+CREATE FUNCTION guard_opportunity_partner_scope_idempotency() RETURNS trigger
+LANGUAGE plpgsql AS '
+BEGIN
+  IF TG_TABLE_NAME = ''opportunity_partner_scope_proposals'' THEN
+    IF EXISTS (SELECT 1 FROM opportunity_partner_scope_proposal_events
+      WHERE idempotency_key = NEW.idempotency_key) THEN
+      RAISE EXCEPTION ''partner_scope_proposal_idempotency_key_reused'' USING ERRCODE = ''23505'';
+    END IF;
+  ELSE
+    IF EXISTS (SELECT 1 FROM opportunity_partner_scope_proposals
+      WHERE idempotency_key = NEW.idempotency_key) THEN
+      RAISE EXCEPTION ''partner_scope_event_idempotency_key_reused'' USING ERRCODE = ''23505'';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+';
+
+CREATE TRIGGER opportunity_partner_scope_proposal_idempotency_guard
+  BEFORE INSERT ON opportunity_partner_scope_proposals
+  FOR EACH ROW EXECUTE FUNCTION guard_opportunity_partner_scope_idempotency();
+CREATE TRIGGER opportunity_partner_scope_event_idempotency_guard
+  BEFORE INSERT ON opportunity_partner_scope_proposal_events
+  FOR EACH ROW EXECUTE FUNCTION guard_opportunity_partner_scope_idempotency();
+
 CREATE TRIGGER opportunity_partner_scope_proposal_guard
   BEFORE INSERT ON opportunity_partner_scope_proposals
   FOR EACH ROW EXECUTE FUNCTION guard_opportunity_partner_scope_proposal();
@@ -235,7 +260,8 @@ BEGIN
       RAISE EXCEPTION ''partner_scope_submission_invalid'' USING ERRCODE = ''55000'';
     END IF;
   ELSIF NEW.action = ''countered'' THEN
-    IF current_org = proposal.proposer_organization_id OR latest_action IS DISTINCT FROM ''submitted'' THEN
+    IF current_org = proposal.proposer_organization_id OR latest_action IS DISTINCT FROM ''submitted''
+       OR proposal.expires_at <= now() OR invitation.expires_at <= now() THEN
       RAISE EXCEPTION ''partner_scope_counter_invalid'' USING ERRCODE = ''55000'';
     END IF;
   ELSIF NEW.action IN (''accepted'', ''declined'') THEN
