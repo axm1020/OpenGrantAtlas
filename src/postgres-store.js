@@ -2136,7 +2136,7 @@ export class PostgresStore {
                    ELSE latest.action END AS status
          FROM opportunity_partner_invitations i
          LEFT JOIN LATERAL (
-           SELECT action, created_at FROM opportunity_partner_invitation_events
+           SELECT action, response_snapshot, created_at FROM opportunity_partner_invitation_events
             WHERE invitation_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1
          ) latest ON true
         WHERE i.id = $1`,
