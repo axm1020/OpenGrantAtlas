@@ -1342,6 +1342,13 @@ test("partner profiles are private by default, discoverable only after verificat
   assert.equal(history.data[0].decision, "verified");
   assert.equal(history.data[0].profile_snapshot.public_name, "Verified Water Systems");
   assert.equal(history.data[0].profile_snapshot.evidence[0].contentHash, evidence[0].contentHash);
+  const tenantHistory = await store.listPartnerProfileVerificationHistory("user-one", orgOne);
+  assert.equal(tenantHistory[0].decision, "verified");
+  assert.equal(tenantHistory[0].note.includes("official evidence"), true);
+  await assert.rejects(
+    () => store.listPartnerProfileVerificationHistory("user-two", orgTwo),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
   assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), true);
 });
 
