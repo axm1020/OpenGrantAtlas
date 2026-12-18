@@ -1229,3 +1229,85 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
     .filter(item => ["req-compliance-create", "req-compliance-task-update", "req-compliance-task-complete"].includes(item.request_id));
   assert.deepEqual(audit.map(item => item.action), ["compliance.task_updated", "compliance.task_updated", "compliance.assessment_created"]);
 });
+
+
+test("partner profiles are private by default, discoverable only after verification, and tenant isolated", { skip: !enabled }, async () => {
+  const evidence = [{
+    title: "Official organization capability statement",
+    sourceUrl: "https://partners.example.org/capabilities",
+    contentHash: createHash("sha256").update("partner-capability-evidence").digest("hex"),
+    sourceType: "official"
+  }];
+  const profile = await store.upsertPartnerProfile("user-one", orgOne, {
+    publicName: "Verified Water Systems",
+    legalName: "Verified Water Systems Ltd",
+    websiteUrl: "https://partners.example.org",
+    sectors: ["water", "health"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "rural infrastructure"],
+    networkVisibility: "discoverable",
+    evidence
+  }, "req-partner-profile-create");
+  assert.equal(profile.verification_status, "pending_review");
+  assert.equal(profile.network_visibility, "discoverable");
+  assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), false);
+
+  await assert.rejects(
+    () => store.upsertPartnerProfile("user-two", orgTwo, {
+      publicName: "Unauthorized", legalName: null, websiteUrl: null, sectors: [], geographies: [],
+      capabilities: [], networkVisibility: "private", evidence: []
+    }),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  await assert.rejects(
+    () => runtime.query("UPDATE partner_profiles SET verification_status = 'verified' WHERE organization_id = $1", [orgOne]),
+    /permission denied/
+  );
+
+  await admin.query(
+    "UPDATE partner_profiles SET verification_status = 'verified' WHERE organization_id = $1",
+    [orgOne]
+  );
+  const discovered = await store.listDiscoverablePartnerProfiles("user-two", orgTwo, {
+    sector: "water", geography: "KE", capability: "water treatment"
+  });
+  assert.equal(discovered.data.length, 1);
+  assert.equal(discovered.data[0].organization_id, orgOne);
+  assert.equal((await store.getPartnerProfile("user-two", orgTwo)), null);
+  const privateProfile = await store.getPartnerProfile("user-one", orgOne);
+  assert.equal(privateProfile.public_name, "Verified Water Systems");
+});
+
+test("partner conflict disclosures are idempotent, admin-only, tenant-private, and immutable", { skip: !enabled }, async () => {
+  const key = "123e4567-e89b-42d3-a456-426614174071";
+  const input = {
+    counterpartyOrganizationId: orgTwo,
+    conflictType: "prior_contract",
+    relationshipDescription: "The disclosing organization completed a paid implementation contract with the counterparty within the previous two years.",
+    disposition: "declared",
+    validUntil: null
+  };
+  const created = await store.createPartnerConflictDisclosure("user-one", orgOne, input, key, "req-conflict-declare");
+  assert.equal(created.replayed, false);
+  const replay = await store.createPartnerConflictDisclosure("user-one", orgOne, input, key, "req-conflict-replay");
+  assert.equal(replay.id, created.id);
+  assert.equal(replay.replayed, true);
+  await assert.rejects(
+    () => store.createPartnerConflictDisclosure("user-one", orgOne, { ...input, disposition: "recused" }, key),
+    error => error.code === "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED"
+  );
+  assert.equal((await store.listPartnerConflictDisclosures("user-one", orgOne)).length >= 1, true);
+  assert.equal((await store.listPartnerConflictDisclosures("user-two-admin", orgTwo)).length, 0);
+  await assert.rejects(
+    () => store.listPartnerConflictDisclosures("user-two", orgTwo),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  await assert.rejects(
+    () => runtime.query("UPDATE partner_conflict_disclosure_events SET disposition = 'cleared' WHERE id = $1", [created.id]),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("DELETE FROM partner_conflict_disclosure_events WHERE id = $1", [created.id]),
+    /permission denied/
+  );
+});
