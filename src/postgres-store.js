@@ -1302,8 +1302,13 @@ export class PostgresStore {
         "SELECT organization_id, public_name, website_url, profile_sectors, profile_geographies, " +
         "profile_capabilities, verification_status, network_visibility, declaration_id, capability, " +
         "sector, geography, capacity_quantity, capacity_unit, window_start, window_end, share_with_network " +
-        "FROM partner_capacity_directory_public " +
-        "WHERE organization_id <> $1 AND window_end > now() AND window_start <= now() + interval '180 days' " +
+        "FROM (SELECT organization_id, public_name, website_url, profile_sectors, profile_geographies, " +
+        "profile_capabilities, verification_status, network_visibility, declaration_id, capability, " +
+        "sector, geography, capacity_quantity, capacity_unit, window_start, window_end, share_with_network, " +
+        "row_number() OVER (PARTITION BY organization_id ORDER BY window_start DESC, window_end DESC, declaration_id) AS partner_capacity_rank " +
+        "FROM partner_capacity_directory_public WHERE organization_id <> $1 " +
+        "AND window_end > now() AND window_start <= now() + interval '180 days') capacity " +
+        "WHERE partner_capacity_rank <= 10 " +
         "ORDER BY window_start DESC, window_end DESC, organization_id, declaration_id LIMIT 1000",
         [organizationId]
       );
