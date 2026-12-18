@@ -111,3 +111,8 @@ Partner evidence verification uses the existing curator boundary: an exact OIDC 
 ### Partner capacity governance
 
 Organizations can maintain tenant-private, time-bounded delivery capacity declarations through `/api/partner-capacity`. Each record includes a capability, sector, geography, quantity/unit, and availability window; owners/admins can withdraw it with an auditable reason. Declarations are append-only and idempotent. Explicit network-sharing intent is recorded but is not published or treated as a reservation. Cross-tenant capacity discovery and engagement acceptance remain gated on separate consent and verification work.
+
+
+## Product strategy
+
+See [docs/PRODUCT_STRATEGY.md](docs/PRODUCT_STRATEGY.md) for the market boundary, differentiators, remaining release gaps, and the product thesis behind The Unfunded Opportunity Exchange.
