@@ -11,7 +11,7 @@ CREATE TABLE partner_profiles (
   capabilities text[] NOT NULL DEFAULT '{}',
   network_visibility text NOT NULL DEFAULT 'private'
     CHECK (network_visibility IN ('private', 'discoverable')),
-  verification_status text NOT NULL DEFAULT 'unverified'
+  verification_status text NOT NULL DEFAULT 'pending_review'
     CHECK (verification_status IN ('unverified', 'pending_review', 'verified', 'rejected', 'stale')),
   evidence jsonb NOT NULL DEFAULT '[]'::jsonb
     CHECK (jsonb_typeof(evidence) = 'array' AND jsonb_array_length(evidence) <= 50),
