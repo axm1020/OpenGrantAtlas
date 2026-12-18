@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../db/migrations/031_governed_source_set_amendment_ledger.sql", import.meta.url), "utf8");
+const createFunction = await readFile(new URL("../db/migrations/032_create_source_set_amendment.sql", import.meta.url), "utf8");
+const decisionFunction = await readFile(new URL("../db/migrations/033_record_source_set_amendment_decisions.sql", import.meta.url), "utf8");
 
 test("source-set amendment proposals bind the exact immutable base revision and proposed membership", () => {
   assert.match(migration, /CREATE TABLE funding_program_concept_source_amendments/);
@@ -35,4 +37,35 @@ test("amendment rows are tenant-isolated and only authorized originator admins c
   assert.match(migration, /m\.role IN \('owner','admin'\)/);
   assert.match(migration, /GRANT DELETE ON funding_program_concept_originators TO opengrant_concept_governor/);
   assert.doesNotMatch(migration, /BYPASSRLS/);
+});
+
+
+test("proposal creation derives originators from persisted needs and revalidates evidence and consent", () => {
+  assert.match(createFunction, /CREATE FUNCTION create_funding_program_concept_source_amendment/);
+  assert.match(createFunction, /array_agg\(DISTINCT n\.organization_id ORDER BY n\.organization_id\)/);
+  assert.match(createFunction, /n\.status = ''submitted''/);
+  assert.match(createFunction, /e\.review_status = ''verified''/);
+  assert.match(createFunction, /need_sharing_consent_current/);
+  assert.match(createFunction, /need_consortium_invitation_current/);
+  assert.match(createFunction, /candidate_source_amendment_stale_base_version/);
+  assert.match(createFunction, /candidate_source_amendment_base_snapshot_mismatch/);
+  assert.match(createFunction, /candidate_source_amendment_idempotency_key_reused/);
+  assert.match(createFunction, /status = ''superseded''/);
+  assert.doesNotMatch(createFunction, /proposed_source_organization_ids uuid\\[\\]/);
+});
+
+test("unanimous decisions atomically create a new immutable revision and replace originators", () => {
+  assert.match(decisionFunction, /CREATE FUNCTION record_funding_program_concept_source_amendment_decision/);
+  assert.match(decisionFunction, /candidate_source_amendment_originator_admin_required/);
+  assert.match(decisionFunction, /candidate_source_amendment_consent_or_evidence_no_longer_active/);
+  assert.match(decisionFunction, /all_approvers_approved/);
+  assert.match(decisionFunction, /required_count := cardinality\(amendment\.proposed_source_organization_ids\)/);
+  assert.match(decisionFunction, /approved_count = required_count/);
+  assert.match(decisionFunction, /INSERT INTO funding_program_concept_revisions/);
+  assert.match(decisionFunction, /source_need_ids = amendment\.proposed_source_need_ids/);
+  assert.match(decisionFunction, /lifecycle_state = ''awaiting_consent''/);
+  assert.match(decisionFunction, /DELETE FROM funding_program_concept_originators/);
+  assert.match(decisionFunction, /INSERT INTO funding_program_concept_originators/);
+  assert.match(decisionFunction, /status = ''approved''/);
+  assert.match(decisionFunction, /status = ''superseded''/);
 });
