@@ -780,6 +780,117 @@ const server = http.createServer(async (req, res) => {
           );
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
+        const scopeAgreement = url.pathname.match(/^\\/api\\/partner-invitations\\/([0-9a-f-]{36})\\/scope-agreement$/i);
+        if (scopeAgreement && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 8_192);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.proposalId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.proposalId)) {
+            return send(res, 422, { error: "invalid_partner_scope_agreement", requestId });
+          }
+          const data = await postgresStore.createOpportunityPartnerScopeAgreement(
+            principal.subject, organizationId, { invitationId: scopeAgreement[1], proposalId: body.proposalId },
+            idempotencyKey, requestId
+          );
+          return send(res, data.created === false || data.replayed ? 200 : 201, { data, requestId });
+        }
+        const scopeAgreementTransition = url.pathname.match(/^\\/api\\/scope-agreements\\/([0-9a-f-]{36})\\/(approve-originator|approve-partner|revoke)$/i);
+        if (scopeAgreementTransition && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 8_192);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.trim().length < 3 || body.reason.length > 1_000))) {
+            return send(res, 422, { error: "invalid_scope_agreement_transition", requestId });
+          }
+          const action = ({
+            "approve-originator": "originator_approved",
+            "approve-partner": "partner_approved",
+            revoke: "revoked"
+          })[scopeAgreementTransition[2]];
+          const data = await postgresStore.transitionOpportunityPartnerScopeAgreement(
+            principal.subject, organizationId, scopeAgreementTransition[1], action,
+            { reason: body.reason }, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        if (url.pathname === "/api/coalition-execution-workspaces" && req.method === "GET") {
+          const page = await postgresStore.listCoalitionExecutionWorkspaces(principal.subject, organizationId);
+          return send(res, 200, { ...page, requestId });
+        }
+        const coalitionMilestones = url.pathname.match(/^\\/api\\/coalition-execution-workspaces\\/([0-9a-f-]{36})\\/milestones$/i);
+        if (coalitionMilestones && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 24_000);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.title !== "string" || body.title.trim().length < 5 || body.title.length > 240
+            || typeof body.description !== "string" || body.description.trim().length < 20 || body.description.length > 3_000
+            || typeof body.responsibleOrganizationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.responsibleOrganizationId)
+            || !Array.isArray(body.acceptanceCriteria) || body.acceptanceCriteria.length < 1 || body.acceptanceCriteria.length > 30
+            || (body.targetDate !== undefined && body.targetDate !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(body.targetDate))) {
+            return send(res, 422, { error: "invalid_coalition_execution_milestone", requestId });
+          }
+          const data = await postgresStore.createCoalitionExecutionMilestone(
+            principal.subject, organizationId, coalitionMilestones[1], {
+              title: body.title.trim(), description: body.description.trim(),
+              responsibleOrganizationId: body.responsibleOrganizationId, targetDate: body.targetDate ?? null,
+              acceptanceCriteria: body.acceptanceCriteria
+            }, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const milestoneTransition = url.pathname.match(/^\\/api\\/coalition-execution-milestones\\/([0-9a-f-]{36})\\/(start|block|submit|accept|reject|reopen|cancel)$/i);
+        if (milestoneTransition && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 8_192);
+          const action = ({ start: "started", block: "blocked", submit: "submitted", accept: "accepted", reject: "rejected", reopen: "reopened", cancel: "cancelled" })[milestoneTransition[2]];
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || (body.note !== undefined && (typeof body.note !== "string" || body.note.trim().length < 3 || body.note.length > 2_000))) {
+            return send(res, 422, { error: "invalid_coalition_milestone_transition", requestId });
+          }
+          const data = await postgresStore.transitionCoalitionExecutionMilestone(
+            principal.subject, organizationId, milestoneTransition[1], action, { note: body.note }, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const coalitionEvidence = url.pathname.match(/^\\/api\\/coalition-execution-workspaces\\/([0-9a-f-]{36})\\/evidence$/i);
+        if (coalitionEvidence && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 32_000);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.title !== "string" || typeof body.description !== "string"
+            || typeof body.sourceUrl !== "string" || typeof body.contentSha256 !== "string"
+            || typeof body.evidenceType !== "string") return send(res, 422, { error: "invalid_coalition_execution_evidence", requestId });
+          const data = await postgresStore.submitCoalitionExecutionEvidence(
+            principal.subject, organizationId, coalitionEvidence[1], {
+              milestoneId: body.milestoneId ?? null, evidenceType: body.evidenceType,
+              title: body.title, description: body.description, sourceUrl: body.sourceUrl,
+              contentSha256: body.contentSha256, metricSnapshot: body.metricSnapshot ?? {}
+            }, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const evidenceReview = url.pathname.match(/^\\/api\\/coalition-execution-evidence\\/([0-9a-f-]{36})\\/review$/i);
+        if (evidenceReview && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 4_096);
+          if (!body || typeof body !== "object" || !Array.isArray(["accepted", "rejected"]) ) return send(res, 422, { error: "invalid_coalition_evidence_review", requestId });
+          const data = await postgresStore.reviewCoalitionExecutionEvidence(
+            principal.subject, organizationId, evidenceReview[1], body.decision, body.reason, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
         const candidatePartnerInvitation = url.pathname.match(/^\/api\/opportunity-candidates\/([0-9a-f-]{36})\/partner-invitations$/i);
         if (candidatePartnerInvitation && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
