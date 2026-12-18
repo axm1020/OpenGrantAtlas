@@ -60,7 +60,8 @@ CREATE POLICY opportunity_partner_invitations_party_read
       OR partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
     AND EXISTS (SELECT 1 FROM organization_memberships m
       WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-        AND m.principal_id = current_setting('app.principal_id', true))
+        AND m.principal_id = current_setting('app.principal_id', true)
+        AND m.role IN ('owner','admin'))
   );
 
 CREATE POLICY opportunity_partner_invitations_owner_insert
@@ -101,7 +102,8 @@ CREATE POLICY opportunity_partner_invitation_events_party_read
           OR i.partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid))
     AND EXISTS (SELECT 1 FROM organization_memberships m
       WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-        AND m.principal_id = current_setting('app.principal_id', true))
+        AND m.principal_id = current_setting('app.principal_id', true)
+        AND m.role IN ('owner','admin'))
   );
 
 CREATE FUNCTION guard_opportunity_partner_invitation_event() RETURNS trigger
