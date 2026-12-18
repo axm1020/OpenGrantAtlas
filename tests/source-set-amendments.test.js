@@ -22,6 +22,8 @@ function amendment(overrides = {}) {
     conceptId: "323e4567-e89b-42d3-a456-426614174001",
     version: 3,
     snapshotSha256: baseHash,
+    title: "Community water resilience",
+    concept: { outcome: "Reliable water access" },
     sourceNeedIds: [needA, needB],
     sourceOrganizationIds: [orgA, orgB]
   });
@@ -36,6 +38,8 @@ test("creates deterministic immutable source-set snapshots and exact membership 
   assert.deepEqual(first.addedOriginatorIds, [orgC]);
   assert.deepEqual(first.removedOriginatorIds, [orgB]);
   assert.deepEqual(first.requiredApproverOrganizationIds, [orgA, orgC]);
+  assert.match(first.revisionSnapshotSha256, /^[a-f0-9]{64}$/);
+  assert.equal(first.revisionSnapshotSha256, second.revisionSnapshotSha256);
   assert.equal(Object.isFrozen(first), true);
 });
 
