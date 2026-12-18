@@ -66,3 +66,9 @@ The adjacent market already includes grant prospecting and lifecycle systems, co
 - Calibrated clustering evaluation using independently reviewed cases.
 - Operational source refresh, retention, privacy, and deletion policies.
 - Partner invitation and acceptance workflows are implemented for consortium needs; consent-aware data access and no implicit membership remain separate gates.
+
+## Need readiness and curator prioritisation
+
+The need-readiness-v1 assessment ranks the documentary completeness of a need, not the importance of its beneficiaries or its likelihood of receiving funding. Its 100-point score is decomposed into independently corroborated evidence (30), evidence freshness (20), problem definition (20), delivery scope (15), and planning transparency (15). Source diversity is measured by distinct HTTPS hostnames among independently verified references; missing observation dates receive no freshness points. Unknown budgets and beneficiary counts remain unknown and are surfaced as gaps.
+
+Self-reported urgency is displayed separately and is never blended into documentary readiness. The stable ranking is intended to help human curators decide which records need review or evidence collection first. It does not establish funder intent, eligibility, funding availability, implementation feasibility, or social impact. The algorithm is versioned and must be calibrated against reviewed records before external performance claims.
