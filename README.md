@@ -90,3 +90,7 @@ By default, the service ignores `X-Forwarded-For` and keys its in-process rate l
 ### Delivery partner capability ranking
 
 The `rankDeliveryPartners` domain function ranks a bounded set of tenant-authorized partner profiles against a candidate need cluster using declared capability, sector, geography, and independently verified evidence. It excludes inactive partners, participating organizations, undisclosed conflicts, and profiles without verified evidence. The versioned score is a discovery aid only: it does not establish legal eligibility, procurement suitability, capacity, availability, endorsement, or participant consent. The function is a domain kernel; a tenant-scoped partner registry, invitations, acceptance, and conflict-of-interest workflow remain separate release work.
+
+### Opportunity formation engine
+
+The `buildOpportunityFormationCandidates` domain function composes independently verified funder signals with evidence-ranked delivery partners for a multi-organization candidate need cluster. It returns stable candidate identifiers, separate funder/partner score components, explicit lifecycle states (`candidate_for_human_review`, `not_funded`, no external engagement), source provenance, and mandatory due-diligence gates. It refuses missing or duplicate funding-signal identifiers and never invents a combined readiness score when partner evidence is absent. The output is a review queue candidate, not a funding offer, eligibility result, partner endorsement, or consent.
