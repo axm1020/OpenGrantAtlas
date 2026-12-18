@@ -1242,8 +1242,13 @@ test("partner capacity declarations are time-bounded, tenant-private, idempotent
     capacityUnit: "deployment teams",
     windowStart: new Date(now - 60_000).toISOString(),
     windowEnd: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    shareWithNetwork: true
+    shareWithNetwork: false
   };
+  await assert.rejects(
+    () => store.declarePartnerCapacity("user-one", orgOne, { ...input, shareWithNetwork: true },
+      "123e4567-e89b-42d3-a456-426614174055"),
+    error => error.code === "PARTNER_CAPACITY_NETWORK_SHARING_REQUIRES_VERIFIED_PROFILE"
+  );
   const key = "123e4567-e89b-42d3-a456-426614174050";
   const created = await store.declarePartnerCapacity("user-one", orgOne, input, key, "123e4567-e89b-42d3-a456-426614174051");
   assert.equal(created.action, "declared");
