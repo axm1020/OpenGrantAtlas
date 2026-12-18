@@ -1333,7 +1333,15 @@ paths:
                 title: { type: string, minLength: 5, maxLength: 240 }
                 description: { type: string, minLength: 20, maxLength: 3000 }
                 sourceUrl: { type: string, format: uri }
-                contentSha256: { type: string, pattern: '^[a-f0-9]{64}
+                contentSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '201': { description: Evidence stored immutably with pending independent counterparty review. }
+        '200': { description: Idempotent replay. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Workspace is not active or evidence preconditions fail. }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
       tags: [Needs]
       operationId: listUnfundedNeeds
       summary: List the authenticated organization's own unfunded needs
