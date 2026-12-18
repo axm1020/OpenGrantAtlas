@@ -1907,7 +1907,7 @@ export class PostgresStore {
                   c.version, c.created_at, c.updated_at, r.snapshot_sha256,
                   r.source_organization_ids, approval.total_originators,
                   approval.approved_originators, approval.pending_originators,
-                  approval.approvals
+                  approval.source_access_valid, approval.approvals
              FROM funding_program_concepts c
              JOIN funding_program_concept_revisions r
                ON r.organization_id = c.organization_id AND r.concept_id = c.id
