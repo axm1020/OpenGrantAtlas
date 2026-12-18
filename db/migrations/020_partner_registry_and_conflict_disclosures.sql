@@ -136,3 +136,16 @@ END;
 CREATE TRIGGER partner_conflict_disclosure_events_immutable
   BEFORE UPDATE OR DELETE ON partner_conflict_disclosure_events
   FOR EACH ROW EXECUTE FUNCTION reject_partner_conflict_disclosure_mutation();
+
+-- Public discovery is limited to profiles whose owners explicitly opted in and passed review.
+DROP POLICY partner_profiles_tenant_read ON partner_profiles;
+CREATE POLICY partner_profiles_tenant_or_discoverable_read ON partner_profiles
+  FOR SELECT USING (
+    (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+      AND EXISTS (
+        SELECT 1 FROM organization_memberships m
+         WHERE m.organization_id = partner_profiles.organization_id
+           AND m.principal_id = current_setting('app.principal_id', true)
+      ))
+    OR (network_visibility = 'discoverable' AND verification_status = 'verified')
+  );
