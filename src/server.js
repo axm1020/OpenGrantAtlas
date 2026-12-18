@@ -821,12 +821,12 @@ const server = http.createServer(async (req, res) => {
           const page = await postgresStore.listCoalitionExecutionWorkspaces(principal.subject, organizationId);
           return send(res, 200, { ...page, requestId });
         }
-        const milestoneList = url.pathname.match(/^\\/api\\/coalition-execution-workspaces\\/([0-9a-f-]{36})\\/milestones$/i);
+        const milestoneList = url.pathname.match(/^\/api\/coalition-execution-workspaces\/([0-9a-f-]{36})\/milestones$/i);
         if (milestoneList && req.method === "GET") {
           const page = await postgresStore.listCoalitionExecutionMilestones(principal.subject, organizationId, milestoneList[1]);
           return send(res, 200, { ...page, requestId });
         }
-        const evidenceList = url.pathname.match(/^\\/api\\/coalition-execution-workspaces\\/([0-9a-f-]{36})\\/evidence$/i);
+        const evidenceList = url.pathname.match(/^\/api\/coalition-execution-workspaces\/([0-9a-f-]{36})\/evidence$/i);
         if (evidenceList && req.method === "GET") {
           const page = await postgresStore.listCoalitionExecutionEvidence(principal.subject, organizationId, evidenceList[1]);
           return send(res, 200, { ...page, requestId });
@@ -889,7 +889,7 @@ const server = http.createServer(async (req, res) => {
           );
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const coalitionOutcomes = url.pathname.match(/^\\/api\\/coalition-execution-workspaces\\/([0-9a-f-]{36})\\/outcomes$/i);
+        const coalitionOutcomes = url.pathname.match(/^\/api\/coalition-execution-workspaces\/([0-9a-f-]{36})\/outcomes$/i);
         if (coalitionOutcomes && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
