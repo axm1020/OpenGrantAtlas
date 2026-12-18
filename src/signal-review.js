@@ -26,7 +26,7 @@ export function normalizeSignalValue(field, value) {
   const onlyKeys = allowed => Object.keys(value).every(key => allowed.includes(key));
   if (field === "deadline_date") {
     if (!onlyKeys(["date"]) || typeof value.date !== "string"
-      || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value.date)
+      || /^\d{4}-\d{2}-\d{2}$/.test(value.date) === false
       || !Number.isFinite(Date.parse(value.date))
       || new Date(value.date).toISOString().slice(0, 10) !== value.date) {
       throw new TypeError("Deadline must be a valid ISO calendar date");
