@@ -1767,6 +1767,199 @@ export class PostgresStore {
     });
   }
 
+  async createFundingProgramConcept(principalId, organizationId, input, idempotencyKey, requestId = null) {
+    assertUuid(idempotencyKey, "idempotency key");
+    if (!input || typeof input !== "object" || Array.isArray(input)
+      || typeof input.title !== "string" || input.title.trim().length < 8 || input.title.trim().length > 240
+      || !input.concept || typeof input.concept !== "object" || Array.isArray(input.concept)) {
+      throw new TypeError("A title and structured concept object are required");
+    }
+    const sourceNeedIds = input.sourceNeedIds;
+    if (!Array.isArray(sourceNeedIds) || sourceNeedIds.length < 2 || sourceNeedIds.length > 30) {
+      throw new TypeError("A candidate must reference between 2 and 30 source needs");
+    }
+    for (const id of sourceNeedIds) assertUuid(id, "source need");
+    const uniqueNeedIds = [...new Set(sourceNeedIds.map(id => id.toLowerCase()))].sort();
+    if (uniqueNeedIds.length !== sourceNeedIds.length) throw new TypeError("Source need IDs must be unique");
+    const conceptJson = canonicalJson(input.concept);
+    if (Buffer.byteLength(conceptJson, "utf8") > 50_000) throw new TypeError("Concept snapshot exceeds 50 KB");
+    const title = input.title.trim();
+    const fingerprint = createHash("sha256").update(canonicalJson({
+      title, concept: input.concept, sourceNeedIds: uniqueNeedIds
+    })).digest("hex");
+
+    return this.withTenant(principalId, organizationId, "write", async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `funding-program-concept-create:${organizationId}:${idempotencyKey}`
+      ]);
+      const prior = await client.query(
+        `SELECT id, request_fingerprint FROM funding_program_concepts
+          WHERE organization_id = $1 AND idempotency_key = $2`,
+        [organizationId, idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("funding_program_concept_idempotency_key_reused");
+          error.code = "FUNDING_PROGRAM_CONCEPT_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        const existing = await client.query(
+          `SELECT id, title, concept, source_need_ids, lifecycle_state, version, created_at, updated_at
+             FROM funding_program_concepts WHERE organization_id = $1 AND id = $2`,
+          [organizationId, prior.rows[0].id]
+        );
+        const summary = await client.query(
+          "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
+          [organizationId, prior.rows[0].id, existing.rows[0].version]
+        );
+        return { ...existing.rows[0], approvalSummary: summary.rows[0], replayed: true };
+      }
+
+      const needs = await client.query(
+        `SELECT n.id, n.organization_id
+           FROM unfunded_needs n
+          WHERE n.id = ANY($2::uuid[]) AND n.status = 'submitted'
+            AND EXISTS (
+              SELECT 1 FROM need_evidence e
+               WHERE e.organization_id = n.organization_id AND e.need_id = n.id
+                 AND e.review_status = 'verified'
+            )
+          ORDER BY n.id`,
+        [organizationId, uniqueNeedIds]
+      );
+      if (needs.rows.length !== uniqueNeedIds.length) {
+        const error = new Error("candidate_source_needs_must_be_accessible_and_evidence_verified");
+        error.code = "FUNDING_PROGRAM_CONCEPT_SOURCE_NEEDS_NOT_VERIFIED";
+        throw error;
+      }
+      const originatorOrganizationIds = [...new Set(needs.rows.map(row => row.organization_id))].sort();
+      const snapshot = {
+        title, concept: input.concept, sourceNeedIds: uniqueNeedIds,
+        sourceOrganizationIds: originatorOrganizationIds, version: 1
+      };
+      const snapshotHash = createHash("sha256").update(canonicalJson(snapshot)).digest("hex");
+      const inserted = await client.query(
+        `INSERT INTO funding_program_concepts
+          (organization_id, created_by, title, concept, source_need_ids,
+           lifecycle_state, version, idempotency_key, request_fingerprint)
+         VALUES ($1,$2,$3,$4::jsonb,$5,'awaiting_consent',1,$6,$7)
+         RETURNING id, title, concept, source_need_ids, lifecycle_state, version, created_at, updated_at`,
+        [organizationId, principalId, title, JSON.stringify(input.concept),
+          uniqueNeedIds, idempotencyKey, fingerprint]
+      );
+      const candidate = inserted.rows[0];
+      await client.query(
+        `INSERT INTO funding_program_concept_revisions
+          (organization_id, concept_id, version, title, concept_snapshot,
+           source_need_ids, source_organization_ids, snapshot_sha256, created_by)
+         VALUES ($1,$2,1,$3,$4::jsonb,$5,$6,$7,$8)`,
+        [organizationId, candidate.id, title, JSON.stringify(input.concept),
+          uniqueNeedIds, originatorOrganizationIds, snapshotHash, principalId]
+      );
+      for (const originatorId of originatorOrganizationIds) {
+        await client.query(
+          `INSERT INTO funding_program_concept_originators
+            (candidate_owner_organization_id, concept_id, originator_organization_id)
+           VALUES ($1,$2,$3)`,
+          [organizationId, candidate.id, originatorId]
+        );
+      }
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "opportunity_candidate.created",
+        resourceType: "funding_program_concept", resourceId: candidate.id, requestId,
+        payload: {
+          version: 1, sourceNeedCount: uniqueNeedIds.length,
+          originatorCount: originatorOrganizationIds.length,
+          snapshotSha256: snapshotHash, lifecycleState: "awaiting_consent"
+        }
+      });
+      const summary = await client.query(
+        "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,1)",
+        [organizationId, candidate.id]
+      );
+      return {
+        ...candidate, source_organization_ids: originatorOrganizationIds,
+        snapshot_sha256: snapshotHash, approvalSummary: summary.rows[0], replayed: false
+      };
+    });
+  }
+
+  async listFundingProgramConcepts(principalId, organizationId, { limit = 50, offset = 0 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const [page, total] = await Promise.all([
+        client.query(
+          `SELECT c.id, c.title, c.concept, c.source_need_ids, c.lifecycle_state,
+                  c.version, c.created_at, c.updated_at, r.snapshot_sha256,
+                  r.source_organization_ids
+             FROM funding_program_concepts c
+             JOIN funding_program_concept_revisions r
+               ON r.organization_id = c.organization_id AND r.concept_id = c.id
+              AND r.version = c.version
+            WHERE c.organization_id = $1
+            ORDER BY c.updated_at DESC, c.id ASC LIMIT $2 OFFSET $3`,
+          [organizationId, safeLimit, safeOffset]
+        ),
+        client.query("SELECT count(*)::int AS count FROM funding_program_concepts WHERE organization_id = $1", [organizationId])
+      ]);
+      const data = [];
+      for (const candidate of page.rows) {
+        const summary = await client.query(
+          "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
+          [organizationId, candidate.id, candidate.version]
+        );
+        const approvalSummary = summary.rows[0] || {
+          total_originators: 0, approved_originators: 0, pending_originators: 0, approvals: []
+        };
+        data.push({
+          ...candidate, approvalSummary,
+          readyForPartnerOutreach: approvalSummary.total_originators > 0
+            && approvalSummary.approved_originators === approvalSummary.total_originators
+        });
+      }
+      const count = total.rows[0]?.count ?? 0;
+      return { data, count, limit: safeLimit, offset: safeOffset, hasMore: safeOffset + data.length < count };
+    });
+  }
+
+  async recordFundingProgramConceptApproval(principalId, originatorOrganizationId, input, idempotencyKey, requestId = null) {
+    assertUuid(input?.candidateOwnerOrganizationId, "candidate owner organization");
+    assertUuid(input?.conceptId, "candidate");
+    assertUuid(idempotencyKey, "idempotency key");
+    if (!Number.isSafeInteger(input.version) || input.version < 1
+      || typeof input.snapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(input.snapshotSha256)
+      || !["approved", "revoked"].includes(input.action)) {
+      throw new TypeError("A valid candidate version, snapshot hash, and approval action are required");
+    }
+    const payload = {
+      candidateOwnerOrganizationId: input.candidateOwnerOrganizationId,
+      conceptId: input.conceptId, version: input.version,
+      snapshotSha256: input.snapshotSha256, action: input.action
+    };
+    const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
+    return this.withTenant(principalId, originatorOrganizationId, "administer", async client => {
+      const result = await client.query(
+        `SELECT * FROM record_funding_program_concept_approval(
+          $1,$2,$3,$4,$5,$6,$7,$8)`,
+        [input.candidateOwnerOrganizationId, input.conceptId, input.version,
+          input.snapshotSha256, input.action, idempotencyKey, fingerprint, requestId]
+      );
+      const event = result.rows[0];
+      await appendAuditEvent(client, {
+        organizationId: originatorOrganizationId, principalId,
+        action: `opportunity_candidate.originator_${input.action}`,
+        resourceType: "funding_program_concept", resourceId: input.conceptId, requestId,
+        payload: {
+          candidateOwnerOrganizationId: input.candidateOwnerOrganizationId,
+          version: input.version, snapshotSha256: input.snapshotSha256,
+          approvalEventId: event.event_id, allOriginatorsApproved: event.all_originators_approved
+        }
+      });
+      return event;
+    });
+  }
+
   async verifyAuditChain(principalId, organizationId, { maxEvents = 10_000 } = {}) {
     const safeLimit = Number.isSafeInteger(maxEvents) ? Math.min(10_000, Math.max(1, maxEvents)) : 10_000;
     return this.withTenant(principalId, organizationId, "read", async client => {
