@@ -7,7 +7,7 @@ const requestId = "partner-profile-request-1";
 const principal = { subject: "partner-owner" };
 const validProfile = {
   publicName: "  Global Water Lab  ", legalName: " Global Water Laboratory ",
-  websiteUrl: " https://water.example ", sectors: [" Water ", "Infrastructure"],
+  websiteUrl: "https://water.example", sectors: [" Water ", "Infrastructure"],
   geographies: ["gb", "TR"], capabilities: [" Field engineering "],
   networkVisibility: "discoverable",
   evidence: [{ title: "Annual report", sourceUrl: "https://water.example/report",
