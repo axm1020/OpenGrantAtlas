@@ -634,7 +634,7 @@ paths:
       tags: [Partners]
       operationId: listPartnerCapacityDeclarations
       summary: List tenant-private time-bounded delivery capacity declarations
-      description: Capacity is an indicative declaration, not a reservation or commitment. Network sharing intent is recorded separately and is not published by this endpoint.
+      description: Capacity declarations are indicative and do not reserve resources. Network sharing intent is separately gated.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
@@ -642,14 +642,14 @@ paths:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
         - { name: history, in: query, schema: { type: boolean, default: false } }
       responses:
-        '200': { description: Current declaration states and optionally append-only history for the authenticated tenant. }
+        '200': { description: Tenant capacity declarations and optional append-only history. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Organization owner/admin access required. }
     post:
       tags: [Partners]
       operationId: declarePartnerCapacity
       summary: Declare a time-bounded quantity of delivery capacity
-      description: Owner/admin only. Windows are limited to 366 days. The declaration does not reserve capacity or imply availability outside the stated time window. Network-sharing intent is accepted only when the matching capability, sector, and geography are present on a verified discoverable partner profile.
+      description: Owner/admin only. Windows are limited to 366 days. Shared declarations require a verified discoverable profile matching the declared taxonomy.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
@@ -664,7 +664,52 @@ paths:
               properties:
                 capability: { type: string, minLength: 2, maxLength: 100 }
                 sector: { type: string, minLength: 2, maxLength: 80 }
-                geography: { type: string, pattern: '^(GLOBAL|[A-Za-z]{2})    get:
+                geography: { type: string, pattern: '^(GLOBAL|[A-Za-z][A-Za-z])$' }
+                capacityQuantity: { type: number, exclusiveMinimum: 0, maximum: 1000000000 }
+                capacityUnit: { type: string, minLength: 1, maxLength: 40 }
+                windowStart: { type: string, format: date-time }
+                windowEnd: { type: string, format: date-time }
+                shareWithNetwork: { type: boolean }
+      responses:
+        '201': { description: Capacity declaration recorded. }
+        '200': { description: Idempotent replay. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+        '409': { description: Matching verified discoverable profile required for network sharing. }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid capacity declaration or time window. }
+  /api/partner-capacity/{declarationId}/withdraw:
+    post:
+      tags: [Partners]
+      operationId: withdrawPartnerCapacity
+      summary: Withdraw a capacity declaration without deleting its history
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: declarationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        '201': { description: Withdrawal event recorded. }
+        '200': { description: Idempotent replay. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+        '404': { description: Capacity declaration not found. }
+        '409': { description: Declaration already withdrawn or idempotency key reused. }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid withdrawal reason. }
+  /api/partner-profile:
+    get:
       tags: [Partners]
       operationId: getPartnerProfile
       summary: Retrieve the authenticated organization's private partner profile
@@ -679,7 +724,7 @@ paths:
       tags: [Partners]
       operationId: upsertPartnerProfile
       summary: Create or update a private-by-default partner profile
-      description: Owner/admin only. Material profile or evidence changes reset verification to pending_review. Discoverability is opt-in and verified-only.
+      description: Owner/admin only. Material profile or evidence changes reset verification to pending_review. Discovery is opt-in and verified-only.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
@@ -710,7 +755,7 @@ paths:
                       contentHash: { type: string, pattern: '^[a-fA-F0-9]{64}$' }
                       sourceType: { type: string, enum: [official, research, first_party] }
       responses:
-        '200': { description: Updated profile; material evidence changes require re-verification. }
+        '200': { description: Updated profile. Material evidence changes require re-verification. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Organization owner/admin access required. }
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
