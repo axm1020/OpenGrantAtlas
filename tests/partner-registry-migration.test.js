@@ -38,6 +38,7 @@ test("runtime role receives no mutation privileges on conflict disclosure histor
   const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
   assert.match(grants, /GRANT SELECT, INSERT ON partner_conflict_disclosure_events TO opengrant_runtime/);
   assert.match(grants, /GRANT INSERT/);
+  assert.match(grants, /GRANT SELECT ON partner_profile_verification_events TO opengrant_runtime/);
   assert.doesNotMatch(grants, /verification_status[^;]*ON partner_profiles/);
   assert.match(grants, /CREATE ROLE opengrant_directory_reader/);
   assert.match(grants, /BYPASSRLS/);
@@ -55,6 +56,7 @@ test("partner verification ledger is curator-only and immutable", async () => {
   assert.match(sql, /partner_profiles_reviewer_read/);
   assert.match(sql, /partner_profiles_reviewer_update/);
   assert.match(sql, /partner_profile_verification_reviewer_insert/);
+  assert.match(sql, /partner_profile_verification_tenant_admin_read/);
   assert.match(sql, /pg_has_role\(current_user, 'opengrant_reviewer', 'member'\)/);
   assert.match(sql, /partner_profile_verification_events_are_append_only/);
   assert.match(grants, /GRANT UPDATE \(verification_status, updated_at\) ON partner_profiles TO opengrant_reviewer/);
