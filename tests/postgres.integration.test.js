@@ -2377,6 +2377,7 @@ test("delivery matching uses only verified profiles and explicitly shared active
   });
 
   const partnerEvidence = [{
+    title: "Verified water treatment and delivery capability evidence",
     sourceUrl: "https://partners.example.org/water-delivery-capacity",
     contentHash: createHash("sha256").update("verified-water-delivery-partner").digest("hex"),
     sourceType: "official"
