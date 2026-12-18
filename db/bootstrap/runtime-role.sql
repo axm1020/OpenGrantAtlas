@@ -113,6 +113,7 @@ GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid) TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer) TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION revise_funding_program_concept(uuid, uuid, integer, text, jsonb, text, uuid, text, uuid) TO opengrant_runtime;
+GRANT EXECUTE ON FUNCTION get_funding_program_concept_source_amendment_context(uuid, uuid, integer, text, uuid[]) TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION create_funding_program_concept_source_amendment(uuid, uuid, integer, text, uuid[], text, text, text, uuid, text, uuid) TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION record_funding_program_concept_source_amendment_decision(uuid, text, text, uuid, text, uuid) TO opengrant_runtime;
 GRANT SELECT ON funding_program_concept_source_amendments,
