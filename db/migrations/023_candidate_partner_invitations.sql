@@ -137,7 +137,7 @@ BEGIN
       RAISE EXCEPTION ''partner_invitation_not_respondable'' USING ERRCODE = ''55000'';
     END IF;
     IF NEW.action = ''accepted'' AND (
-      NEW.response_snapshot->>''conflictStatus'' NOT IN (''no_known_conflict'', ''mitigated'')
+      NEW.response_snapshot->>''conflictStatus'' IS NULL OR NEW.response_snapshot->>''conflictStatus'' NOT IN (''no_known_conflict'', ''mitigated'')
       OR (NEW.response_snapshot->>''conflictStatus'' = ''mitigated''
         AND length(trim(COALESCE(NEW.response_snapshot->>''mitigationPlan'', ''''))) < 20)
     ) THEN
