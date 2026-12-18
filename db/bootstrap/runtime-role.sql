@@ -63,3 +63,5 @@ GRANT UPDATE (public_name, legal_name, website_url, sectors, geographies,
   capabilities, network_visibility, evidence, updated_by, updated_at)
   ON partner_profiles TO opengrant_runtime;
 GRANT SELECT, INSERT ON partner_conflict_disclosure_events TO opengrant_runtime;
+
+GRANT SELECT ON partner_directory_public TO opengrant_runtime;
