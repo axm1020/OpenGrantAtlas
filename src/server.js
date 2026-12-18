@@ -708,6 +708,7 @@ const server = http.createServer(async (req, res) => {
             || typeof body.baseSnapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(body.baseSnapshotSha256)
             || !Array.isArray(body.sourceNeedIds) || body.sourceNeedIds.length < 2 || body.sourceNeedIds.length > 30
             || body.sourceNeedIds.some(id => typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+            || new Set(body.sourceNeedIds.map(id => id.toLowerCase())).size !== body.sourceNeedIds.length
             || typeof body.reason !== "string" || body.reason.trim().length < 20 || body.reason.length > 2000) {
             return send(res, 422, { error: "invalid_opportunity_candidate_source_amendment", requestId });
           }
