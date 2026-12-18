@@ -893,10 +893,10 @@ export class PostgresStore {
     const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
     return this.withTenant(principalId, organizationId, "read", async client => {
       const result = await client.query(
-        `SELECT organization_id, public_name, legal_name, website_url, sectors,
-                geographies, capabilities, verification_status, evidence, updated_at
-           FROM partner_profiles
-          WHERE network_visibility = 'discoverable'
+        `SELECT organization_id, public_name, website_url, sectors,
+                geographies, capabilities, verification_status, updated_at
+           FROM partner_directory_public
+          WHERE true
             AND verification_status = 'verified'
             AND ($1 = '' OR $1 = ANY(sectors))
             AND ($2 = '' OR $2 = ANY(geographies))
