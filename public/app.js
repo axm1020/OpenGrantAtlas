@@ -172,7 +172,8 @@ const exchangeViews = Object.freeze({
   partners: { title: "Verified discoverable partners", path: "/api/partners/discoverable?limit=50" },
   funders: { title: "Funder engagement ledger", path: "/api/funder-engagements?limit=50" },
   commitments: { title: "Funding commitment ledger", path: "/api/funding-commitments?limit=50" },
-  insights: { title: "Privacy-preserving network insights", path: "/api/network/insights" }
+  insights: { title: "Privacy-preserving network insights", path: "/api/network/insights" },
+  capacity: { title: "Time-bounded partner capacity declarations", path: "/api/partner-capacity?limit=50" }
 });
 const exchangeConnectForm = document.querySelector("#exchangeConnect");
 const exchangeControls = document.querySelector("#exchangeControls");
@@ -328,4 +329,158 @@ exchangeNeedForm?.addEventListener("submit", async event => {
   } finally {
     submit.disabled = false;
   }
+});
+
+
+// Capacity declarations and bilateral partner invitations use the published tenant API contracts.
+const capacityForm = document.querySelector("#capacityForm");
+capacityForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = new FormData(capacityForm);
+  const status = document.querySelector("#capacityStatus");
+  const submit = capacityForm.querySelector('button[type="submit"]');
+  const start = new Date(String(form.get("windowStart") || ""));
+  const end = new Date(String(form.get("windowEnd") || ""));
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+    status.textContent = "Choose a valid time window with an end after its start.";
+    return;
+  }
+  const declaration = {
+    capability: String(form.get("capability") || "").trim(),
+    sector: String(form.get("sector") || "").trim(),
+    geography: String(form.get("geography") || "").trim().toUpperCase(),
+    capacityQuantity: Number(form.get("capacityQuantity")),
+    capacityUnit: String(form.get("capacityUnit") || "").trim(),
+    windowStart: start.toISOString(),
+    windowEnd: end.toISOString(),
+    shareWithNetwork: form.get("shareWithNetwork") === "on"
+  };
+  submit.disabled = true;
+  status.textContent = "Recording capacity declaration…";
+  try {
+    await exchangeRequest("/api/partner-capacity", { method: "POST", body: declaration, idempotency: true });
+    status.textContent = "Capacity declaration recorded. It is not a reservation or allocation.";
+    capacityForm.reset();
+    await loadExchangeResource("capacity");
+  } catch (error) {
+    status.textContent = `Could not record capacity: ${error.message}`;
+  } finally { submit.disabled = false; }
+});
+
+async function refreshPartnerInvitations() {
+  const output = document.querySelector("#invitationData");
+  if (!output) return;
+  output.textContent = "Loading invitation inbox…";
+  try {
+    const payload = await exchangeRequest("/api/partner-invitations?limit=50");
+    output.textContent = JSON.stringify(payload, null, 2);
+  } catch (error) { output.textContent = `Unable to load invitations. ${error.message}`; }
+}
+document.querySelector("#refreshInvitations")?.addEventListener("click", refreshPartnerInvitations);
+
+document.querySelector("#invitationCreateForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
+  const status = document.querySelector("#invitationCreateStatus");
+  const submit = formElement.querySelector('button[type="submit"]');
+  let scopeSnapshot;
+  try {
+    scopeSnapshot = JSON.parse(String(form.get("scopeSnapshot") || ""));
+    if (!scopeSnapshot || Array.isArray(scopeSnapshot) || typeof scopeSnapshot !== "object") throw new Error();
+  } catch {
+    status.textContent = "Scope snapshot must be a valid JSON object.";
+    return;
+  }
+  const expiry = new Date(String(form.get("expiresAt") || ""));
+  if (!Number.isFinite(expiry.getTime()) || expiry <= new Date()) {
+    status.textContent = "Invitation expiry must be a future date and time.";
+    return;
+  }
+  const conflictReview = String(form.get("conflictReview"));
+  const mitigationPlan = String(form.get("mitigationPlan") || "").trim();
+  if (conflictReview === "mitigated" && mitigationPlan.length < 20) {
+    status.textContent = "A mitigation plan of at least 20 characters is required.";
+    return;
+  }
+  const body = {
+    partnerOrganizationId: String(form.get("partnerOrganizationId") || "").trim(),
+    scopeSnapshot,
+    dueDiligenceSnapshot: {
+      conflictReview,
+      ...(conflictReview === "mitigated" ? { mitigationPlan } : {})
+    },
+    message: String(form.get("message") || "").trim(),
+    expiresAt: expiry.toISOString()
+  };
+  const candidateId = String(form.get("candidateId") || "").trim();
+  submit.disabled = true;
+  status.textContent = "Creating candidate-bound invitation…";
+  try {
+    await exchangeRequest(`/api/opportunity-candidates/${encodeURIComponent(candidateId)}/partner-invitations`, {
+      method: "POST", body, idempotency: true
+    });
+    status.textContent = "Invitation recorded in the partner's authenticated inbox. No external message was sent.";
+    formElement.reset();
+    await refreshPartnerInvitations();
+  } catch (error) { status.textContent = `Invitation failed: ${error.message}`; }
+  finally { submit.disabled = false; }
+});
+
+document.querySelector("#invitationRespondForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
+  const status = document.querySelector("#invitationRespondStatus");
+  const action = String(form.get("action"));
+  const conflictStatus = String(form.get("conflictStatus"));
+  const mitigationPlan = String(form.get("mitigationPlan") || "").trim();
+  const reason = String(form.get("reason") || "").trim();
+  if (action === "accepted" && conflictStatus === "mitigated" && mitigationPlan.length < 20) {
+    status.textContent = "A mitigation plan of at least 20 characters is required.";
+    return;
+  }
+  if (action === "declined" && reason.length < 3) {
+    status.textContent = "Provide a reason of at least 3 characters when declining.";
+    return;
+  }
+  const body = {
+    action,
+    ...(action === "accepted" ? {
+      conflictStatus,
+      ...(conflictStatus === "mitigated" ? { mitigationPlan } : {})
+    } : { reason })
+  };
+  const invitationId = String(form.get("invitationId") || "").trim();
+  const submit = formElement.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  status.textContent = "Submitting invitation response…";
+  try {
+    await exchangeRequest(`/api/partner-invitations/${encodeURIComponent(invitationId)}/respond`, {
+      method: "POST", body, idempotency: true
+    });
+    status.textContent = "Partner response recorded in the immutable invitation history.";
+    await refreshPartnerInvitations();
+  } catch (error) { status.textContent = `Response failed: ${error.message}`; }
+  finally { submit.disabled = false; }
+});
+
+document.querySelector("#invitationConfirmForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
+  const status = document.querySelector("#invitationConfirmStatus");
+  const invitationId = String(form.get("invitationId") || "").trim();
+  const reason = String(form.get("reason") || "").trim();
+  const submit = formElement.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  status.textContent = "Confirming bilateral acceptance…";
+  try {
+    await exchangeRequest(`/api/partner-invitations/${encodeURIComponent(invitationId)}/confirm`, {
+      method: "POST", body: reason ? { reason } : {}, idempotency: true
+    });
+    status.textContent = "Bilateral acceptance confirmed. This does not create a legal contract or start delivery.";
+    await refreshPartnerInvitations();
+  } catch (error) { status.textContent = `Confirmation failed: ${error.message}`; }
+  finally { submit.disabled = false; }
 });
