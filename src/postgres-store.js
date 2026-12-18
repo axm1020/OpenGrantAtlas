@@ -2343,7 +2343,14 @@ export class PostgresStore {
         `opportunity-partner-invitation:${invitationId}`
       ]);
       const prior = await client.query(
-        "SELECT p.id, p.request_fingerprint FROM opportunity_partner_scope_proposals p WHERE p.idempotency_key = $1",
+        `SELECT p.id, p.request_fingerprint
+           FROM opportunity_partner_scope_proposals p
+          WHERE p.idempotency_key = $1
+          UNION ALL
+         SELECT e.proposal_id AS id, e.request_fingerprint
+           FROM opportunity_partner_scope_proposal_events e
+          WHERE e.idempotency_key = $1
+          LIMIT 1`,
         [idempotencyKey]
       );
       if (prior.rows[0]) {
