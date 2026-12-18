@@ -8,6 +8,9 @@ GRANT SELECT (id, declaration_id, organization_id, action, capability, sector, g
   capacity_quantity, capacity_unit, window_start, window_end, share_with_network, created_at)
   ON partner_capacity_events TO opengrant_concept_governor;
 
+CREATE INDEX partner_capacity_events_latest_idx
+  ON partner_capacity_events(declaration_id, created_at DESC, id DESC);
+
 CREATE INDEX partner_capacity_network_window_idx
   ON partner_capacity_events(window_end, window_start, organization_id)
   WHERE action = 'declared' AND share_with_network = true;
