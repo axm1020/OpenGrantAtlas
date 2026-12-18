@@ -27,6 +27,8 @@ CREATE TABLE partner_capacity_events (
 
 CREATE UNIQUE INDEX partner_capacity_one_declaration_idx
   ON partner_capacity_events(declaration_id) WHERE action = 'declared';
+CREATE UNIQUE INDEX partner_capacity_single_withdrawal_idx
+  ON partner_capacity_events(declaration_id) WHERE action = 'withdrawn';
 CREATE INDEX partner_capacity_tenant_window_idx
   ON partner_capacity_events(organization_id, window_start, window_end, created_at DESC);
 CREATE INDEX partner_capacity_declaration_history_idx
@@ -51,6 +53,17 @@ BEGIN
   IF NEW.action = ''declared'' THEN
     IF NEW.window_start < now() - interval ''1 day'' OR NEW.window_end <= now() THEN
       RAISE EXCEPTION ''partner_capacity_window_invalid'' USING ERRCODE = ''22023'';
+    END IF;
+    IF NEW.share_with_network AND NOT EXISTS (
+      SELECT 1 FROM partner_profiles p
+       WHERE p.organization_id = NEW.organization_id
+         AND p.network_visibility = ''discoverable''
+         AND p.verification_status = ''verified''
+         AND NEW.capability = ANY(p.capabilities)
+         AND NEW.sector = ANY(p.sectors)
+         AND (NEW.geography = ANY(p.geographies) OR ''GLOBAL'' = ANY(p.geographies))
+    ) THEN
+      RAISE EXCEPTION ''partner_capacity_network_sharing_requires_verified_profile'' USING ERRCODE = ''42501'';
     END IF;
     RETURN NEW;
   END IF;
