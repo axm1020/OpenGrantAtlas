@@ -1898,6 +1898,81 @@ paths:
         '409': { description: 'Invalid payment, reversal, or cancellation transition.' }
 
         '503': { $ref: '#/components/responses/Unavailable' }
+
+  /api/coalition-execution-workspaces/{workspaceId}/evaluator-authorizations:
+    post:
+      tags: [Coalition Execution]
+      operationId: recordCoalitionEvaluatorAuthorization
+      summary: Authorize or revoke an independent evaluator
+      description: Each execution party must authorize the same evaluator appointment snapshot. The evaluator cannot be either execution party; the appointment includes an independence declaration and conflict disclosure.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [evaluatorOrganizationId, action, independenceDeclaration, conflictDisclosure]
+              properties:
+                evaluatorOrganizationId: { type: string, format: uuid }
+                action: { type: string, enum: [authorized, revoked] }
+                independenceDeclaration: { type: string, minLength: 30, maxLength: 2000 }
+                conflictDisclosure: { type: object, additionalProperties: true }
+                appointmentSnapshotSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '201': { description: Immutable evaluator authorization event recorded. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Appointment is stale or authorization transition is invalid. }
+  /api/coalition-execution-workspaces/{workspaceId}/independent-verifications:
+    get:
+      tags: [Coalition Execution]
+      operationId: listIndependentOutcomeVerifications
+      summary: List independent verification findings for a workspace
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Immutable independent verification records visible to the evaluator and both execution parties. }
+    post:
+      tags: [Coalition Execution]
+      operationId: recordIndependentOutcomeVerification
+      summary: Record an independent outcome verification decision
+      description: Requires a current matching appointment authorized by both execution parties, an evaluator outside the coalition, and accepted evidence bound to its exact SHA-256 hash. Verification is a review finding, not causal impact attribution.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [outcomeId, evidenceId, decision, evidenceSha256, appointmentSnapshotSha256, methodology, findings, limitations]
+              properties:
+                outcomeId: { type: string, format: uuid }
+                evidenceId: { type: string, format: uuid }
+                decision: { type: string, enum: [verified, not_verified, inconclusive] }
+                evidenceSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                appointmentSnapshotSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                methodology: { type: string, minLength: 30, maxLength: 4000 }
+                findings: { type: string, minLength: 30, maxLength: 6000 }
+                limitations: { type: string, minLength: 20, maxLength: 3000 }
+                verifiedMetricValue: { type: number }
+                verifiedUnit: { type: string, minLength: 1, maxLength: 40 }
+      responses:
+        '201': { description: Immutable independent verification record created. }
+        '200': { description: Idempotent replay. }
+        '409': { description: 'Evidence, evaluator appointment, or workspace preconditions are no longer valid.' }
+
 components:
   securitySchemes:
     bearerAuth:
