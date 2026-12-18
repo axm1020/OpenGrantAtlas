@@ -2290,10 +2290,12 @@ test("opportunity candidates require version-bound approval from every verified 
   );
   assert.deepEqual(revisions.rows.map(row => row.version), [1, 2, 3]);
   assert.equal(revisions.rows[0].snapshot_sha256, candidate.snapshot_sha256);
+  assert.equal(revisions.rows[2].snapshot_sha256, amendmentPartnerApproval.revision_snapshot_sha256);
   const revisedAudit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
   assert.ok(revisedAudit.some(event => event.action === "opportunity_candidate.revised"));
   assert.ok(revisedAudit.some(event => event.action === "opportunity_candidate.source_amendment.proposed"));
-  assert.ok(revisedAudit.some(event => event.action === "opportunity_candidate.source_amendment.superseded"));
+  const supersessionAudit = await store.listAuditEvents("user-two-admin", orgTwo, { limit: 100 });
+  assert.ok(supersessionAudit.some(event => event.action === "opportunity_candidate.source_amendment.superseded"));
 });
 test("independent evaluator ledgers enforce RLS, append-only access, and runtime grants", { skip: !enabled }, async () => {
   const tables = await runtime.query(`
