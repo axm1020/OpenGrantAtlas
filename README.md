@@ -17,6 +17,10 @@ OpenGrantAtlas discovers underfunded problems before they become conventional pr
 - A human source-review queue for changed, unsupported, blocked, and unreachable sources, with append-only review history and separate factual-verification state.
 - OIDC-protected curator API backed by a dedicated least-privilege PostgreSQL role; curator decisions cannot edit grant facts or mark them verified.
 
+## Organization exchange workspace
+
+The public interface includes an authenticated organization workspace for listing private needs, consent-authorized shared needs, opportunity candidates, verified discoverable partners, funder engagements, commitments, and privacy-preserving network insights. Organizations can submit new private needs with evidence references. The workspace calls the existing OIDC-protected tenant APIs; it does not bypass organization membership, consent, evidence review, or PostgreSQL row-level security. Access tokens are held in page memory only and cleared when the workspace is disconnected or the page is reloaded.
+
 ## Requirements
 
 Node.js 20 or newer. Install dependencies before running the service.
