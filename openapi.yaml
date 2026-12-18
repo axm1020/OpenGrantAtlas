@@ -46,6 +46,67 @@ paths:
                 $ref: '#/components/schemas/Readiness'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/opportunities/{opportunityId}/signals:
+    get:
+      tags: [Opportunities]
+      operationId: listVerifiedOpportunitySignals
+      summary: List current independently verified funding signals
+      parameters:
+        - { name: opportunityId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        '200': { description: Current verified signals with immutable source provenance. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: Verified signal storage is not configured. }
+  /api/signal-review-queue:
+    get:
+      tags: [Source Review]
+      operationId: listOpportunitySignalReviewQueue
+      summary: List pending source-extracted funding signal candidates
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+        - { name: field, in: query, schema: { type: string, enum: [deadline_date, funding_amount, programme_status_signal, applicant_eligibility_signal] } }
+      responses:
+        '200': { description: Pending candidates from the latest reachable official source snapshot. }
+        '400': { description: Invalid signal field filter. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Principal is not an allowlisted source reviewer. }
+        '503': { description: Curator storage is not configured. }
+  /api/signal-candidates/{candidateId}/review:
+    post:
+      tags: [Source Review]
+      operationId: decideOpportunitySignalReview
+      summary: Verify, dispute, or reject an extracted funding signal
+      description: Verification requires a field-specific normalizedValue. Every decision is idempotent and appended to the immutable review ledger. Candidates from superseded snapshots cannot be verified.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, note]
+              properties:
+                decision: { type: string, enum: [verified, disputed, rejected] }
+                note: { type: string, minLength: 1, maxLength: 2000 }
+                normalizedValue:
+                  type: object
+                  description: Required when decision is verified. Shape depends on candidate field.
+                  additionalProperties: true
+      responses:
+        '200': { description: 'Immutable review decision and verified signal identifier, if published.' }
+        '400': { description: Missing or invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Principal is not an allowlisted source reviewer. }
+        '404': { description: Signal candidate not found. }
+        '409': { description: 'Candidate already reviewed, source snapshot superseded, or idempotency key reused.' }
+        '415': { description: application/json is required. }
+        '422': { description: 'Invalid decision, normalized value, or review rationale.' }
+        '503': { description: Curator storage is not configured. }
   /api/opportunities:
     get:
       tags: [Catalogue]

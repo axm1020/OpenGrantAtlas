@@ -57,6 +57,7 @@ test("unsupported source content expires prior factual verification", async () =
   const client = {
     async query(sql, params = []) {
       if (sql.includes("SELECT content_hash")) return { rows: [{ content_hash: contentHash }] };
+      if (sql.includes("INSERT INTO opportunity_snapshots")) return { rows: [{ id: "snapshot-unsupported" }] };
       if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
       return { rows: [] };
     },
@@ -117,7 +118,7 @@ test("reuses prior immutable snapshot on 304 without creating duplicate snapshot
   const client = {
     async query(sql, params = []) {
       if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
-      if (sql.includes("INSERT INTO opportunity_snapshots")) { insertedSnapshot = true; return { rows: [] }; }
+      if (sql.includes("INSERT INTO opportunity_snapshots")) { insertedSnapshot = true; return { rows: [{ id: "snapshot-304" }] }; }
       return { rows: [] };
     },
     release() {}
@@ -171,7 +172,10 @@ test("same-host redirects do not reuse validators for a different resource", asy
 test("does not reuse validators after an opportunity source URL changes", async () => {
   let passedValidators;
   const client = {
-    async query() { return { rows: [] }; },
+    async query(sql) {
+      if (sql.includes("INSERT INTO opportunity_snapshots")) return { rows: [{ id: "snapshot-url-change" }] };
+      return { rows: [] };
+    },
     release() {}
   };
   const pool = {
@@ -199,14 +203,20 @@ test("does not reuse validators after an opportunity source URL changes", async 
 
 test("classifies transient source network failures as unreachable, not policy blocked", async () => {
   let updateParams;
-  const pool = {
+  const client = {
     async query(sql, params = []) {
-      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-network", source_url: "https://funding.example.org" }] };
-      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
       if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
       return { rows: [] };
     },
-    async connect() { throw new Error("unused"); }
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-network", source_url: "https://funding.example.org" }] };
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
   };
   const result = await verifyDueSources(pool, {
     fetcher: async () => { throw Object.assign(new Error("connect ECONNRESET"), { code: "ECONNRESET" }); }
@@ -218,13 +228,20 @@ test("classifies transient source network failures as unreachable, not policy bl
 
 test("classifies rejected private-address destinations as blocked", async () => {
   let updateParams;
-  const pool = {
+  const client = {
     async query(sql, params = []) {
-      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-private", source_url: "https://funding.example.org" }] };
-      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
       if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
       return { rows: [] };
-    }
+    },
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-private", source_url: "https://funding.example.org" }] };
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
   };
   const result = await verifyDueSources(pool, {
     fetcher: async () => { throw new Error("source_host_resolves_to_non_public_address"); }
@@ -237,12 +254,14 @@ test("classifies rejected private-address destinations as blocked", async () => 
 test("stores bounded evidence-first extraction candidates in immutable source snapshots", async () => {
   let storedSnapshot;
   let opportunityUpdate;
+  const storedCandidates = [];
   const client = {
     async query(sql, params = []) {
       if (sql.includes("UPDATE opportunities")) { opportunityUpdate = params; return { rows: [] }; }
+      if (sql.includes("INSERT INTO opportunity_signal_candidates")) { storedCandidates.push(params); return { rows: [] }; }
       if (sql.includes("INSERT INTO opportunity_snapshots")) {
         storedSnapshot = JSON.parse(params[3]);
-        return { rows: [] };
+        return { rows: [{ id: "snapshot-1" }] };
       }
       return { rows: [] };
     },
@@ -276,6 +295,10 @@ test("stores bounded evidence-first extraction candidates in immutable source sn
     item.field === "funding_amount" && item.candidateValue.includes("€50,000")
   ));
   assert.ok(storedSnapshot.candidateExtraction.candidates.every(item => item.requiresHumanReview === true));
+  assert.equal(storedCandidates.length, storedSnapshot.candidateExtraction.candidates.length);
+  assert.ok(storedCandidates.some(params => params[1] === "snapshot-1" && params[2] === "deadline_date"));
+  assert.ok(storedCandidates.some(params => params[1] === "snapshot-1" && params[2] === "funding_amount"));
+  assert.equal(storedCandidates.every(params => params[7] === createHash("sha256").update(Buffer.from("<p>Applications close 2027-04-30. Grant funding up to €50,000.</p>")).digest("hex")), true);
   assert.equal(opportunityUpdate[3], false, "candidate extraction must not mark the source changed by itself");
   assert.equal(opportunityUpdate[4], false, "candidate extraction must not expire or promote factual verification");
 });
@@ -287,7 +310,7 @@ test("does not extract programme facts from unreachable HTTP error responses", a
     async query(sql, params = []) {
       if (sql.includes("INSERT INTO opportunity_snapshots")) {
         storedSnapshot = JSON.parse(params[3]);
-        return { rows: [] };
+        return { rows: [{ id: "snapshot-1" }] };
       }
       return { rows: [] };
     },
@@ -326,7 +349,7 @@ test("keeps a successful source check healthy when advisory extraction cannot de
       if (sql.includes("UPDATE opportunities")) { opportunityUpdate = params; return { rows: [] }; }
       if (sql.includes("INSERT INTO opportunity_snapshots")) {
         storedSnapshot = JSON.parse(params[3]);
-        return { rows: [] };
+        return { rows: [{ id: "snapshot-invalid-encoding" }] };
       }
       return { rows: [] };
     },
@@ -354,4 +377,48 @@ test("keeps a successful source check healthy when advisory extraction cannot de
   assert.equal(opportunityUpdate[1], "reachable");
   assert.equal(storedSnapshot.candidateExtraction.skippedReason, "extraction_failed");
   assert.equal(storedSnapshot.candidateExtraction.candidateCount, 0);
+});
+
+
+test("discards an out-of-order source response after a newer immutable snapshot has committed", async () => {
+  const calls = [];
+  const client = {
+    async query(sql, params = []) {
+      calls.push({ sql, params });
+      if (sql.includes("snapshot.captured_at")) {
+        return { rows: [{ last_source_check_at: null, captured_at: new Date(Date.now() + 60_000).toISOString() }] };
+      }
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) {
+        return { rows: [{ id: "opp-stale-check", source_url: "https://funding.example.org" }] };
+      }
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
+  };
+  const result = await verifyDueSources(pool, {
+    fetcher: async () => ({
+      status: 200,
+      contentType: "text/html",
+      body: Buffer.from("<html><p>Applications close 2027-06-30.</p></html>"),
+      finalUrl: "https://funding.example.org",
+      reachable: true,
+      unchanged: false,
+      unsupportedContent: false,
+      headers: {}
+    })
+  });
+  assert.equal(result.checked, 1);
+  assert.equal(result.results[0].skipped, true);
+  assert.equal(result.results[0].reason, "superseded_source_check");
+  assert.ok(calls.some(call => call.sql.includes("pg_advisory_xact_lock")
+    && call.params.includes("opportunity-source-refresh:opp-stale-check")));
+  assert.equal(calls.some(call => call.sql.includes("INSERT INTO opportunity_snapshots")), false);
+  assert.equal(calls.some(call => call.sql.includes("UPDATE opportunities")), false);
 });

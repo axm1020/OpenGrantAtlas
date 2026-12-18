@@ -14,7 +14,7 @@ $bootstrap$;
 GRANT USAGE ON SCHEMA public TO opengrant_reviewer;
 -- Needed to evaluate tenant-member RLS predicates while curator-only policies grant review access.
 GRANT SELECT ON organization_memberships TO opengrant_reviewer;
-GRANT SELECT ON opportunities, opportunity_snapshots TO opengrant_reviewer;
+GRANT SELECT ON opportunities, opportunity_snapshots, funders TO opengrant_reviewer;
 GRANT UPDATE (
   source_review_status,
   source_review_reason,
@@ -30,3 +30,11 @@ GRANT EXECUTE ON FUNCTION can_access_shared_need(uuid, uuid) TO opengrant_review
 GRANT UPDATE (review_status, reviewed_by, reviewed_at, review_note)
   ON need_evidence TO opengrant_reviewer;
 GRANT INSERT ON need_evidence_review_events TO opengrant_reviewer;
+
+-- Curators independently review extracted funding signals and publish verified projections.
+GRANT SELECT ON opportunity_signal_candidates TO opengrant_reviewer;
+GRANT UPDATE (review_status, reviewed_by, reviewed_at, review_note)
+  ON opportunity_signal_candidates TO opengrant_reviewer;
+GRANT SELECT, INSERT ON opportunity_signal_review_events TO opengrant_reviewer;
+GRANT SELECT, INSERT ON opportunity_signals TO opengrant_reviewer;
+GRANT UPDATE (is_current) ON opportunity_signals TO opengrant_reviewer;

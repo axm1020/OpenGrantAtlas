@@ -39,15 +39,15 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Add tenant-isolated PostgreSQL schema for needs, evidence references, organization capabilities, and draft program concepts.
 - [x] Add authenticated, idempotent need submission and tenant-scoped listing APIs; submitted evidence cannot self-verify.
 - [x] Add OIDC-allowlisted independent curator verification, immutable decisions, and an append-only review ledger for need evidence.
-- [ ] Capture immutable source snapshots and verify source hashes against fetched content.
+- [x] Capture immutable source snapshots and persist raw-content and visible-text hashes for extracted signal candidates.
 - [x] Add owner/admin-only, purpose-bound, expiring public/consortium consent grants with idempotent append-only revocation events.
 - [x] Add consent-bound consortium invitations, owner/admin recipient acceptance or decline, expiry, idempotency, and auditable revocation.
 - [x] Enforce consent-aware public/consortium shared-need access, accepted invitation state, verified-evidence gating, and tenant RLS.
 - [x] Add fixed-scope public-demand aggregation with a five-organization minimum cohort, per-organization median rollups, coarse beneficiary/urgency bands, and no exact counts or identifiers.
 - [ ] Expand privacy-preserving network analytics with formal disclosure review, temporal differencing controls, and independently reviewed suppression thresholds.
-- [ ] Implement privacy-preserving cross-tenant graph queries and minimum-cohort thresholds before global discovery.
+- [ ] Expand aggregate analytics beyond fixed public category/geography buckets only after formal disclosure and temporal differencing review.
 - [ ] Add partner capability discovery, invitations, acceptance, and conflict-of-interest declarations.
-- [ ] Persist and govern funding signals from official public sources with versioned snapshots and review.
+- [x] Persist deterministic funding-signal candidates against immutable source snapshots and require independent, field-specific curator verification before publication.
 - [ ] Add human review UI for candidate clusters and draft program concepts.
 - [x] Add curated Arabic, English, and Turkish category/capability alias normalization (`need-cluster-v2`); general translation and semantic equivalence remain out of scope.
 - [ ] Evaluate clustering precision/recall on a reviewed multilingual benchmark before enabling automated recommendations.
@@ -55,10 +55,10 @@ This roadmap describes implementation status in the repository, not a promise of
 
 ## Funding intelligence
 
-- Source adapters for funders and official programme pages.
-- Reachability monitoring and deterministic evidence-backed candidate extraction are implemented; semantic interpretation and human factual verification remain separate release gates.
-- Scheduled refresh jobs with conditional requests, content fingerprints, and immutable snapshots.
-- Human review queue for changed, ambiguous, or conflicting source content.
+- [x] Source adapters, SSRF-resistant reachability monitoring, deterministic evidence-backed candidate extraction, and immutable source snapshots.
+- [x] Human review queue with field-specific normalization, idempotent decisions, immutable review events, and current verified signal projections.
+- [x] Changed, unreachable, or unsupported source content invalidates previously current verified signals until re-reviewed.
+- [ ] Scheduled refresh orchestration with conditional requests, content fingerprints, and immutable snapshots.
 - Curator operational summary for review workload, overdue items, source health, and verification freshness.
 - Explicit verification expiry and stale-record transitions.
 - Deadline and programme-change notifications.

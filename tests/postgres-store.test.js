@@ -192,6 +192,137 @@ test("public network insights suppress cohorts below five and return only coarse
   assert.match(grants, /GRANT EXECUTE ON FUNCTION is_public_shared_need\(uuid, uuid\) TO opengrant_runtime/);
 });
 
+test("funding signal candidates are curator-governed and only current verified projections are public", async () => {
+  const sql = await readFile(resolve("db/migrations/019_opportunity_signal_review.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE opportunity_signal_candidates/);
+  assert.match(sql, /CREATE TABLE opportunity_signal_review_events/);
+  assert.match(sql, /CREATE TABLE opportunity_signals/);
+  assert.match(sql, /opportunity_signal_review_events_are_append_only/);
+  assert.match(sql, /opportunity_signal_candidate_review_is_immutable/);
+  assert.match(sql, /opportunity_signals_one_current_field_idx/);
+  assert.match(sql, /opportunity_signals_verified_public_read/);
+  assert.ok(sql.includes("request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^[a-f0-9]{64}$')"));
+  assert.ok(sql.includes("source_url text NOT NULL CHECK (source_url ~ '^https://')"));
+  assert.ok(sql.includes("FOREIGN KEY (opportunity_id, candidate_id, source_snapshot_id)"));
+  assert.match(sql, /opportunity_signal_candidate_snapshot_guard/);
+  assert.match(sql, /opportunity_signal_verified_insert_guard/);
+  const maintenance = await readFile(resolve("db/bootstrap/maintenance-role.sql"), "utf8");
+  assert.match(maintenance, /GRANT SELECT, INSERT ON opportunity_signal_candidates TO opengrant_maintenance/);
+  const reviewer = await readFile(resolve("db/bootstrap/reviewer-role.sql"), "utf8");
+  assert.match(reviewer, /GRANT SELECT, INSERT ON opportunity_signal_review_events TO opengrant_reviewer/);
+  const runtime = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(runtime, /GRANT SELECT ON opportunity_signals TO opengrant_runtime/);
+  assert.doesNotMatch(runtime, /GRANT SELECT ON opportunity_signal_candidates/);
+});
+
+test("database migration enforces tenant membership in row policies", async () => {
+  const sql = await readFile(resolve("db/migrations/002_tenant_policy_hardening.sql"), "utf8");
+  assert.match(sql, /projects_member_read[\s\S]*membership\.principal_id = current_setting\('app\.principal_id', true\)/);
+  assert.match(sql, /projects_member_insert[\s\S]*membership\.role IN \('owner', 'admin', 'editor'\)/);
+  assert.match(sql, /projects_admin_delete[\s\S]*membership\.role IN \('owner', 'admin'\)/);
+  assert.match(sql, /match_runs_member_insert[\s\S]*created_by = current_setting\('app\.principal_id', true\)/);
+});
+
+test("persists immutable match history with both project and catalogue fingerprints", async () => {
+  const pool = fakePool({ role: "editor" });
+  const store = new PostgresStore(pool);
+  const run = await store.recordMatchRun("principal-1", org, "123e4567-e89b-42d3-a456-426614174001", {
+    algorithmVersion: "matching-v1",
+    inputFingerprint: "a".repeat(64),
+    catalogueFingerprint: "b".repeat(64),
+    results: [{ opportunity: { id: "grant-1" }, match: { score: 82 } }]
+  });
+  assert.equal(run.id, "run-1");
+  const insert = pool.calls.find(call => call.sql.startsWith("INSERT INTO match_runs"));
+  assert.equal(insert.values[3], "a".repeat(64));
+  assert.equal(insert.values[4], "b".repeat(64));
+});
+
+test("migration runner records a migration only inside its transaction", async () => {
+  const source = await readFile(resolve("src/migrate.js"), "utf8");
+  assert.match(source, /await client\.query\("BEGIN"\)[\s\S]*await client\.query\(sql\)[\s\S]*INSERT INTO schema_migrations[\s\S]*await client\.query\("COMMIT"\)/);
+  assert.match(source, /await client\.query\("ROLLBACK"\)/);
+});
+
+test("individual SQL migrations do not nest transactions inside the runner", async () => {
+  for (const name of [
+    "001_initial_schema.sql",
+    "002_tenant_policy_hardening.sql",
+    "003_match_catalogue_fingerprint.sql",
+    "004_append_only_audit_events.sql",
+    "005_audit_chain_guard.sql",
+    "006_catalogue_provenance_fields.sql",
+    "007_immutable_opportunity_snapshots.sql",
+    "008_source_health_monitor.sql"
+  ]) {
+    const source = await readFile(resolve("db/migrations", name), "utf8");
+    assert.doesNotMatch(source, /^\s*(BEGIN|COMMIT);\s*$/m);
+  }
+});
+
+test("hash-chains consecutive audit events and binds request identifiers", async () => {
+  const pool = fakePool({ role: "editor" });
+  const store = new PostgresStore(pool);
+  await store.createProject("principal-1", org, { name: "One" }, "req-1");
+  await store.createProject("principal-1", org, { name: "Two" }, "req-2");
+  const events = pool.calls.filter(call => call.sql.startsWith("INSERT INTO audit_events"));
+  assert.equal(events.length, 2);
+  assert.equal(events[0].values[1], "1");
+  assert.equal(events[1].values[1], "2");
+  assert.equal(events[1].values[8], events[0].values[9]);
+  assert.equal(events[1].values[6], "req-2");
+});
+
+test("audit migration makes the timeline tenant-scoped and immutable", async () => {
+  const sql = await readFile(resolve("db/migrations/004_append_only_audit_events.sql"), "utf8");
+  assert.match(sql, /ALTER TABLE audit_events FORCE ROW LEVEL SECURITY/);
+  assert.match(sql, /CREATE POLICY audit_member_read/);
+  assert.match(sql, /CREATE POLICY audit_editor_insert/);
+  assert.match(sql, /BEFORE UPDATE OR DELETE ON audit_events/);
+  const chainGuard = await readFile(resolve("db/migrations/005_audit_chain_guard.sql"), "utf8");
+  assert.match(chainGuard, /audit_event_sequence_mismatch/);
+  assert.match(chainGuard, /audit_event_previous_hash_mismatch/);
+  assert.match(chainGuard, /BEFORE INSERT ON audit_events/);
+  const bootstrap = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(bootstrap, /GRANT SELECT, INSERT ON audit_events TO opengrant_runtime/);
+});
+
+test("audit timeline pagination is bounded and remains tenant-scoped", async () => {
+  const pool = fakePool({ role: "viewer" });
+  const store = new PostgresStore(pool);
+  const rows = await store.listAuditEvents("principal-1", org, { limit: 1000, offset: 2_000_000 });
+  assert.deepEqual(rows, []);
+  const query = pool.calls.find(call => call.sql.includes("FROM audit_events") && call.sql.includes("LIMIT $2 OFFSET $3"));
+  assert.deepEqual(query.values, [org, 100, 1_000_000]);
+});
+
+
+test("audit verifier detects sequence gaps and broken previous-hash links", () => {
+  const sequenceGap = verifyAuditEvents([{
+    sequence_no: "2",
+    previous_hash: null,
+    event_hash: "0".repeat(64)
+  }], 2);
+  assert.equal(sequenceGap.valid, false);
+  assert.equal(sequenceGap.reason, "sequence_gap");
+  assert.equal(sequenceGap.firstInvalidSequence, "2");
+
+  const brokenLink = verifyAuditEvents([{
+    sequence_no: "1",
+    previous_hash: "f".repeat(64),
+    event_hash: "0".repeat(64)
+  }], 1);
+  assert.equal(brokenLink.valid, false);
+  assert.equal(brokenLink.reason, "previous_hash_mismatch");
+});
+
+test("audit verifier distinguishes a valid checked prefix from a complete chain", () => {
+  const result = verifyAuditEvents([], 4);
+  assert.equal(result.valid, true);
+  assert.equal(result.complete, false);
+  assert.equal(result.checked, 0);
+  assert.equal(result.total, 4);
+});
 test("database migration enforces tenant membership in row policies", async () => {
   const sql = await readFile(resolve("db/migrations/002_tenant_policy_hardening.sql"), "utf8");
   assert.match(sql, /projects_member_read[\s\S]*membership\.principal_id = current_setting\('app\.principal_id', true\)/);

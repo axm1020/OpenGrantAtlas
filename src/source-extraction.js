@@ -60,35 +60,50 @@ export function extractSourceCandidates(source) {
   const candidates = [];
   const seen = new Set();
 
-  const datePattern = /\b(?:\d{4}-\d{1,2}-\d{1,2}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})\b/gi;
+  const months = [
+    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+    "يناير", "فبراير", "مارس", "أبريل", "ابريل", "مايو", "يونيو", "يوليو", "أغسطس", "اغسطس", "سبتمبر", "أكتوبر", "اكتوبر", "نوفمبر", "ديسمبر"
+  ].join("|");
+  const datePattern = new RegExp(
+    `(?<![\\p{L}\\p{N}])(?:\\d{4}-\\d{1,2}-\\d{1,2}|(?:${months})\\s+\\d{1,2},?\\s+\\d{4}|\\d{1,2}\\s+(?:${months})\\s+\\d{4})(?![\\p{L}\\p{N}])`,
+    "giu"
+  );
+  const deadlineContext = /deadline|due date|submit by|submission|applications? close|closing date|apply by|proposal deadline|call closes|son başvuru|son tarih|başvuru tarihi|kapanış tarihi|başvurular.{0,30}(?:sona er|kapan)|آخر موعد|الموعد النهائي|تاريخ الإغلاق|ينتهي التقديم|التقديم حتى|إغلاق التقديم/i;
   for (const match of text.matchAll(datePattern)) {
     const start = match.index ?? 0;
     const context = text.slice(Math.max(0, start - 180), Math.min(text.length, start + match[0].length + 180));
-    if (/\b(deadline|due date|submit by|submission|applications? close|closing date|apply by|proposal deadline|call closes)\b/i.test(context)) {
+    if (deadlineContext.test(context)) {
       addCandidate(candidates, seen, "deadline_date", match[0], text, start, start + match[0].length);
     }
   }
 
-  const amountPattern = /(?:€|\$|£|\b(?:EUR|USD|GBP|CHF|CAD|AUD)\s*)\s?\d[\d,.]*(?:\s?(?:million|billion|k|m|bn))?(?:\s?(?:EUR|USD|GBP|CHF|CAD|AUD))?/gi;
+  const currencyCodes = "EUR|USD|GBP|CHF|CAD|AUD|TRY|SAR|AED|QAR|KWD|BHD|OMR|JPY|INR|CNY|SGD|NZD|ZAR|BRL|MXN|KRW|IDR|MYR|THB|PHP|EGP|PKR|BDT";
+  const amountPattern = new RegExp(
+    `(?:€|\\$|£|₺|﷼|¥|₹|\\b(?:${currencyCodes})\\b)\\s?\\d[\\d,.]*(?:\\s?(?:million|billion|k|m|bn|مليون|مليار))?(?:\\s?(?:${currencyCodes}))?|\\b\\d[\\d,.]*(?:\\s?(?:million|billion|k|m|bn|مليون|مليار))?\\s?(?:${currencyCodes})\\b`,
+    "giu"
+  );
+  const fundingContext = /grant|funding|award|budget|financial support|up to|maximum amount|fund size|hibe|fon|finansman|bütçe|destek|azami|en fazla|منحة|تمويل|مبلغ|ميزانية|دعم مالي|حتى|قيمة التمويل/i;
   for (const match of text.matchAll(amountPattern)) {
     const start = match.index ?? 0;
     const context = text.slice(Math.max(0, start - 140), Math.min(text.length, start + match[0].length + 140));
-    if (/\b(grant|funding|award|budget|financial support|up to|maximum amount|fund size)\b/i.test(context)) {
+    if (fundingContext.test(context)) {
       addCandidate(candidates, seen, "funding_amount", match[0], text, start, start + match[0].length);
     }
   }
 
-  const statusPattern = /\b(?:applications? (?:are )?(?:now )?(?:open|closed|paused)|(?:the )?(?:funding )?call is (?:now )?(?:open|closed)|not accepting applications|currently accepting applications|rolling applications)\b/gi;
+  const statusPattern = /\b(?:applications? (?:are )?(?:now )?(?:open|closed|paused)|(?:the )?(?:funding )?call is (?:now )?(?:open|closed)|not accepting applications|currently accepting applications|rolling applications)\b|başvurular (?:şu anda )?(?:açık|kapandı|durduruldu)|başvurular kabul ediliyor|çağrı (?:açık|kapandı)|başvurular sona erdi|التقديم (?:مفتوح|مغلق)|باب التقديم مفتوح|أُغلق باب التقديم|الطلبات (?:مفتوحة|مغلقة)|يستقبل الطلبات|لا يستقبل الطلبات/giu;
   for (const match of text.matchAll(statusPattern)) {
     const start = match.index ?? 0;
     addCandidate(candidates, seen, "programme_status_signal", match[0], text, start, start + match[0].length);
   }
 
-  const eligibilityPattern = /\b(?:eligible applicants?|applicants? must|only applicants? from|eligibility requirements?|who can apply)\b/gi;
+  const eligibilityPattern = /\b(?:eligible applicants?|applicants? must|only applicants? from|eligibility requirements?|who can apply)\b|uygun başvuru sahipleri|başvuru şartları|kimler başvurabilir|başvuru yapabilir|المتقدمون المؤهلون|شروط الأهلية|من يمكنه التقديم|يحق للجهات|يجب على المتقدمين/giu;
   for (const match of text.matchAll(eligibilityPattern)) {
     const start = match.index ?? 0;
-    const sentenceEnd = text.indexOf(".", start);
-    const end = sentenceEnd < 0 ? Math.min(text.length, start + 240) : Math.min(sentenceEnd + 1, start + 400);
+    const remaining = text.slice(start);
+    const punctuation = remaining.search(/[.!?؟۔]/);
+    const end = punctuation < 0 ? Math.min(text.length, start + 240) : Math.min(start + punctuation + 1, start + 400);
     addCandidate(candidates, seen, "applicant_eligibility_signal", text.slice(start, end), text, start, end);
   }
 

@@ -14,6 +14,7 @@ import { getSourceReviewSummary } from "../src/source-review-summary.js";
 import { getSourceReviewSnapshot } from "../src/source-review-snapshot.js";
 import { validateNeedSubmission } from "../src/need-intelligence.js";
 import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "../src/need-evidence-review.js";
+import { decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewQueue } from "../src/signal-review.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -543,19 +544,27 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   assert.equal(nlnet.sourceUrl, "https://nlnet.nl/propose/");
   const snapshots = await runtime.query("SELECT count(*)::int AS count FROM opportunity_snapshots");
   assert.equal(snapshots.rows[0].count, 3);
+  const targetOpportunity = await admin.query(
+    "SELECT id FROM opportunities WHERE external_id = $1",
+    ["nlnet-open-call-2027-01"]
+  );
+  assert.ok(targetOpportunity.rows[0]);
+  await admin.query("UPDATE opportunities SET next_review_at = now() + interval '30 days'");
+  await admin.query("UPDATE opportunities SET next_review_at = now() WHERE id = $1", [targetOpportunity.rows[0].id]);
   const monitor = await verifyDueSources(monitorPool, {
     limit: 1,
     fetcher: async sourceUrl => ({
       status: 200,
       contentType: "text/html; charset=utf-8",
       headers: { etag: '"sample-v1"' },
-      body: Buffer.from("<html><title>Official programme</title></html>"),
+      body: Buffer.from("<html><title>Official programme</title><p>Applications close 30 June 2027. Grant funding up to EUR 50000. Applications are now open. Eligible applicants: registered non-profit organisations and universities.</p></html>"),
       finalUrl: sourceUrl,
       reachable: true,
       unsupportedContent: false
     })
   });
   assert.equal(monitor.checked, 1);
+  assert.equal(monitor.results[0].reachable, true, JSON.stringify(monitor.results[0]));
   const monitored = await admin.query(
     "SELECT source_health_status, verification_status, last_source_http_status FROM opportunities WHERE id = $1",
     [monitor.results[0].id]
@@ -563,6 +572,30 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   assert.equal(monitored.rows[0].source_health_status, "reachable");
   assert.equal(monitored.rows[0].verification_status, "unverified");
   assert.equal(monitored.rows[0].last_source_http_status, 200);
+  const extractedSignalCandidates = await admin.query(
+    "SELECT id, field, candidate_value FROM opportunity_signal_candidates WHERE opportunity_id = $1 ORDER BY field",
+    [monitor.results[0].id]
+  );
+  assert.ok(extractedSignalCandidates.rows.some(candidate => candidate.field === "deadline_date"));
+  assert.ok(extractedSignalCandidates.rows.some(candidate => candidate.field === "funding_amount"));
+  assert.ok(extractedSignalCandidates.rows.some(candidate => candidate.field === "programme_status_signal"));
+  assert.ok(extractedSignalCandidates.rows.some(candidate => candidate.field === "applicant_eligibility_signal"));
+  const signalQueue = await listOpportunitySignalReviewQueue(reviewerPool, { field: "deadline_date", limit: 20 });
+  const deadlineCandidate = extractedSignalCandidates.rows.find(candidate => candidate.field === "deadline_date");
+  assert.ok(signalQueue.data.some(candidate => candidate.id === deadlineCandidate.id));
+  const firstSignalDecision = await decideOpportunitySignal(reviewerPool, {
+    candidateId: deadlineCandidate.id,
+    reviewer: "curator-one",
+    decision: "verified",
+    normalizedValue: { date: "2027-06-30" },
+    note: "The official programme page states the closing date explicitly.",
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174050"
+  });
+  assert.equal(firstSignalDecision.decision, "verified");
+  assert.ok(firstSignalDecision.signalId);
+  const firstVerifiedSignals = await listOpportunitySignals(runtime, "nlnet-open-call-2027-01");
+  assert.equal(firstVerifiedSignals.data.length, 1, JSON.stringify(firstVerifiedSignals.data));
+  assert.equal(firstVerifiedSignals.data[0].normalized_value.date, "2027-06-30");
   const filteredCatalogue = await store.listOpportunities({
     verification: "unverified",
     sourceHealth: "reachable",
@@ -588,13 +621,38 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
       status: 200,
       contentType: "text/html; charset=utf-8",
       headers: { etag: '"sample-v2"' },
-      body: Buffer.from("<html><title>Changed official programme</title></html>"),
+      body: Buffer.from("<html><title>Changed official programme</title><p>Applications close 31 July 2027. Grant funding up to EUR 75000. Applications are now open. Eligible applicants: registered non-profit organisations and universities.</p></html>"),
       finalUrl: sourceUrl,
       reachable: true,
       unsupportedContent: false
     })
   });
   assert.equal(changedCheck.results[0].sourceChanged, true);
+  const staleSignals = await listOpportunitySignals(runtime, "nlnet-open-call-2027-01");
+  assert.equal(staleSignals.data.length, 0, "source changes must invalidate previously verified signal projections");
+  const latestDeadlineCandidate = await admin.query(
+    `SELECT id FROM opportunity_signal_candidates
+      WHERE opportunity_id = $1 AND field = 'deadline_date'
+        AND source_snapshot_id = (
+          SELECT id FROM opportunity_snapshots WHERE opportunity_id = $1
+           ORDER BY captured_at DESC, id DESC LIMIT 1
+        )
+      ORDER BY created_at DESC LIMIT 1`,
+    [monitor.results[0].id]
+  );
+  assert.ok(latestDeadlineCandidate.rows[0]);
+  const refreshedSignalDecision = await decideOpportunitySignal(reviewerPool, {
+    candidateId: latestDeadlineCandidate.rows[0].id,
+    reviewer: "curator-one",
+    decision: "verified",
+    normalizedValue: { date: "2027-07-31" },
+    note: "The refreshed official page states the revised closing date.",
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174051"
+  });
+  assert.equal(refreshedSignalDecision.decision, "verified");
+  const refreshedSignals = await listOpportunitySignals(runtime, "nlnet-open-call-2027-01");
+  assert.equal(refreshedSignals.data.length, 1);
+  assert.equal(refreshedSignals.data[0].normalized_value.date, "2027-07-31");
   const staleRecord = await admin.query(
     "SELECT verification_status, last_verified_at FROM opportunities WHERE id = $1",
     [monitor.results[0].id]
@@ -665,6 +723,13 @@ test("PostgreSQL-backed HTTP catalogue and matching routes use database records"
     const detail = await fetch(`${base}/api/opportunities/nlnet-open-call-2027-01`);
     assert.equal(detail.status, 200);
     assert.equal((await detail.json()).data.funder, "NLnet Foundation");
+    const verifiedSignals = await fetch(`${base}/api/opportunities/nlnet-open-call-2027-01/signals`);
+    assert.equal(verifiedSignals.status, 200);
+    const verifiedSignalPayload = await verifiedSignals.json();
+    assert.equal(verifiedSignalPayload.data.length, 1);
+    assert.equal(verifiedSignalPayload.data[0].field, "deadline_date");
+    assert.equal(verifiedSignalPayload.data[0].normalized_value.date, "2027-07-31");
+    assert.equal(verifiedSignalPayload.data[0].source_url, "https://nlnet.nl/propose/");
 
     const match = await fetch(`${base}/api/match`, {
       method: "POST",

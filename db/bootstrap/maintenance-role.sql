@@ -27,3 +27,8 @@ GRANT UPDATE (
   source_review_notes
 ) ON opportunities TO opengrant_maintenance;
 GRANT INSERT ON opportunity_snapshots, opportunity_review_events TO opengrant_maintenance;
+
+-- Persist deterministic candidates from immutable source snapshots and stale verified facts on source change.
+GRANT SELECT, INSERT ON opportunity_signal_candidates TO opengrant_maintenance;
+GRANT SELECT ON opportunity_signals TO opengrant_maintenance;
+GRANT UPDATE (is_current) ON opportunity_signals TO opengrant_maintenance;

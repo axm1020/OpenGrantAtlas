@@ -217,6 +217,18 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
       body: JSON.stringify({ decision: "reviewed", notes: "Reviewed official source." })
     });
     assert.equal(reviewDecision.status, 503);
+    const signalReviewQueue = await fetch(`${base}/api/signal-review-queue`);
+    assert.equal(signalReviewQueue.status, 503);
+    assert.equal((await signalReviewQueue.json()).error, "source_review_storage_not_configured");
+    const signalReviewDecision = await fetch(`${base}/api/signal-candidates/123e4567-e89b-42d3-a456-426614174000/review`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "123e4567-e89b-42d3-a456-426614174001" },
+      body: JSON.stringify({ decision: "verified", normalizedValue: { date: "2027-06-30" }, note: "Reviewed official date." })
+    });
+    assert.equal(signalReviewDecision.status, 503);
+    const publicSignals = await fetch(`${base}/api/opportunities/nlnet-open-call-2027-01/signals`);
+    assert.equal(publicSignals.status, 503);
+    assert.equal((await publicSignals.json()).error, "signal_storage_not_configured");
 
     const tenant = await fetch(`${base}/api/projects`);
     assert.equal(tenant.status, 503);
