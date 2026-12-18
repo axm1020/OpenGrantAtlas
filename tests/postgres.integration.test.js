@@ -1674,6 +1674,28 @@ test("opportunity candidates require version-bound approval from every verified 
     ),
     error => error instanceof TypeError
   );
+  await store.createPartnerConflictDisclosure("user-two-admin", orgTwo, {
+    counterpartyOrganizationId: orgOne,
+    conflictType: "financial_interest",
+    relationshipDescription: "A declared financial interest requires documented review before this engagement.",
+    disposition: "declared",
+    validUntil: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString()
+  }, "123e4567-e89b-42d3-a456-426614174733");
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, partnerInvitation.id, "accepted",
+      { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+      "123e4567-e89b-42d3-a456-426614174734"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_recipient_conflict_review_required")
+  );
+  await store.createPartnerConflictDisclosure("user-two-admin", orgTwo, {
+    counterpartyOrganizationId: orgOne,
+    conflictType: "financial_interest",
+    relationshipDescription: "The declared financial interest is cleared after independent review and no longer affects this engagement.",
+    disposition: "cleared",
+    validUntil: null
+  }, "123e4567-e89b-42d3-a456-426614174735");
   const partnerAcceptance = await store.transitionOpportunityPartnerInvitation(
     "user-two-admin", orgTwo, partnerInvitation.id, "accepted",
     { responseSnapshot: { conflictStatus: "no_known_conflict" } },
@@ -1691,6 +1713,28 @@ test("opportunity candidates require version-bound approval from every verified 
   let pendingRevalidationInvitation = await store.createOpportunityPartnerInvitation(
     "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174724"
   );
+  await store.createPartnerConflictDisclosure("user-one", orgOne, {
+    counterpartyOrganizationId: orgTwo,
+    conflictType: "prior_contract",
+    relationshipDescription: "A prior contract creates a potential conflict requiring formal mitigation review.",
+    disposition: "declared",
+    validUntil: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString()
+  }, "123e4567-e89b-42d3-a456-426614174736");
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, pendingRevalidationInvitation.id, "accepted",
+      { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+      "123e4567-e89b-42d3-a456-426614174737"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_originator_conflict_review_required")
+  );
+  await store.createPartnerConflictDisclosure("user-one", orgOne, {
+    counterpartyOrganizationId: orgTwo,
+    conflictType: "prior_contract",
+    relationshipDescription: "The prior contract has been independently reviewed and the potential conflict is cleared.",
+    disposition: "cleared",
+    validUntil: null
+  }, "123e4567-e89b-42d3-a456-426614174738");
   const changedPartnerProfile = await store.upsertPartnerProfile("user-two-admin", orgTwo, {
     publicName: "Originator Two Delivery Cooperative",
     legalName: "Originator Two Delivery Cooperative Ltd",
