@@ -315,5 +315,3 @@ CREATE TRIGGER opportunity_partner_scope_events_immutable
   BEFORE UPDATE OR DELETE ON opportunity_partner_scope_proposal_events
   FOR EACH ROW EXECUTE FUNCTION reject_opportunity_partner_scope_mutation();
 
-GRANT SELECT, INSERT ON opportunity_partner_scope_proposals TO opengrant_runtime;
-GRANT SELECT, INSERT ON opportunity_partner_scope_proposal_events TO opengrant_runtime;
