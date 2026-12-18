@@ -37,8 +37,9 @@ CREATE TABLE opportunity_partner_invitation_events (
   invitation_id uuid NOT NULL REFERENCES opportunity_partner_invitations(id) ON DELETE RESTRICT,
   actor_organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
   actor_principal_id text NOT NULL CHECK (length(trim(actor_principal_id)) BETWEEN 1 AND 255),
-  action text NOT NULL CHECK (action IN ('sent', 'accepted', 'declined', 'withdrawn')),
+  action text NOT NULL CHECK (action IN ('sent', 'accepted', 'declined', 'confirmed', 'withdrawn')),
   reason text CHECK (reason IS NULL OR length(trim(reason)) BETWEEN 3 AND 1000),
+  response_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(response_snapshot) = 'object' AND octet_length(response_snapshot::text) <= 20000),
   idempotency_key uuid NOT NULL UNIQUE,
   request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^[a-f0-9]{64}$'),
   request_id uuid,
@@ -135,8 +136,20 @@ BEGIN
        OR invitation.expires_at <= now() THEN
       RAISE EXCEPTION ''partner_invitation_not_respondable'' USING ERRCODE = ''55000'';
     END IF;
+    IF NEW.action = ''accepted'' AND (
+      NEW.response_snapshot->>''conflictStatus'' NOT IN (''no_known_conflict'', ''mitigated'')
+      OR (NEW.response_snapshot->>''conflictStatus'' = ''mitigated''
+        AND length(trim(COALESCE(NEW.response_snapshot->>''mitigationPlan'', ''''))) < 20)
+    ) THEN
+      RAISE EXCEPTION ''partner_invitation_conflict_declaration_required'' USING ERRCODE = ''22023'';
+    END IF;
+  ELSIF NEW.action = ''confirmed'' THEN
+    IF current_org <> invitation.candidate_owner_organization_id OR latest_action <> ''accepted''
+       OR invitation.expires_at <= now() THEN
+      RAISE EXCEPTION ''partner_invitation_not_confirmable'' USING ERRCODE = ''55000'';
+    END IF;
   ELSIF NEW.action = ''withdrawn'' THEN
-    IF current_org <> invitation.candidate_owner_organization_id OR latest_action <> ''sent'' THEN
+    IF current_org <> invitation.candidate_owner_organization_id OR latest_action NOT IN (''sent'', ''accepted'') THEN
       RAISE EXCEPTION ''partner_invitation_not_withdrawable'' USING ERRCODE = ''55000'';
     END IF;
   END IF;
