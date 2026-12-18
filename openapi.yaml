@@ -900,7 +900,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Source needs are not accessible and evidence-verified, or the idempotency key was reused. }
+        '409': { description: "Source needs are not accessible and evidence-verified, or the idempotency key was reused." }
   /api/opportunity-candidates/{candidateId}/approvals:
     post:
       tags: [Opportunity Candidates]
@@ -930,7 +930,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: The caller is not an owner/admin of a recorded originator organization. }
-        '409': { description: Candidate revision conflict, stale snapshot, source consent/evidence invalid, duplicate decision, or invalid revocation. }
+        '409': { description: "Candidate revision conflict, stale snapshot, source consent/evidence invalid, duplicate decision, or invalid revocation." }
   /api/needs:
     get:
       tags: [Needs]
