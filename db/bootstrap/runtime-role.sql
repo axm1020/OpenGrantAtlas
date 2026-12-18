@@ -103,3 +103,10 @@ REVOKE CREATE ON SCHEMA public FROM opengrant_directory_reader;
 GRANT SELECT ON partner_profile_verification_events TO opengrant_runtime;
 
 GRANT SELECT, INSERT ON partner_capacity_events TO opengrant_runtime;
+
+-- Opportunity candidate revision and cross-originator approval ledger.
+GRANT SELECT, INSERT ON funding_program_concept_revisions TO opengrant_runtime;
+GRANT SELECT, INSERT ON funding_program_concept_originators TO opengrant_runtime;
+GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime;
+GRANT EXECUTE ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid) TO opengrant_runtime;
+GRANT EXECUTE ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer) TO opengrant_runtime;
