@@ -1009,6 +1009,8 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "OPPORTUNITY_PARTNER_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "FUNDING_PROGRAM_CONCEPT_SOURCE_NEEDS_NOT_VERIFIED") return send(res, 409, { error: "candidate_source_needs_not_accessible_and_evidence_verified", requestId });
     if (error.code === "55000" && /partner_invitation_(?:candidate_approval_stale|candidate_source_access_stale|partner_profile_stale)/.test(error.message ?? "")) return send(res, 409, { error: "partner_invitation_preconditions_changed", requestId });
+    if (error.code === "55000" && /partner_invitation_(?:originator|recipient)_conflict_review_required/.test(error.message ?? "")) return send(res, 409, { error: "partner_invitation_conflict_review_required", requestId });
+    if (error.code === "22023" && error.message?.includes("partner_invitation_conflict_declaration_required")) return send(res, 422, { error: "partner_conflict_declaration_required", requestId });
     if (error.code === "55000" && error.message?.includes("candidate_source_consent_or_evidence_no_longer_active")) return send(res, 409, { error: "candidate_source_consent_or_verified_evidence_not_active", requestId });
     if (error.code === "23505" && error.message?.includes("candidate_approval_idempotency_key_reused")) return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_NOT_FOUND") return send(res, 404, { error: "need_not_found", requestId });
