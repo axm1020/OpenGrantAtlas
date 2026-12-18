@@ -6,8 +6,8 @@ export async function handleOpportunityCandidateLifecycle({
   const respond = (...args) => { send(...args); return true; };
 if (url.pathname === "/api/opportunity-candidates" && req.method === "GET") {
   const page = await postgresStore.listFundingProgramConcepts(principal.subject, organizationId, {
-    limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-    offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+    limit: parseInteger(url.searchParams.get("limit"), 50, 1, 100),
+    offset: parseInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
   });
   return respond(res, 200, { ...page, requestId });
 }
@@ -34,7 +34,7 @@ const candidateSourceAmendment = url.pathname.match(/^\/api\/opportunity-candida
 if (candidateSourceAmendment && req.method === "GET") {
   const page = await postgresStore.listFundingProgramConceptSourceAmendments(
     principal.subject, organizationId, candidateSourceAmendment[1], {
-      limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100)
+      limit: parseInteger(url.searchParams.get("limit"), 50, 1, 100)
     }
   );
   return respond(res, 200, { ...page, requestId });
