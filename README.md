@@ -106,3 +106,8 @@ Conflict disclosures are append-only, idempotent, audit-linked, and tenant-priva
 ### Independent partner verification
 
 Partner evidence verification uses the existing curator boundary: an exact OIDC subject in `SOURCE_REVIEWER_SUBJECTS` and a dedicated `DATABASE_REVIEW_URL` connection. `GET /api/partner-review-queue` returns pending profiles with a deterministic profile fingerprint. Curators submit `verified`, `rejected`, or `revoked` decisions to `POST /api/partner-profiles/{organizationId}/review`, including the fingerprint they inspected and an idempotency key. A stale profile snapshot is rejected; each accepted decision stores an immutable profile/evidence snapshot and reviewer note. Verification requires at least one HTTPS evidence reference with a SHA-256 content hash.
+
+
+### Partner capacity governance
+
+Organizations can maintain tenant-private, time-bounded delivery capacity declarations through `/api/partner-capacity`. Each record includes a capability, sector, geography, quantity/unit, and availability window; owners/admins can withdraw it with an auditable reason. Declarations are append-only and idempotent. Explicit network-sharing intent is recorded but is not published or treated as a reservation. Cross-tenant capacity discovery and engagement acceptance remain gated on separate consent and verification work.
