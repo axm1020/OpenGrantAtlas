@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SHA256 = /^[a-f0-9]{64}$/;
 const FIELDS = new Set([
   "deadline_date", "funding_amount", "programme_status_signal", "applicant_eligibility_signal"
 ]);
@@ -24,8 +23,10 @@ export function normalizeSignalValue(field, value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError("A normalized signal value object is required");
   }
+  const onlyKeys = allowed => Object.keys(value).every(key => allowed.includes(key));
   if (field === "deadline_date") {
-    if (typeof value.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)
+    if (!onlyKeys(["date"]) || typeof value.date !== "string"
+      || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value.date)
       || !Number.isFinite(Date.parse(value.date))
       || new Date(value.date).toISOString().slice(0, 10) !== value.date) {
       throw new TypeError("Deadline must be a valid ISO calendar date");
@@ -34,28 +35,38 @@ export function normalizeSignalValue(field, value) {
   }
   if (field === "funding_amount") {
     const currency = typeof value.currency === "string" ? value.currency.toUpperCase() : "";
+    const validCurrencies = new Set(Intl.supportedValuesOf("currency"));
     const minimum = value.minimum ?? null;
     const maximum = value.maximum ?? null;
-    const validAmount = amount => amount === null || (typeof amount === "number" && Number.isFinite(amount) && amount >= 0);
-    if (!/^[A-Z]{3}$/.test(currency) || !validAmount(minimum) || !validAmount(maximum)
+    const validAmount = amount => amount === null
+      || (typeof amount === "number" && Number.isFinite(amount) && amount >= 0);
+    if (!onlyKeys(["currency", "minimum", "maximum"]) || !validCurrencies.has(currency)
+      || !validAmount(minimum) || !validAmount(maximum)
       || (minimum === null && maximum === null)
       || (minimum !== null && maximum !== null && maximum < minimum)) {
-      throw new TypeError("Funding amount requires an ISO currency and a valid minimum or maximum");
+      throw new TypeError("Funding amount requires a valid ISO currency and a valid minimum or maximum");
     }
     return { currency, minimum, maximum };
   }
   if (field === "programme_status_signal") {
-    if (!PROGRAMME_STATUSES.has(value.status)) throw new TypeError("Unsupported programme status");
+    if (!onlyKeys(["status"]) || !PROGRAMME_STATUSES.has(value.status)) {
+      throw new TypeError("Unsupported programme status");
+    }
     return { status: value.status };
   }
   if (field === "applicant_eligibility_signal") {
     const text = typeof value.text === "string" ? value.text.trim() : "";
-    const applicantTypes = Array.isArray(value.applicantTypes)
-      ? [...new Set(value.applicantTypes.map(item => typeof item === "string" ? item.trim().toLowerCase() : "" ).filter(Boolean))]
-      : [];
-    const geographies = Array.isArray(value.geographies)
-      ? [...new Set(value.geographies.map(item => typeof item === "string" ? item.trim().toUpperCase() : "" ).filter(Boolean))]
-      : [];
+    if (!onlyKeys(["text", "applicantTypes", "geographies"])
+      || (value.applicantTypes !== undefined && !Array.isArray(value.applicantTypes))
+      || (value.geographies !== undefined && !Array.isArray(value.geographies))) {
+      throw new TypeError("Eligibility signal has an invalid shape");
+    }
+    const applicantTypes = [...new Set((value.applicantTypes ?? [])
+      .map(item => typeof item === "string" ? item.trim().toLowerCase() : "")
+      .filter(Boolean))];
+    const geographies = [...new Set((value.geographies ?? [])
+      .map(item => typeof item === "string" ? item.trim().toUpperCase() : "")
+      .filter(Boolean))];
     if (!text || text.length > 2000 || applicantTypes.length > 20
       || applicantTypes.some(item => item.length > 80)
       || geographies.length > 30
@@ -197,6 +208,9 @@ export async function decideOpportunitySignal(pool, input) {
       error.code = "OPPORTUNITY_SIGNAL_SOURCE_NOT_REACHABLE";
       throw error;
     }
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      `opportunity-source-refresh:${candidate.opportunity_id}`
+    ]);
     const latest = await client.query(
       `SELECT id FROM opportunity_snapshots
         WHERE opportunity_id = $1
