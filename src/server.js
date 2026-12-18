@@ -10,6 +10,7 @@ import { handlePartnerCapacity } from "./api/domains/partners/capacity-handlers.
 import { handlePartnerProfile } from "./api/domains/partners/profile-handlers.js";
 import { handlePartnerNetworkAndConflicts } from "./api/domains/partners/network-handlers.js";
 import { handleSharedNetworkReads } from "./api/domains/needs/network-read-handlers.js";
+import { handleNeedDeliveryPartnerMatches } from "./api/domains/needs/delivery-partner-handlers.js";
 import { handleSourceReviewReads } from "./api/domains/reviews/read-handlers.js";
 import { handleReviewDecisions } from "./api/domains/reviews/decision-handlers.js";
 import { Pool } from "pg";
@@ -164,15 +165,7 @@ const server = http.createServer(async (req, res) => {
         if (await handlePartnerProfile({ req, res, url, requestId, postgresStore, principal, organizationId, readJson })) return;
         if (await handlePartnerNetworkAndConflicts({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
         if (await handleSharedNetworkReads({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger })) return;
-        const deliveryPartnerMatches = url.pathname.match(/^\/api\/needs\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/delivery-partners$/i);
-        if (deliveryPartnerMatches && req.method === "GET") {
-          const data = await postgresStore.matchDeliveryPartnersForNeed(
-            principal.subject, organizationId, deliveryPartnerMatches[1], {
-              limit: queryInteger(url.searchParams.get("limit"), 20, 1, 50)
-            }
-          );
-          return send(res, 200, { data, requestId });
-        }
+        if (await handleNeedDeliveryPartnerMatches({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger })) return;
         const consortiumInviteCollection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations$/i);
         const consortiumInviteRevoke = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations\/([0-9a-f-]{36})\/revoke$/i);
         const consortiumInviteResponse = url.pathname.match(/^\/api\/consortium-invitations\/([0-9a-f-]{36})\/(accept|decline)$/i);
