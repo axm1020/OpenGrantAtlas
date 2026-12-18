@@ -90,7 +90,10 @@ BEGIN
      AND r.concept_id = target_concept_id
      AND r.version = expected_base_version
      AND r.snapshot_sha256 = expected_base_snapshot_sha256;
-  IF NOT FOUND OR current_revision.source_need_ids IS DISTINCT FROM candidate.source_need_ids THEN
+  IF NOT FOUND OR
+     (SELECT array_agg(source_id ORDER BY source_id) FROM unnest(current_revision.source_need_ids) AS current_ids(source_id))
+       IS DISTINCT FROM
+     (SELECT array_agg(source_id ORDER BY source_id) FROM unnest(candidate.source_need_ids) AS candidate_ids(source_id)) THEN
     RAISE EXCEPTION ''candidate_source_amendment_base_snapshot_mismatch'' USING ERRCODE = ''55000'';
   END IF;
   IF (SELECT array_agg(source_id ORDER BY source_id) FROM unnest(current_revision.source_need_ids) source_id)
@@ -117,7 +120,9 @@ BEGIN
     INTO current_originator_ids
     FROM unfunded_needs n WHERE n.id = ANY(current_revision.source_need_ids);
   IF derived_originator_ids IS NULL OR cardinality(derived_originator_ids) = 0
-     OR current_originator_ids IS DISTINCT FROM current_revision.source_organization_ids THEN
+     OR current_originator_ids IS DISTINCT FROM
+       (SELECT array_agg(originator_id ORDER BY originator_id)
+          FROM unnest(current_revision.source_organization_ids) AS current_originators(originator_id)) THEN
     RAISE EXCEPTION ''candidate_source_amendment_originator_integrity_failure'' USING ERRCODE = ''55000'';
   END IF;
 
