@@ -72,6 +72,7 @@ src/
 - `src/api/domains/partners/profile-handlers.js` owns authenticated partner profile retrieval and profile/evidence submission validation. Organization scoping and persistence remain delegated to the existing PostgreSQL store.
 - `src/api/domains/partners/network-handlers.js` owns verified/discoverable partner search and partner conflict disclosure HTTP routes. The authenticated tenant gate remains in the server bootstrap; persistence and transaction behavior remain in the PostgreSQL store.
 - `src/api/domains/needs/network-read-handlers.js` owns authenticated shared-needs and public-network-insights read routes. Tenant identity and persistence remain in the existing outer gate and PostgreSQL store.
+- `src/api/domains/needs/delivery-partner-handlers.js` owns tenant-authenticated delivery-partner matching for a need. Need visibility, organization isolation, and matching persistence remain in the existing PostgreSQL service.
 - `src/api/domains/reviews/read-handlers.js` owns read-only source-review and signal-review queue, summary, snapshot, and history routes. Reviewer authentication remains in the enclosing gate; query services remain injected.
 - `src/api/domains/reviews/decision-handlers.js` owns source-review and signal-review decision HTTP validation and dispatch. Existing decision services retain their transaction, idempotency, concurrency, and audit responsibilities.
 - Opportunity signal handler regression coverage includes storage-unavailable behavior, route fallthrough, response compatibility, and URL-encoded identifiers.
