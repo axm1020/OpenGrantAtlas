@@ -1337,19 +1337,35 @@ test("partner profiles are private by default, discoverable only after verificat
     idempotencyKey: "123e4567-e89b-42d3-a456-426614174069"
   });
   assert.equal(verifiedReplay.replayed, true);
+  const revoked = await decidePartnerProfileReview(reviewerPool, {
+    organizationId: orgOne, reviewer: "curator-subject-1", decision: "revoked",
+    note: "The evidence is no longer current and the organization must submit updated proof.",
+    expectedProfileFingerprint: refreshedItem.profileFingerprint,
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174067"
+  });
+  assert.equal(revoked.verificationStatus, "stale");
+  await assert.rejects(
+    () => decidePartnerProfileReview(reviewerPool, {
+      organizationId: orgOne, reviewer: "curator-subject-1", decision: "verified",
+      note: "Attempt to re-verify without a new review cycle.",
+      expectedProfileFingerprint: refreshedItem.profileFingerprint,
+      idempotencyKey: "123e4567-e89b-42d3-a456-426614174066"
+    }),
+    error => error.code === "PARTNER_PROFILE_REVIEW_STATE_CONFLICT"
+  );
   const history = await listPartnerProfileVerificationHistory(reviewerPool, orgOne);
-  assert.equal(history.data.length, 1);
-  assert.equal(history.data[0].decision, "verified");
-  assert.equal(history.data[0].profile_snapshot.public_name, "Verified Water Systems");
-  assert.equal(history.data[0].profile_snapshot.evidence[0].contentHash, evidence[0].contentHash);
+  assert.equal(history.data.length, 2);
+  assert.equal(history.data[1].decision, "revoked");
+  assert.equal(history.data[1].profile_snapshot.public_name, "Verified Water Systems");
+  assert.equal(history.data[1].profile_snapshot.evidence[0].contentHash, evidence[0].contentHash);
   const tenantHistory = await store.listPartnerProfileVerificationHistory("user-one", orgOne);
-  assert.equal(tenantHistory[0].decision, "verified");
-  assert.equal(tenantHistory[0].note.includes("official evidence"), true);
+  assert.equal(tenantHistory[0].decision, "revoked");
+  assert.equal(tenantHistory[0].note.includes("no longer current"), true);
   await assert.rejects(
     () => store.listPartnerProfileVerificationHistory("user-two", orgTwo),
     error => error.code === "ORGANIZATION_ACCESS_DENIED"
   );
-  assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), true);
+  assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), false);
 });
 
 test("partner conflict disclosures are idempotent, admin-only, tenant-private, and immutable", { skip: !enabled }, async () => {
