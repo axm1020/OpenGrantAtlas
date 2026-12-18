@@ -18,7 +18,7 @@ import { getSourceReviewSnapshot } from "./source-review-snapshot.js";
 import { parseSourceReviewerSubjects, isSourceReviewer } from "./source-review-auth.js";
 import { parseTrustedProxyIps, resolveClientIp } from "./client-ip.js";
 import { createFixedWindowRateLimiter } from "./rate-limit.js";
-import { validateNeedSubmission } from "./need-intelligence.js";
+import { validateNeedSubmission, assessNeedReadiness } from "./need-intelligence.js";
 import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "./need-evidence-review.js";
 import { listOpportunitySignalReviewQueue, decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewHistory } from "./signal-review.js";
 import { listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview } from "./partner-review.js";
@@ -1093,7 +1093,29 @@ const server = http.createServer(async (req, res) => {
             limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
             offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
           });
-          return send(res, 200, { ...page, requestId });
+          const now = new Date();
+          const data = page.data.map(need => ({
+            ...need,
+            readiness: assessNeedReadiness({
+              id: need.id,
+              organizationId,
+              title: need.title,
+              problemStatement: need.problem_statement,
+              category: need.category,
+              geographies: need.geographies,
+              requestedCapabilities: need.requested_capabilities,
+              urgency: need.urgency,
+              beneficiaryEstimate: need.beneficiary_estimate === null ? null : Number(need.beneficiary_estimate),
+              budget: need.budget_currency ? {
+                currency: need.budget_currency,
+                minimum: Number(need.budget_min),
+                maximum: Number(need.budget_max),
+                basis: need.budget_basis
+              } : null,
+              evidence: need.evidence
+            }, { now })
+          }));
+          return send(res, 200, { ...page, data, requestId });
         }
         if (url.pathname === "/api/needs" && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
