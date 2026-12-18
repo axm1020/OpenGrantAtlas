@@ -842,7 +842,7 @@ const server = http.createServer(async (req, res) => {
             || typeof body.description !== "string" || body.description.trim().length < 20 || body.description.length > 3_000
             || typeof body.responsibleOrganizationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.responsibleOrganizationId)
             || !Array.isArray(body.acceptanceCriteria) || body.acceptanceCriteria.length < 1 || body.acceptanceCriteria.length > 30
-            || (body.targetDate !== undefined && body.targetDate !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(body.targetDate))) {
+            || (body.targetDate !== undefined && body.targetDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.targetDate))) {
             return send(res, 422, { error: "invalid_coalition_execution_milestone", requestId });
           }
           const data = await postgresStore.createCoalitionExecutionMilestone(
