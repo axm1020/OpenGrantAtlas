@@ -844,6 +844,23 @@ export class PostgresStore {
     });
   }
 
+  async listPartnerProfileVerificationHistory(principalId, organizationId, { limit = 50, offset = 0 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        `SELECT id, organization_id, reviewer_principal_id, decision,
+                profile_fingerprint, note, request_id, created_at
+           FROM partner_profile_verification_events
+          WHERE organization_id = $1
+          ORDER BY created_at DESC, id DESC
+          LIMIT $2 OFFSET $3`,
+        [organizationId, safeLimit, safeOffset]
+      );
+      return result.rows;
+    });
+  }
+
   async getPartnerProfile(principalId, organizationId) {
     return this.withTenant(principalId, organizationId, "administer", async client => {
       const result = await client.query(
