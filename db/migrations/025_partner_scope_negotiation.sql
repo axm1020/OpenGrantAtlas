@@ -121,7 +121,7 @@ BEGIN
          AND m.role IN (''owner'',''admin'')) THEN
     RAISE EXCEPTION ''partner_scope_proposal_actor_invalid'' USING ERRCODE = ''42501'';
   END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended(''partner-invitation:'' || NEW.invitation_id::text, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(''opportunity-partner-invitation:'' || NEW.invitation_id::text, 0));
   SELECT * INTO invitation FROM opportunity_partner_invitations WHERE id = NEW.invitation_id;
   IF NOT FOUND OR NEW.proposer_organization_id NOT IN
       (invitation.candidate_owner_organization_id, invitation.partner_organization_id) THEN
@@ -241,7 +241,7 @@ BEGIN
          AND m.role IN (''owner'',''admin'')) THEN
     RAISE EXCEPTION ''partner_scope_event_actor_invalid'' USING ERRCODE = ''42501'';
   END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended(''partner-invitation:'' || NEW.invitation_id::text, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(''opportunity-partner-invitation:'' || NEW.invitation_id::text, 0));
   SELECT * INTO proposal FROM opportunity_partner_scope_proposals
    WHERE id = NEW.proposal_id AND invitation_id = NEW.invitation_id;
   IF NOT FOUND THEN
