@@ -49,7 +49,7 @@ CREATE POLICY coalition_evaluator_authorization_party_read
   EXISTS (SELECT 1 FROM coalition_execution_workspaces w WHERE w.id = workspace_id
    AND (w.candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
     OR w.partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid))
-  OR evaluator_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+  OR evaluator_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid::uuid
  );
 CREATE POLICY coalition_evaluator_authorization_party_insert
  ON coalition_execution_evaluator_authorization_events FOR INSERT WITH CHECK (
@@ -66,7 +66,7 @@ CREATE POLICY coalition_evaluator_authorization_party_insert
  );
 CREATE POLICY coalition_independent_verifications_read
  ON coalition_execution_independent_verifications FOR SELECT USING (
-  evaluator_organization_id = nullif(current_setting('app.organization_id', true), '')
+  evaluator_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
   OR EXISTS (SELECT 1 FROM coalition_execution_workspaces w WHERE w.id = workspace_id
    AND nullif(current_setting('app.organization_id', true), '')::uuid
     IN (w.candidate_owner_organization_id,w.partner_organization_id))
