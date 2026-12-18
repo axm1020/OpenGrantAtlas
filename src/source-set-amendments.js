@@ -21,6 +21,24 @@ function normalizeUuidSet(values, label, min, max) {
   return normalized.sort();
 }
 
+function deriveOriginatorIds(sourceNeedIds, needOrganizations, label) {
+  if (!Array.isArray(needOrganizations)) throw new TypeError(`${label} must be derived from persisted source-need ownership`);
+  const ownership = new Map();
+  for (const item of needOrganizations) {
+    if (!item || typeof item !== "object" || typeof item.needId !== "string"
+      || !UUID_PATTERN.test(item.needId) || typeof item.organizationId !== "string"
+      || !UUID_PATTERN.test(item.organizationId)) throw new TypeError(`${label} contains invalid source-need ownership`);
+    const needId = item.needId.toLowerCase();
+    if (ownership.has(needId)) throw new TypeError(`${label} contains duplicate source-need ownership`);
+    ownership.set(needId, item.organizationId.toLowerCase());
+  }
+  const expected = new Set(sourceNeedIds);
+  if (ownership.size !== expected.size || [...ownership.keys()].some(id => !expected.has(id))) {
+    throw new TypeError(`${label} ownership must exactly cover the current and proposed source needs`);
+  }
+  return [...new Set(sourceNeedIds.map(id => ownership.get(id)))].sort();
+}
+
 export function createSourceSetAmendmentSnapshot(input, current) {
   if (!input || typeof input !== "object" || Array.isArray(input)
     || !current || typeof current !== "object" || Array.isArray(current)) {
@@ -43,8 +61,14 @@ export function createSourceSetAmendmentSnapshot(input, current) {
   }
   const currentNeedIds = normalizeUuidSet(current.sourceNeedIds, "Current source needs", 2, 30);
   const proposedNeedIds = normalizeUuidSet(input.sourceNeedIds, "Proposed source needs", 2, 30);
-  const currentOriginatorIds = normalizeUuidSet(current.sourceOrganizationIds, "Current source organizations", 1, 30);
-  const proposedOriginatorIds = normalizeUuidSet(input.sourceOrganizationIds, "Proposed source organizations", 1, 30);
+  const ownershipNeedIds = [...new Set([...currentNeedIds, ...proposedNeedIds])].sort();
+  const ownership = input.sourceNeedOrganizations ?? current.sourceNeedOrganizations;
+  const derivedByNeed = deriveOriginatorIds(ownershipNeedIds, ownership, "Source-need ownership");
+  const ownershipByNeed = new Map(ownership.map(item => [item.needId.toLowerCase(), item.organizationId.toLowerCase()]));
+  const currentOriginatorIds = [...new Set(currentNeedIds.map(id => ownershipByNeed.get(id)))].sort();
+  const proposedOriginatorIds = [...new Set(proposedNeedIds.map(id => ownershipByNeed.get(id)))].sort();
+  if (currentOriginatorIds.some(id => !id) || proposedOriginatorIds.some(id => !id)
+    || derivedByNeed.length === 0) throw new TypeError("Every source need must have a persisted originator organization");
   const addedNeedIds = proposedNeedIds.filter(id => !currentNeedIds.includes(id));
   const removedNeedIds = currentNeedIds.filter(id => !proposedNeedIds.includes(id));
   const addedOriginatorIds = proposedOriginatorIds.filter(id => !currentOriginatorIds.includes(id));
