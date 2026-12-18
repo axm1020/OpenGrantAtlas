@@ -23,7 +23,7 @@ export async function handleCatalogueRead({ req, res, url, requestId, storageDri
     return true;
   }
 
-  if (req.method === "GET" && url.pathname.startsWith("/api/opportunities/")) {
+  if (req.method === "GET" && url.pathname.startsWith("/api/opportunities/") && !url.pathname.endsWith("/signals")) {
     const id = decodeURIComponent(url.pathname.slice("/api/opportunities/".length));
     const item = storageDriver === "postgres"
       ? await postgresStore.getOpportunity(id)
