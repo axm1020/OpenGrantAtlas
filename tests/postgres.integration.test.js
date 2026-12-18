@@ -2154,15 +2154,161 @@ test("opportunity candidates require version-bound approval from every verified 
     }, "123e4567-e89b-42d3-a456-426614174742"),
     error => error.code === "55000"
   );
+  const versionTwoOwnerApproval = await store.recordFundingProgramConceptApproval("user-one", orgOne, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 2, snapshotSha256: revised.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174743");
+  assert.equal(versionTwoOwnerApproval.all_originators_approved, false);
+  const versionTwoPartnerApproval = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 2, snapshotSha256: revised.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174744");
+  assert.equal(versionTwoPartnerApproval.all_originators_approved, true);
+
+  const thirdNeed = await createVerifiedNeed("user-three", orgThree, "Originator Three", "03");
+  const thirdNeedConsent = await store.grantNeedSharingConsent("user-three", orgThree, thirdNeed.id, {
+    sharingScope: "consortium",
+    purpose: "Allow the lead organization to review this verified source need for a governed candidate amendment.",
+    expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+    audienceOrganizationIds: [orgOne]
+  }, "123e4567-e89b-42d3-a456-426614174745");
+  const thirdNeedInvitation = await store.inviteNeedConsortiumPartner(
+    "user-three", orgThree, thirdNeed.id, thirdNeedConsent.id, orgOne,
+    "123e4567-e89b-42d3-a456-426614174746"
+  );
+  await store.respondToNeedConsortiumInvitation(
+    "user-one", orgOne, thirdNeedInvitation.invitation_id, "accepted",
+    "123e4567-e89b-42d3-a456-426614174747"
+  );
+
+  const amendmentInput = {
+    expectedVersion: 2,
+    baseSnapshotSha256: revised.snapshot_sha256,
+    sourceNeedIds: [ownNeed.id, thirdNeed.id],
+    reason: "Replace the original partner source with a newly verified need from another participating organization."
+  };
+  const amendment = await store.createFundingProgramConceptSourceAmendment(
+    "user-one", orgOne, candidate.id, amendmentInput,
+    "123e4567-e89b-42d3-a456-426614174748"
+  );
+  assert.equal(amendment.status, "pending");
+  assert.deepEqual(amendment.sourceOrganizationIds, [orgOne, orgThree]);
+  assert.equal(amendment.approvalSummary.totalApprovers, 2);
+  const originatorAmendments = await store.listFundingProgramConceptSourceAmendments("user-three", orgThree, candidate.id);
+  assert.equal(originatorAmendments.data.length, 1);
+  assert.equal(originatorAmendments.data[0].id, amendment.id);
+  assert.equal(originatorAmendments.data[0].approvalSummary, null);
+  const unrelatedAmendments = await store.listFundingProgramConceptSourceAmendments("user-four", orgFour, candidate.id);
+  assert.equal(unrelatedAmendments.data.length, 0);
+  const ownerAmendmentsBeforeDecision = await store.listFundingProgramConceptSourceAmendments("user-one", orgOne, candidate.id);
+  assert.equal(ownerAmendmentsBeforeDecision.data[0].approvalSummary.pendingApprovers, 2);
+  const amendmentReplay = await store.createFundingProgramConceptSourceAmendment(
+    "user-one", orgOne, candidate.id, amendmentInput,
+    "123e4567-e89b-42d3-a456-426614174748"
+  );
+  assert.equal(amendmentReplay.replayed, true);
+  assert.equal(amendmentReplay.id, amendment.id);
+
+  const beforeUnanimity = await store.withTenant("user-one", orgOne, "read", client =>
+    client.query("SELECT source_need_ids, version FROM funding_program_concepts WHERE organization_id = $1 AND id = $2", [orgOne, candidate.id])
+  );
+  assert.equal(beforeUnanimity.rows[0].version, 2);
+  assert.deepEqual(beforeUnanimity.rows[0].source_need_ids, [ownNeed.id, partnerNeed.id].sort());
+
+  const amendmentOwnerApproval = await store.recordFundingProgramConceptSourceAmendmentDecision(
+    "user-one", orgOne, candidate.id, amendment.id,
+    { snapshotSha256: amendment.snapshotSha256, action: "approved" },
+    "123e4567-e89b-42d3-a456-426614174749"
+  );
+  assert.equal(amendmentOwnerApproval.amendment_status, "pending");
+  assert.equal(amendmentOwnerApproval.all_approvers_approved, false);
+  const ownerAmendmentsAfterPartial = await store.listFundingProgramConceptSourceAmendments("user-one", orgOne, candidate.id);
+  assert.equal(ownerAmendmentsAfterPartial.data[0].approvalSummary.approvedApprovers, 1);
+  assert.equal(ownerAmendmentsAfterPartial.data[0].approvalSummary.pendingApprovers, 1);
+  const stillUnchanged = await store.withTenant("user-one", orgOne, "read", client =>
+    client.query("SELECT source_need_ids, version FROM funding_program_concepts WHERE organization_id = $1 AND id = $2", [orgOne, candidate.id])
+  );
+  assert.equal(stillUnchanged.rows[0].version, 2);
+  assert.deepEqual(stillUnchanged.rows[0].source_need_ids, [ownNeed.id, partnerNeed.id].sort());
+
+  const amendmentPartnerApproval = await store.recordFundingProgramConceptSourceAmendmentDecision(
+    "user-three", orgThree, candidate.id, amendment.id,
+    { snapshotSha256: amendment.snapshotSha256, action: "approved" },
+    "123e4567-e89b-42d3-a456-426614174750"
+  );
+  assert.equal(amendmentPartnerApproval.amendment_status, "approved");
+  assert.equal(amendmentPartnerApproval.all_approvers_approved, true);
+  assert.equal(amendmentPartnerApproval.revision_version, 3);
+  assert.match(amendmentPartnerApproval.revision_snapshot_sha256, /^[a-f0-9]{64}$/);
+
+  const amendedPage = await store.listFundingProgramConcepts("user-one", orgOne);
+  const amendedCandidate = amendedPage.data.find(item => item.id === candidate.id);
+  assert.equal(amendedCandidate.version, 3);
+  assert.equal(amendedCandidate.lifecycle_state, "awaiting_consent");
+  assert.deepEqual(amendedCandidate.source_need_ids, [ownNeed.id, thirdNeed.id].sort());
+  assert.equal(amendedCandidate.approvalSummary.total_originators, 2);
+  assert.equal(amendedCandidate.approvalSummary.approved_originators, 0);
+  assert.equal(amendedCandidate.approvalSummary.pending_originators, 2);
+  assert.equal(amendedCandidate.approvalSummary.source_access_valid, true);
+  const ownerAmendmentsAfterUnanimity = await store.listFundingProgramConceptSourceAmendments("user-one", orgOne, candidate.id);
+  assert.equal(ownerAmendmentsAfterUnanimity.data[0].approvalSummary.unanimous, true);
+  const replacedOriginators = await store.withTenant("user-one", orgOne, "read", client =>
+    client.query("SELECT originator_organization_id FROM funding_program_concept_originators WHERE candidate_owner_organization_id = $1 AND concept_id = $2 ORDER BY originator_organization_id", [orgOne, candidate.id])
+  );
+  assert.deepEqual(replacedOriginators.rows.map(row => row.originator_organization_id), [orgOne, orgThree]);
+
+  const consentSensitiveAmendment = await store.createFundingProgramConceptSourceAmendment(
+    "user-one", orgOne, candidate.id, {
+      expectedVersion: 3,
+      baseSnapshotSha256: amendmentPartnerApproval.revision_snapshot_sha256,
+      sourceNeedIds: [ownNeed.id, partnerNeed.id],
+      reason: "Restore the previous partner source after a separate review of current access authorization."
+    }, "123e4567-e89b-42d3-a456-426614174751"
+  );
+  const consentSensitiveOwnerApproval = await store.recordFundingProgramConceptSourceAmendmentDecision(
+    "user-one", orgOne, candidate.id, consentSensitiveAmendment.id,
+    { snapshotSha256: consentSensitiveAmendment.snapshotSha256, action: "approved" },
+    "123e4567-e89b-42d3-a456-426614174752"
+  );
+  assert.equal(consentSensitiveOwnerApproval.amendment_status, "pending");
+  await store.revokeNeedSharingConsent(
+    "user-two-admin", orgTwo, partnerNeed.id, "consortium",
+    "123e4567-e89b-42d3-a456-426614174753"
+  );
+  const revokedConsentDecision = await store.recordFundingProgramConceptSourceAmendmentDecision(
+    "user-two-admin", orgTwo, candidate.id, consentSensitiveAmendment.id,
+    { snapshotSha256: consentSensitiveAmendment.snapshotSha256, action: "approved" },
+    "123e4567-e89b-42d3-a456-426614174754"
+  );
+  assert.equal(revokedConsentDecision.amendment_status, "superseded");
+  const afterRevocation = await store.listFundingProgramConcepts("user-one", orgOne);
+  const unchangedAfterRevocation = afterRevocation.data.find(item => item.id === candidate.id);
+  assert.equal(unchangedAfterRevocation.version, 3);
+  assert.deepEqual(unchangedAfterRevocation.source_need_ids, [ownNeed.id, thirdNeed.id].sort());
+
+  await assert.rejects(
+    () => store.createFundingProgramConceptSourceAmendment("user-one", orgOne, candidate.id, {
+      expectedVersion: 2,
+      baseSnapshotSha256: revised.snapshot_sha256,
+      sourceNeedIds: [ownNeed.id, partnerNeed.id],
+      reason: "This stale base version must not overwrite the newly amended candidate source set."
+    }, "123e4567-e89b-42d3-a456-426614174755"),
+    error => error.code === "40001" && error.message.includes("candidate_source_amendment_stale_base_version")
+  );
+
   const revisions = await admin.query(
     `SELECT version, snapshot_sha256 FROM funding_program_concept_revisions
       WHERE organization_id = $1 AND concept_id = $2 ORDER BY version`,
     [orgOne, candidate.id]
   );
-  assert.deepEqual(revisions.rows.map(row => row.version), [1, 2]);
+  assert.deepEqual(revisions.rows.map(row => row.version), [1, 2, 3]);
   assert.equal(revisions.rows[0].snapshot_sha256, candidate.snapshot_sha256);
+  assert.equal(revisions.rows[2].snapshot_sha256, amendmentPartnerApproval.revision_snapshot_sha256);
   const revisedAudit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
   assert.ok(revisedAudit.some(event => event.action === "opportunity_candidate.revised"));
+  assert.ok(revisedAudit.some(event => event.action === "opportunity_candidate.source_amendment.proposed"));
+  const supersessionAudit = await store.listAuditEvents("user-two-admin", orgTwo, { limit: 100 });
+  assert.ok(supersessionAudit.some(event => event.action === "opportunity_candidate.source_amendment.superseded"));
 });
 test("independent evaluator ledgers enforce RLS, append-only access, and runtime grants", { skip: !enabled }, async () => {
   const tables = await runtime.query(`
