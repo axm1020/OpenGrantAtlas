@@ -292,7 +292,10 @@ test("builds reviewable opportunity-formation candidates from verified funder an
     id: "partner-1", organizationId: "org-3", name: "Water Systems Delivery",
     operationalStatus: "active", conflictStatus: "declared_none",
     capabilities: ["water treatment", "rural health"], sectors: ["health"], geographies: ["KE"],
-    evidence: [{ sourceUrl: "https://partner.example.org/capability", contentHash: hash, sourceType: "official", reviewStatus: "verified" }]
+    evidence: [
+      { sourceUrl: "https://partner.example.org/capability", contentHash: hash, sourceType: "official", reviewStatus: "verified" },
+      { sourceUrl: "https://partner.example.org/deployments", contentHash: hash, sourceType: "official", reviewStatus: "verified" }
+    ]
   }];
   const result = buildOpportunityFormationCandidates(cluster, signals, partners);
   assert.equal(result.ok, true);
