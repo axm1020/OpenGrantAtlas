@@ -688,6 +688,14 @@ const server = http.createServer(async (req, res) => {
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
         const candidateSourceAmendment = url.pathname.match(/^\/api\/opportunity-candidates\/([0-9a-f-]{36})\/source-amendments$/i);
+        if (candidateSourceAmendment && req.method === "GET") {
+          const page = await postgresStore.listFundingProgramConceptSourceAmendments(
+            principal.subject, organizationId, candidateSourceAmendment[1], {
+              limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100)
+            }
+          );
+          return send(res, 200, { ...page, requestId });
+        }
         if (candidateSourceAmendment && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
