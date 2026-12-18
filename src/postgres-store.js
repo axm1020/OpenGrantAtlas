@@ -1944,12 +1944,28 @@ export class PostgresStore {
           fingerprint, requestId]
       );
       const revision = result.rows[0];
+      if (!revision.replayed) {
+        await appendAuditEvent(client, {
+          organizationId, principalId, action: "opportunity_candidate.revised",
+          resourceType: "funding_program_concept", resourceId: candidateId, requestId,
+          payload: {
+            previousVersion: input.expectedVersion,
+            version: revision.revision_version,
+            snapshotSha256: revision.snapshot_sha256,
+            sourceNeedSetChanged: false,
+            lifecycleState: "awaiting_consent"
+          }
+        });
+      }
       const [candidate, summary] = await Promise.all([
         client.query(
-          `SELECT id, title, concept, source_need_ids, lifecycle_state, version, created_at, updated_at
-             FROM funding_program_concepts
-            WHERE organization_id = $1 AND id = $2`,
-          [organizationId, candidateId]
+          `SELECT c.id, r.title, r.concept_snapshot AS concept, r.source_need_ids,
+                  c.lifecycle_state, r.version, c.created_at, c.updated_at
+             FROM funding_program_concept_revisions r
+             JOIN funding_program_concepts c
+               ON c.organization_id = r.organization_id AND c.id = r.concept_id
+            WHERE r.organization_id = $1 AND r.concept_id = $2 AND r.id = $3`,
+          [organizationId, candidateId, revision.revision_id]
         ),
         client.query(
           "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
@@ -1962,7 +1978,11 @@ export class PostgresStore {
         revisionId: revision.revision_id,
         snapshot_sha256: revision.snapshot_sha256,
         approvalSummary,
-        readyForPartnerOutreach: false,
+        readyForPartnerOutreach: candidate.rows[0].lifecycle_state === "approved"
+          && candidate.rows[0].version === revision.revision_version
+          && approvalSummary.total_originators > 0
+          && approvalSummary.approved_originators === approvalSummary.total_originators
+          && approvalSummary.source_access_valid === true,
         replayed: revision.replayed
       };
     });
