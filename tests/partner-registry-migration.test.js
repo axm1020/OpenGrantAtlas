@@ -220,6 +220,11 @@ test("coalition agreement and execution ledger is dual-party approved, immutable
   assert.match(sql, /CREATE POLICY coalition_milestone_party_insert[\\s\\S]*w.status = 'active'/);
   assert.match(sql, /coalition_outcome_party_insert[\\s\\S]*coalition_execution_evidence_review_events/);
   assert.match(sql, /coalition_outcome_requires_accepted_evidence/);
+  assert.match(sql, /CREATE POLICY coalition_workspace_party_insert/);
+  assert.doesNotMatch(sql, /CREATE POLICY coalition_workspace_owner_insert/);
+  assert.doesNotMatch(sql, /UPDATE coalition_execution_evidence SET review_status/);
+  assert.match(sql, /coalition_outcome_party_insert[\\s\\S]*coalition_execution_evidence_review_events/);
+  assert.match(sql, /coalition_milestone_party_insert[\\s\\S]*w.status = 'active'/);
   assert.match(sql, /coalition_execution_records_are_immutable/);
   for (const table of tables) {
     assert.match(grants, new RegExp("GRANT SELECT, INSERT ON " + table + " TO opengrant_runtime"));
