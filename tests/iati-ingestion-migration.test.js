@@ -27,9 +27,13 @@ test("scheduled IATI ingestion uses durable quota controls and immutable publish
   assert.match(sql, /iati_ingestion_request_results_immutable/);
   assert.match(sql, /min_request_interval_ms integer NOT NULL DEFAULT 1000/);
   assert.match(sql, /page_size integer NOT NULL DEFAULT 250 CHECK \(page_size BETWEEN 1 AND 1000\)/);
-  assert.match(sql, /CREATE ROLE opengrant_ingestion_worker NOLOGIN BYPASSRLS/);
-  assert.match(sql, /CREATE ROLE opengrant_ingestion_admin NOLOGIN BYPASSRLS/);
+  assert.match(sql, /CREATE ROLE opengrant_ingestion_worker NOLOGIN;/);
+  assert.match(sql, /CREATE ROLE opengrant_ingestion_admin NOLOGIN;/);
   assert.match(sql, /GRANT SELECT, INSERT ON iati_ingestion_request_results TO opengrant_ingestion_worker/);
+  assert.match(sql, /CREATE POLICY iati_worker_sources_read ON iati_ingestion_sources/);
+  assert.match(sql, /CREATE POLICY iati_worker_snapshots_insert ON iati_activity_snapshots/);
+  assert.match(sql, /CREATE POLICY iati_admin_sources_access ON iati_ingestion_sources/);
+  assert.doesNotMatch(sql, /BYPASSRLS/);
   assert.match(sql, /GRANT SELECT, INSERT, UPDATE ON iati_ingestion_sources TO opengrant_ingestion_admin/);
   assert.match(sql, /iati_ingestion_facts_are_immutable/);
   assert.match(sql, /GRANT SELECT, INSERT ON iati_activity_snapshots TO opengrant_ingestion_worker/);
