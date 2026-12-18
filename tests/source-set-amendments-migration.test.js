@@ -57,7 +57,7 @@ test("proposal creation derives originators from persisted needs and revalidates
 test("unanimous decisions atomically create a new immutable revision and replace originators", () => {
   assert.match(decisionFunction, /CREATE FUNCTION record_funding_program_concept_source_amendment_decision/);
   assert.match(decisionFunction, /candidate_source_amendment_originator_admin_required/);
-  assert.match(decisionFunction, /candidate_source_amendment_consent_or_evidence_no_longer_active/);
+  assert.match(decisionFunction, /UPDATE funding_program_concept_source_amendments[\s\S]*SET status = ''superseded''/);
   assert.match(decisionFunction, /all_approvers_approved/);
   assert.match(decisionFunction, /required_count := cardinality\(amendment\.proposed_source_organization_ids\)/);
   assert.match(decisionFunction, /approved_count = required_count/);
@@ -68,4 +68,13 @@ test("unanimous decisions atomically create a new immutable revision and replace
   assert.match(decisionFunction, /INSERT INTO funding_program_concept_originators/);
   assert.match(decisionFunction, /status = ''approved''/);
   assert.match(decisionFunction, /status = ''superseded''/);
+});
+
+
+test("context lookup reveals persisted ownership only after current source access checks", () => {
+  assert.match(createFunction, /CREATE FUNCTION get_funding_program_concept_source_amendment_context/);
+  assert.match(createFunction, /candidate_source_amendment_requires_submitted_verified_needs/);
+  assert.match(createFunction, /candidate_source_amendment_consent_or_invitation_required/);
+  assert.match(createFunction, /jsonb_agg\(jsonb_build_object/);
+  assert.match(createFunction, /source_need_organizations jsonb/);
 });
