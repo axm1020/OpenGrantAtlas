@@ -259,27 +259,85 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp 
 DECLARE
   candidate funding_program_concepts%ROWTYPE;
   revision funding_program_concept_revisions%ROWTYPE;
-  approvals record;
+  total_originators integer;
+  approved_originators integer;
+  source_access_valid boolean;
 BEGIN
   SELECT * INTO candidate FROM funding_program_concepts
    WHERE organization_id = NEW.candidate_owner_organization_id AND id = NEW.candidate_id;
   SELECT * INTO revision FROM funding_program_concept_revisions
    WHERE organization_id = NEW.candidate_owner_organization_id
      AND concept_id = NEW.candidate_id AND version = NEW.candidate_version;
-  SELECT * INTO approvals FROM get_funding_program_concept_approval_summary(
-    NEW.candidate_owner_organization_id, NEW.candidate_id, NEW.candidate_version
-  );
+  SELECT count(*)::int,
+         count(*) FILTER (WHERE latest.action = ''approved'')::int
+    INTO total_originators, approved_originators
+    FROM funding_program_concept_originators originator
+    LEFT JOIN LATERAL (
+      SELECT action FROM funding_program_concept_approval_events
+       WHERE candidate_owner_organization_id = NEW.candidate_owner_organization_id
+         AND concept_id = NEW.candidate_id AND version = NEW.candidate_version
+         AND organization_id = originator.originator_organization_id
+       ORDER BY created_at DESC, id DESC LIMIT 1
+    ) latest ON true
+   WHERE originator.candidate_owner_organization_id = NEW.candidate_owner_organization_id
+     AND originator.concept_id = NEW.candidate_id;
+  SELECT EXISTS (
+    SELECT 1 FROM funding_program_concept_revisions r
+     WHERE r.organization_id = NEW.candidate_owner_organization_id
+       AND r.concept_id = NEW.candidate_id AND r.version = NEW.candidate_version
+  ) AND NOT EXISTS (
+    SELECT 1
+      FROM funding_program_concept_revisions r
+      CROSS JOIN LATERAL unnest(r.source_need_ids) AS source_need(source_need_id)
+      LEFT JOIN unfunded_needs n ON n.id = source_need.source_need_id
+     WHERE r.organization_id = NEW.candidate_owner_organization_id
+       AND r.concept_id = NEW.candidate_id AND r.version = NEW.candidate_version
+       AND (
+         n.id IS NULL OR n.status <> ''submitted''
+         OR NOT EXISTS (
+           SELECT 1 FROM need_evidence e
+            WHERE e.organization_id = n.organization_id AND e.need_id = n.id
+              AND e.review_status = ''verified''
+         )
+         OR (
+           n.organization_id <> NEW.candidate_owner_organization_id
+           AND NOT EXISTS (
+             SELECT 1 FROM need_sharing_consent_current consent
+              WHERE consent.source_organization_id = n.organization_id
+                AND consent.need_id = n.id AND consent.action = ''granted''
+                AND consent.expires_at > now()
+                AND (
+                  consent.sharing_scope = ''public''
+                  OR (
+                    consent.sharing_scope = ''consortium''
+                    AND NEW.candidate_owner_organization_id = ANY(consent.audience_organization_ids)
+                    AND EXISTS (
+                      SELECT 1 FROM need_consortium_invitation_current invitation
+                       WHERE invitation.source_organization_id = n.organization_id
+                         AND invitation.need_id = n.id
+                         AND invitation.consent_event_id = consent.consent_event_id
+                         AND invitation.recipient_organization_id = NEW.candidate_owner_organization_id
+                         AND invitation.action = ''accepted''
+                         AND invitation.invitation_expires_at > now()
+                    )
+                  )
+                )
+           )
+         )
+       )
+  ) INTO source_access_valid;
   IF candidate.id IS NULL OR revision.id IS NULL OR candidate.lifecycle_state <> ''approved''
      OR candidate.version <> NEW.candidate_version
      OR revision.snapshot_sha256 <> NEW.candidate_snapshot_sha256
-     OR approvals.total_originators < 1
-     OR approvals.total_originators <> approvals.approved_originators
-     OR approvals.source_access_valid IS DISTINCT FROM true THEN
+     OR total_originators < 1 OR total_originators <> approved_originators
+     OR source_access_valid IS DISTINCT FROM true THEN
     RAISE EXCEPTION ''funder_engagement_candidate_not_currently_approved'' USING ERRCODE = ''55000'';
   END IF;
   RETURN NEW;
 END;
 ';
+ALTER FUNCTION guard_opportunity_funder_engagement_insert() OWNER TO opengrant_concept_governor;
+
 CREATE TRIGGER opportunity_funder_engagement_insert_guard
   BEFORE INSERT ON opportunity_funder_engagements
   FOR EACH ROW EXECUTE FUNCTION guard_opportunity_funder_engagement_insert();
