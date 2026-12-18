@@ -68,7 +68,7 @@ CREATE TABLE iati_ingestion_requests (
   source_id uuid NOT NULL REFERENCES iati_ingestion_sources(id) ON DELETE RESTRICT,
   run_id uuid NOT NULL REFERENCES iati_ingestion_runs(id) ON DELETE RESTRICT,
   requested_at timestamptz NOT NULL DEFAULT now(),
-  gateway_key_id text NOT NULL CHECK (gateway_key_id ~ '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}
+  gateway_key_id text NOT NULL CHECK (gateway_key_id ~ '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$'),
   cursor_start integer NOT NULL CHECK (cursor_start >= 0),
   page_size integer NOT NULL CHECK (page_size BETWEEN 1 AND 1000),
   query_fingerprint text NOT NULL CHECK (query_fingerprint ~ '^[a-f0-9]{64}$'),
