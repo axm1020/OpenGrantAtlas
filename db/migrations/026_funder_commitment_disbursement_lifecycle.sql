@@ -352,6 +352,9 @@ DECLARE
   executed_count integer;
   latest_action text;
 BEGIN
+  SELECT count(DISTINCT actor_organization_id)::int INTO executed_count
+    FROM opportunity_funding_commitment_events
+   WHERE commitment_id = NEW.commitment_id AND action = ''agreement_confirmed'';
   SELECT * INTO commitment FROM opportunity_funding_commitments WHERE id = NEW.commitment_id;
   SELECT * INTO engagement FROM opportunity_funder_engagements WHERE id = commitment.engagement_id;
   IF NOT FOUND OR NEW.actor_organization_id NOT IN (
