@@ -2340,7 +2340,7 @@ export class PostgresStore {
     const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
     return this.withTenant(principalId, organizationId, "administer", async client => {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `partner-scope-proposal:${invitationId}`
+        `opportunity-partner-invitation:${invitationId}`
       ]);
       const prior = await client.query(
         "SELECT p.id, p.request_fingerprint FROM opportunity_partner_scope_proposals p WHERE p.idempotency_key = $1",
@@ -2431,7 +2431,7 @@ export class PostgresStore {
         throw error;
       }
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `partner-scope-proposal:${proposal.invitation_id}`
+        `opportunity-partner-invitation:${proposal.invitation_id}`
       ]);
       const prior = await client.query(
         "SELECT id, request_fingerprint FROM opportunity_partner_scope_proposal_events WHERE idempotency_key = $1",
