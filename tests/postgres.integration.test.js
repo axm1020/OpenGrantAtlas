@@ -1605,26 +1605,8 @@ test("opportunity candidates require version-bound approval from every verified 
 
   const approvedPage = await store.listFundingProgramConcepts("user-one", orgOne);
   const approvedCandidate = approvedPage.data.find(item => item.id === candidate.id);
-  const sourceDiagnostics = await admin.query(
-    `SELECT n.id, n.organization_id, n.status,
-            (SELECT count(*)::int FROM need_evidence e
-              WHERE e.organization_id = n.organization_id AND e.need_id = n.id
-                AND e.review_status = 'verified') AS verified_evidence_count,
-            (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-              'scope', consent.sharing_scope, 'action', consent.action,
-              'audience', consent.audience_organization_ids, 'expiresAt', consent.expires_at
-            )), '[]'::jsonb) FROM need_sharing_consent_current consent
-              WHERE consent.source_organization_id = n.organization_id AND consent.need_id = n.id) AS consents,
-            (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-              'consentEventId', invitation.consent_event_id, 'recipient', invitation.recipient_organization_id,
-              'action', invitation.action, 'expiresAt', invitation.invitation_expires_at
-            )), '[]'::jsonb) FROM need_consortium_invitation_current invitation
-              WHERE invitation.source_organization_id = n.organization_id AND invitation.need_id = n.id) AS invitations
-       FROM unfunded_needs n WHERE n.id = ANY($1::uuid[]) ORDER BY n.id`,
-    [candidate.source_need_ids]
-  );
   assert.equal(approvedCandidate.readyForPartnerOutreach, true,
-    JSON.stringify({ summary: approvedCandidate.approvalSummary, sources: sourceDiagnostics.rows }));
+    JSON.stringify(approvedCandidate.approvalSummary));
   assert.equal(approvedCandidate.lifecycle_state, "approved");
   assert.equal(approvedCandidate.approvalSummary.approved_originators, 2);
   assert.equal(approvedCandidate.approvalSummary.source_access_valid, true);
