@@ -201,7 +201,11 @@ test("funding signal candidates are curator-governed and only current verified p
   assert.match(sql, /opportunity_signal_candidate_review_is_immutable/);
   assert.match(sql, /opportunity_signals_one_current_field_idx/);
   assert.match(sql, /opportunity_signals_verified_public_read/);
-  assert.match(sql, /request_fingerprint ~ '\^\[a-f0-9\]\{64\}\
+  assert.ok(sql.includes("request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^[a-f0-9]{64}$')"));
+  assert.ok(sql.includes("source_url text NOT NULL CHECK (source_url ~ '^https://')"));
+  assert.ok(sql.includes("FOREIGN KEY (opportunity_id, candidate_id, source_snapshot_id)"));
+  assert.match(sql, /opportunity_signal_candidate_snapshot_guard/);
+  assert.match(sql, /opportunity_signal_verified_insert_guard/);
   const maintenance = await readFile(resolve("db/bootstrap/maintenance-role.sql"), "utf8");
   assert.match(maintenance, /GRANT INSERT ON opportunity_signal_candidates TO opengrant_maintenance/);
   const reviewer = await readFile(resolve("db/bootstrap/reviewer-role.sql"), "utf8");
