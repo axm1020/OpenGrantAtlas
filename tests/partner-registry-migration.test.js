@@ -149,6 +149,11 @@ test("candidate-bound partner invitations enforce bilateral, tenant-scoped, immu
   assert.match(sql, /opportunity_partner_invitations_party_read/);
   assert.match(sql, /opportunity_partner_invitation_event_guard/);
   assert.match(sql, /partner_invitation_conflict_declaration_required/);
+  assert.match(sql, /partner_invitation_recipient_conflict_review_required/);
+  assert.match(sql, /partner_invitation_originator_conflict_review_required/);
+  assert.match(sql, /m.role IN \(''owner'',''admin''\)/);
+  assert.match(sql, /latest_action IS DISTINCT FROM ''sent''/);
+  assert.match(sql, /candidate_state IS DISTINCT FROM ''approved''/);
   assert.match(sql, /partner_invitation_candidate_source_access_stale/);
   assert.match(sql, /partner_invitation_partner_profile_stale/);
   assert.match(sql, /opportunity_partner_invitations_immutable/);
