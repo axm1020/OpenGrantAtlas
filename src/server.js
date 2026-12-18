@@ -4,6 +4,7 @@ import { handleCatalogueRead } from "./api/domains/catalogue/handlers.js";
 import { handleMatchingRequest } from "./api/domains/matching/handlers.js";
 import { handleOpportunitySignals } from "./api/domains/opportunities/handlers.js";
 import { handleComplianceAssessment } from "./api/domains/compliance/handlers.js";
+import { handleNeedEvidenceReview } from "./api/domains/needs/handlers.js";
 import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -292,39 +293,7 @@ const server = http.createServer(async (req, res) => {
       if (await handleCatalogueRead({ req, res, url, requestId, storageDriver, postgresStore, store, queryOpportunities })) return;
       if (await handleOpportunitySignals({ req, res, url, requestId, postgresStore, listOpportunitySignals })) return;
       if (await handleComplianceAssessment({ req, res, url, requestId, readJson, assessGrantCompliance })) return;
-      if (url.pathname === "/api/need-evidence/review-queue" || /^\/api\/need-evidence\/[0-9a-f-]{36}\/review$/i.test(url.pathname)) {
-        if (!sourceReviewPool) return send(res, 503, { error: "curator_storage_not_configured", requestId });
-        const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
-        if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
-        if (!isSourceReviewer(principal.subject, sourceReviewerSubjects)) return send(res, 403, { error: "source_reviewer_access_required", requestId });
-        if (url.pathname === "/api/need-evidence/review-queue" && req.method === "GET") {
-          const page = await listNeedEvidenceReviewQueue(sourceReviewPool, {
-            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
-          });
-          return send(res, 200, { ...page, requestId });
-        }
-        const reviewMatch = url.pathname.match(/^\/api\/need-evidence\/([0-9a-f-]{36})\/review$/i);
-        if (reviewMatch && req.method === "PATCH") {
-          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const body = await readJson(req, 8_192);
-          if (!body || typeof body !== "object" || Array.isArray(body)
-            || !["verified","disputed","rejected"].includes(body.decision)
-            || typeof body.note !== "string" || !body.note.trim() || body.note.length > 2000) {
-            return send(res, 422, { error: "invalid_need_evidence_review", requestId });
-          }
-          const data = await decideNeedEvidence(sourceReviewPool, {
-            evidenceId: reviewMatch[1], reviewer: principal.subject,
-            decision: body.decision, note: body.note, idempotencyKey
-          });
-          return send(res, 200, { data, requestId });
-        }
-        return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, PATCH" });
-      }
+      if (await handleNeedEvidenceReview({ req, res, url, requestId, sourceReviewPool, verifyAccessToken, sourceReviewerSubjects, authenticateBearer, isSourceReviewer, queryInteger, readJson, listNeedEvidenceReviewQueue, decideNeedEvidence })) return;
       if (await handleMatchingRequest({ req, res, url, requestId, readJson, validateProject, listCatalogue, scoreOpportunity })) return;
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
