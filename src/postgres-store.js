@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import { createHash, randomUUID } from "node:crypto";
 import { normalizeDateFilter } from "./query.js";
+import { attachFunderLifecycle } from "./funder-lifecycle-store.js";
 
 
 function canonicalJson(value) {
@@ -3212,3 +3213,5 @@ export class PostgresStore {
     });
   }
 }
+
+attachFunderLifecycle(PostgresStore);
