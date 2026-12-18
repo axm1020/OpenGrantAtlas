@@ -70,3 +70,32 @@ test("wrong methods and unrelated candidate paths fall through", async () => {
     assert.equal(await handleOpportunityCandidateLifecycle({ ...context, req: request(methodPath[0], methodPath[1]), res: response(), url, postgresStore: {} }), false);
   }
 });
+
+
+test("candidate revision enforces optimistic version and bounded concept snapshot", async () => {
+  const url = new URL("http://local/api/opportunity-candidates/" + candidateId + "/revisions");
+  context.body = { expectedVersion: 3, title: "Revised community water access", concept: { summary: "A revised coordinated intervention" } };
+  const store = { async reviseFundingProgramConcept(...args) { this.args = args; return { id: candidateId, replayed: false }; } };
+  const res = response();
+  await handleOpportunityCandidateLifecycle({ ...context, req: request("POST", url.pathname), res, url, postgresStore: store });
+  assert.equal(context.bodyLimit, 64000); assert.equal(res.status, 201);
+  assert.deepEqual(store.args, ["principal-1", "org-1", candidateId, {
+    expectedVersion: 3, title: "Revised community water access", concept: context.body.concept
+  }, key, "req-1"]);
+});
+
+test("candidate approval records owner, version and immutable snapshot digest", async () => {
+  const url = new URL("http://local/api/opportunity-candidates/" + candidateId + "/approvals");
+  context.body = {
+    candidateOwnerOrganizationId: "623e4567-e89b-42d3-a456-426614174000",
+    version: 4, snapshotSha256: "c".repeat(64), action: "approved"
+  };
+  const store = { async recordFundingProgramConceptApproval(...args) { this.args = args; return { id: candidateId, replayed: false }; } };
+  const res = response();
+  await handleOpportunityCandidateLifecycle({ ...context, req: request("POST", url.pathname), res, url, postgresStore: store });
+  assert.equal(context.bodyLimit, 4096); assert.equal(res.status, 201);
+  assert.deepEqual(store.args, ["principal-1", "org-1", {
+    candidateOwnerOrganizationId: context.body.candidateOwnerOrganizationId,
+    conceptId: candidateId, version: 4, snapshotSha256: "c".repeat(64), action: "approved"
+  }, key, "req-1"]);
+});
