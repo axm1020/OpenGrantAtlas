@@ -7,7 +7,7 @@ const context = {
   requestId: "req-project", principal: { subject: "project-user" }, organizationId: "tenant-project",
   queryInteger: (value, fallback, min, max) => value === null ? fallback : Math.min(max, Math.max(min, Number(value))),
   readJson: async (_req, limit) => { context.bodyLimit = limit; return context.body; },
-  validateProject: body => body?.valid ? { ok: true, value: { name: body.name, evidence: body.evidence ?? [] } } : { ok: false, errors: ["project_name_required"] },
+  validateProject: body => Array.isArray(body?.evidence) ? { ok: true, value: { evidence: body.evidence } } : body?.valid ? { ok: true, value: { name: body.name, evidence: body.evidence ?? [] } } : { ok: false, errors: ["project_name_required"] },
   scoreOpportunity: (project, opportunity) => ({ score: opportunity.score, project: project.name })
 };
 function response() { return { status: 0, body: null, writeHead(s) { this.status = s; }, end(b) { this.body = JSON.parse(b); } }; }
