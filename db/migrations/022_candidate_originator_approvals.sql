@@ -232,6 +232,12 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION ''candidate_revision_snapshot_mismatch'' USING ERRCODE = ''55000'';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM funding_program_concept_originators o
+    WHERE o.candidate_owner_organization_id = target_owner_organization_id
+      AND o.concept_id = target_concept_id AND o.originator_organization_id = current_org) THEN
+    RAISE EXCEPTION ''organization_is_not_a_candidate_originator'' USING ERRCODE = ''42501'';
+  END IF;
+
   IF target_action = ''approved'' AND EXISTS (
     SELECT 1
       FROM unnest(revision.source_need_ids) AS source_need(source_need_id)
@@ -270,12 +276,6 @@ BEGIN
   ) THEN
     RAISE EXCEPTION ''candidate_source_consent_or_evidence_no_longer_active'' USING ERRCODE = ''55000'';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM funding_program_concept_originators o
-    WHERE o.candidate_owner_organization_id = target_owner_organization_id
-      AND o.concept_id = target_concept_id AND o.originator_organization_id = current_org) THEN
-    RAISE EXCEPTION ''organization_is_not_a_candidate_originator'' USING ERRCODE = ''42501'';
-  END IF;
-
   SELECT latest.action INTO current_approval_action
     FROM (
       SELECT action FROM funding_program_concept_approval_events
