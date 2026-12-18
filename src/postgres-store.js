@@ -1927,6 +1927,7 @@ export class PostgresStore {
           total_originators: candidate.total_originators,
           approved_originators: candidate.approved_originators,
           pending_originators: candidate.pending_originators,
+          source_access_valid: candidate.source_access_valid,
           approvals: candidate.approvals
         },
         readyForPartnerOutreach: candidate.total_originators > 0
