@@ -112,6 +112,8 @@ DECLARE
   candidate_state text;
   candidate_version integer;
   approval_state record;
+  partner_conflict_status text;
+  owner_conflict_status text;
   previous_org text;
   previous_actor text;
   current_org uuid;
@@ -150,6 +152,16 @@ BEGIN
       RAISE EXCEPTION ''partner_invitation_conflict_declaration_required'' USING ERRCODE = ''22023'';
     END IF;
     IF NEW.action = ''accepted'' THEN
+      SELECT disposition INTO partner_conflict_status
+        FROM partner_conflict_disclosure_events
+       WHERE organization_id = invitation.partner_organization_id
+         AND counterparty_organization_id = invitation.candidate_owner_organization_id
+         AND (valid_until IS NULL OR valid_until > now())
+       ORDER BY created_at DESC, id DESC LIMIT 1;
+      IF partner_conflict_status IN (''declared'', ''recused'')
+         OR (partner_conflict_status = ''mitigated'' AND NEW.response_snapshot->>''conflictStatus'' <> ''mitigated'') THEN
+        RAISE EXCEPTION ''partner_invitation_recipient_conflict_review_required'' USING ERRCODE = ''55000'';
+      END IF;
       IF NOT EXISTS (SELECT 1 FROM partner_directory_public p
         WHERE p.organization_id = invitation.partner_organization_id
           AND p.verification_status = ''verified''
@@ -170,8 +182,18 @@ BEGIN
       SELECT * INTO approval_state FROM get_funding_program_concept_approval_summary(
         invitation.candidate_owner_organization_id, invitation.candidate_id, invitation.candidate_version
       );
+      SELECT disposition INTO owner_conflict_status
+        FROM partner_conflict_disclosure_events
+       WHERE organization_id = invitation.candidate_owner_organization_id
+         AND counterparty_organization_id = invitation.partner_organization_id
+         AND (valid_until IS NULL OR valid_until > now())
+       ORDER BY created_at DESC, id DESC LIMIT 1;
       PERFORM set_config(''app.organization_id'', COALESCE(previous_org, ''''), true);
       PERFORM set_config(''app.principal_id'', COALESCE(previous_actor, ''''), true);
+      IF owner_conflict_status IN (''declared'', ''recused'')
+         OR (owner_conflict_status = ''mitigated'' AND invitation.due_diligence_snapshot->>''conflictReview'' <> ''mitigated'') THEN
+        RAISE EXCEPTION ''partner_invitation_originator_conflict_review_required'' USING ERRCODE = ''55000'';
+      END IF;
       IF approval_state.total_originators < 1
          OR approval_state.total_originators <> approval_state.approved_originators
          OR approval_state.source_access_valid IS DISTINCT FROM true THEN
