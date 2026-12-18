@@ -2654,15 +2654,16 @@ export class PostgresStore {
                SELECT action FROM opportunity_partner_invitation_events
                 WHERE invitation_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1
              ) latest ON true
-            WHERE i.id = $1`,
-          [input.invitationId]
+            WHERE i.id = $1 AND (i.candidate_owner_organization_id = $2 OR i.partner_organization_id = $2)`,
+          [input.invitationId, organizationId]
         )
       ]);
       const context = proposalContext.rows[0];
       if (!context || !invitation || invitation.latest_action !== "confirmed"
         || context.latest_invitation_action !== "confirmed"
-        || new Date(context.expires_at).getTime() <= Date.now()) {
-        const error = new Error("partner_invitation_not_found_or_expired");
+        || new Date(context.expires_at).getTime() <= Date.now()
+        || organizationId !== context.candidate_owner_organization_id) {
+        const error = new Error("partner_invitation_not_found_or_expired_or_originator_only");
         error.code = "OPPORTUNITY_PARTNER_INVITATION_NOT_FOUND";
         throw error;
       }
@@ -2690,8 +2691,8 @@ export class PostgresStore {
         ]);
       }
       const state = candidateState.rows[0];
-      if (!state || state.lifecycle_state !== "approved" || state.version !== invitation.candidate_version
-        || state.snapshot_sha256 !== invitation.candidate_snapshot_sha256
+      if (!state || state.lifecycle_state !== "approved" || state.version !== context.candidate_version
+        || state.snapshot_sha256 !== context.candidate_snapshot_sha256
         || state.total_originators < 1 || state.total_originators !== state.approved_originators
         || state.source_access_valid !== true) {
         const error = new Error("coalition_agreement_candidate_approval_or_source_access_stale");
