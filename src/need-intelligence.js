@@ -389,13 +389,15 @@ export const needIntelligenceLimits = Object.freeze({
 
 
 function verifiedPartnerEvidence(evidence) {
-  if (!Array.isArray(evidence) || evidence.length === 0) return [];
+  if (!Array.isArray(evidence) || evidence.length === 0 || evidence.length > 50) return [];
   return evidence.filter(item => {
     if (!isRecord(item) || item.reviewStatus !== "verified" || !SHA256.test(item.contentHash || "")
       || !["official", "research", "first_party"].includes(item.sourceType)) return false;
     try {
       const url = new URL(item.sourceUrl);
-      return url.protocol === "https:" && !url.username && !url.password;
+      const observedAtValid = item.observedAt == null
+        || (typeof item.observedAt === "string" && Number.isFinite(Date.parse(item.observedAt)));
+      return url.protocol === "https:" && !url.username && !url.password && observedAtValid;
     } catch {
       return false;
     }
@@ -432,7 +434,10 @@ export function rankDeliveryPartners(cluster, partners) {
       || typeof partner.organizationId !== "string" || !partner.organizationId
       || typeof partner.name !== "string" || cleanText(partner.name).length < 2
       || !Array.isArray(partner.capabilities) || !Array.isArray(partner.sectors)
-      || !Array.isArray(partner.geographies)) {
+      || !Array.isArray(partner.geographies)
+      || partner.capabilities.length > MAX_TAGS || partner.sectors.length > MAX_TAGS
+      || partner.geographies.length > MAX_GEOGRAPHIES || partner.id.length > 128
+      || partner.organizationId.length > 128 || cleanText(partner.name).length > 180) {
       excluded.push({ partnerId: isRecord(partner) && typeof partner.id === "string" ? partner.id : null, reason: "invalid_partner_profile" });
       continue;
     }
