@@ -906,7 +906,7 @@ paths:
       tags: [Opportunity Candidates]
       operationId: recordOpportunityCandidateOriginatorApproval
       summary: Approve or revoke the exact candidate revision as an originating organization
-      description: The authenticated organization must be a recorded originator and its principal must be an owner or admin. Approval is bound to the immutable revision hash. Partner outreach must remain blocked until every originator has an active approval for the same revision.
+      description: The authenticated organization must be a recorded originator and its principal must be an owner or admin. Approval is bound to the immutable revision hash. Partner outreach remains blocked until every originator has an active approval and all source consent and evidence remain valid.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
@@ -922,8 +922,17 @@ paths:
               properties:
                 candidateOwnerOrganizationId: { type: string, format: uuid }
                 version: { type: integer, minimum: 1 }
-                snapshotSha256: { type: string, pattern: '^[a-f0-9]{64}    get:
-      tags: [Needs]
+                snapshotSha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+                action: { type: string, enum: [approved, revoked] }
+      responses:
+        '201': { description: Immutable originator decision recorded. }
+        '200': { description: Idempotent replay. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: The caller is not an owner/admin of a recorded originator organization. }
+        '409': { description: Candidate revision conflict, stale snapshot, source consent/evidence invalid, duplicate decision, or invalid revocation. }
+  /api/needs:
+
       operationId: listUnfundedNeeds
       summary: List the authenticated organization's own unfunded needs
       description: Need submissions are always private. Explicit, expiring owner/admin consent is recorded separately; cross-tenant discovery remains disabled until invitations and privacy-preserving aggregation are implemented.
