@@ -203,14 +203,20 @@ test("does not reuse validators after an opportunity source URL changes", async 
 
 test("classifies transient source network failures as unreachable, not policy blocked", async () => {
   let updateParams;
-  const pool = {
+  const client = {
     async query(sql, params = []) {
-      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-network", source_url: "https://funding.example.org" }] };
-      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
       if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
       return { rows: [] };
     },
-    async connect() { throw new Error("unused"); }
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-network", source_url: "https://funding.example.org" }] };
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
   };
   const result = await verifyDueSources(pool, {
     fetcher: async () => { throw Object.assign(new Error("connect ECONNRESET"), { code: "ECONNRESET" }); }
@@ -222,13 +228,20 @@ test("classifies transient source network failures as unreachable, not policy bl
 
 test("classifies rejected private-address destinations as blocked", async () => {
   let updateParams;
-  const pool = {
+  const client = {
     async query(sql, params = []) {
-      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-private", source_url: "https://funding.example.org" }] };
-      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
       if (sql.includes("UPDATE opportunities")) { updateParams = params; return { rows: [] }; }
       return { rows: [] };
-    }
+    },
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-private", source_url: "https://funding.example.org" }] };
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
   };
   const result = await verifyDueSources(pool, {
     fetcher: async () => { throw new Error("source_host_resolves_to_non_public_address"); }
@@ -372,8 +385,8 @@ test("discards an out-of-order source response after a newer immutable snapshot 
   const client = {
     async query(sql, params = []) {
       calls.push({ sql, params });
-      if (sql.includes("SELECT captured_at FROM opportunity_snapshots")) {
-        return { rows: [{ captured_at: new Date(Date.now() + 60_000).toISOString() }] };
+      if (sql.includes("snapshot.captured_at")) {
+        return { rows: [{ last_source_check_at: null, captured_at: new Date(Date.now() + 60_000).toISOString() }] };
       }
       return { rows: [] };
     },
