@@ -1766,7 +1766,7 @@ paths:
       responses:
         '201': { description: Immutable engagement event recorded. }
         '200': { description: Idempotent replay. }
-        '409': { description: Engagement is closed, withdrawn, or transition preconditions fail. }
+        '409': { description: 'Engagement is closed, withdrawn, or transition preconditions fail.' }
   /api/funding-commitments:
     get:
       tags: [Funding Lifecycle]
@@ -1830,7 +1830,7 @@ paths:
       responses:
         '201': { description: Immutable commitment event recorded. }
         '200': { description: Idempotent replay. }
-        '409': { description: Invalid acceptance, agreement confirmation, or cancellation transition. }
+        '409': { description: 'Invalid acceptance, agreement confirmation, or cancellation transition.' }
   /api/funding-commitments/{commitmentId}/disbursements:
     get:
       tags: [Funding Lifecycle]
@@ -1895,7 +1895,7 @@ paths:
       responses:
         '201': { description: Immutable disbursement event recorded. }
         '200': { description: Idempotent replay. }
-        '409': { description: Invalid payment, reversal, or cancellation transition. }
+        '409': { description: 'Invalid payment, reversal, or cancellation transition.' }
 
         '503': { $ref: '#/components/responses/Unavailable' }
 components:
