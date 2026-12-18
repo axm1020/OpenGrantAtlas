@@ -23,7 +23,7 @@ function code(value) {
 function date(value) {
   const item = Array.isArray(value) ? value[0] : value;
   const raw = typeof item === "string" ? item : item?.["@iso-date"] ?? item?.["iso-date"] ?? "";
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
   const parsed = new Date(`${raw}T00:00:00.000Z`);
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw ? null : raw;
 }
