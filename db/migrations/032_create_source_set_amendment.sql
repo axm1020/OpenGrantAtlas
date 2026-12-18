@@ -242,9 +242,9 @@ BEGIN
      (SELECT array_agg(source_id ORDER BY source_id) FROM unnest(candidate.source_need_ids) AS candidate_ids(source_id)) THEN
     RAISE EXCEPTION ''candidate_source_amendment_base_snapshot_mismatch'' USING ERRCODE = ''55000'';
   END IF;
-  IF (SELECT array_agg(source_id ORDER BY source_id) FROM unnest(current_revision.source_need_ids) source_id)
+  IF (SELECT array_agg(source_id ORDER BY source_id) FROM unnest(current_revision.source_need_ids) AS current_ids(source_id))
      IS NOT DISTINCT FROM
-     (SELECT array_agg(source_id ORDER BY source_id) FROM unnest(proposed_source_need_ids) source_id) THEN
+     (SELECT array_agg(source_id ORDER BY source_id) FROM unnest(proposed_source_need_ids) AS proposed_ids(source_id)) THEN
     RAISE EXCEPTION ''candidate_source_amendment_no_source_change'' USING ERRCODE = ''22023'';
   END IF;
 
