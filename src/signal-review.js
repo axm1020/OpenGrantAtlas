@@ -309,6 +309,7 @@ export async function listOpportunitySignalReviewHistory(pool, candidateId, { li
             event.normalized_value, event.note, event.idempotency_key,
             event.request_fingerprint, event.created_at,
             candidate.field, candidate.candidate_value, candidate.evidence_excerpt,
+            candidate.extraction_method, candidate.extraction_version, candidate.source_text_sha256,
             snapshot.source_url, snapshot.content_hash, snapshot.captured_at
        FROM opportunity_signal_review_events event
        JOIN opportunity_signal_candidates candidate
