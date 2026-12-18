@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { normalizeDateFilter } from "./query.js";
 import { attachFunderLifecycle } from "./funder-lifecycle-store.js";
 import { createEvaluatorAppointmentSnapshot, createIndependentVerificationRecord } from "./independent-outcome-verification.js";
+import { createSourceSetAmendmentSnapshot, summarizeSourceSetAmendmentApprovals } from "./source-set-amendments.js";
 
 
 function canonicalJson(value) {
@@ -1987,6 +1988,145 @@ export class PostgresStore {
           && approvalSummary.source_access_valid === true,
         replayed: revision.replayed
       };
+    });
+  }
+
+
+  async createFundingProgramConceptSourceAmendment(principalId, organizationId, candidateId, input, idempotencyKey, requestId = null) {
+    assertUuid(candidateId, "candidate");
+    assertUuid(idempotencyKey, "idempotency key");
+    if (!input || typeof input !== "object" || Array.isArray(input)
+      || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1
+      || typeof input.baseSnapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(input.baseSnapshotSha256)
+      || !Array.isArray(input.sourceNeedIds) || input.sourceNeedIds.length < 2 || input.sourceNeedIds.length > 30
+      || typeof input.reason !== "string" || input.reason.trim().length < 20 || input.reason.trim().length > 2000) {
+      throw new TypeError("A base revision, 2 to 30 source needs, and a 20 to 2,000 character reason are required");
+    }
+    const sourceNeedIds = input.sourceNeedIds.map(id => {
+      assertUuid(id, "source need");
+      return id.toLowerCase();
+    }).sort();
+    if (new Set(sourceNeedIds).size !== sourceNeedIds.length) throw new TypeError("Source need IDs must be unique");
+    const reason = input.reason.normalize("NFKC").trim();
+    const request = {
+      candidateId, expectedVersion: input.expectedVersion,
+      baseSnapshotSha256: input.baseSnapshotSha256,
+      sourceNeedIds, reason
+    };
+    return this.withTenant(principalId, organizationId, "write", async client => {
+      const context = await client.query(
+        "SELECT * FROM get_funding_program_concept_source_amendment_context($1,$2,$3,$4,$5::uuid[])",
+        [organizationId, candidateId, input.expectedVersion, input.baseSnapshotSha256, sourceNeedIds]
+      );
+      if (!context.rows[0]) {
+        const error = new Error("candidate_source_amendment_base_not_found");
+        error.code = "CANDIDATE_SOURCE_AMENDMENT_BASE_NOT_FOUND";
+        throw error;
+      }
+      const base = context.rows[0];
+      const amendment = createSourceSetAmendmentSnapshot({
+        expectedVersion: input.expectedVersion,
+        baseSnapshotSha256: input.baseSnapshotSha256,
+        sourceNeedIds,
+        reason
+      }, {
+        conceptId: candidateId,
+        version: base.current_version,
+        snapshotSha256: base.current_snapshot_sha256,
+        title: base.current_title,
+        concept: base.current_concept_snapshot,
+        sourceNeedIds: base.current_source_need_ids,
+        persistedSourceNeedOrganizations: base.source_need_organizations
+      });
+      const fingerprint = createHash("sha256").update(canonicalJson({
+        ...request,
+        snapshotSha256: amendment.snapshotSha256,
+        revisionSnapshotSha256: amendment.revisionSnapshotSha256
+      })).digest("hex");
+      const result = await client.query(
+        "SELECT * FROM create_funding_program_concept_source_amendment($1,$2,$3,$4,$5::uuid[],$6,$7,$8,$9,$10,$11)",
+        [organizationId, candidateId, input.expectedVersion, input.baseSnapshotSha256,
+          sourceNeedIds, reason, amendment.snapshotSha256, amendment.revisionSnapshotSha256,
+          idempotencyKey, fingerprint, requestId]
+      );
+      const saved = result.rows[0];
+      if (!saved.replayed) {
+        await appendAuditEvent(client, {
+          organizationId, principalId, action: "opportunity_candidate.source_amendment.proposed",
+          resourceType: "funding_program_concept_source_amendment",
+          resourceId: saved.amendment_id, requestId,
+          payload: {
+            candidateId, baseVersion: input.expectedVersion,
+            proposedSourceNeedCount: sourceNeedIds.length,
+            proposedOriginatorCount: amendment.requiredApproverOrganizationIds.length,
+            addedNeedIds: amendment.addedNeedIds,
+            removedNeedIds: amendment.removedNeedIds,
+            addedOriginatorIds: amendment.addedOriginatorIds,
+            removedOriginatorIds: amendment.removedOriginatorIds,
+            snapshotSha256: saved.snapshot_sha256,
+            revisionSnapshotSha256: saved.revision_snapshot_sha256
+          }
+        });
+      }
+      const approvalSummary = summarizeSourceSetAmendmentApprovals({
+        snapshotSha256: saved.snapshot_sha256,
+        requiredApproverOrganizationIds: saved.proposed_source_organization_ids
+      }, []);
+      return {
+        id: saved.amendment_id,
+        candidateId,
+        baseVersion: input.expectedVersion,
+        baseSnapshotSha256: input.baseSnapshotSha256,
+        sourceNeedIds,
+        sourceOrganizationIds: saved.proposed_source_organization_ids,
+        reason,
+        snapshotSha256: saved.snapshot_sha256,
+        revisionSnapshotSha256: saved.revision_snapshot_sha256,
+        status: saved.amendment_status,
+        addedNeedIds: amendment.addedNeedIds,
+        removedNeedIds: amendment.removedNeedIds,
+        addedOriginatorIds: amendment.addedOriginatorIds,
+        removedOriginatorIds: amendment.removedOriginatorIds,
+        approvalSummary,
+        replayed: saved.replayed
+      };
+    });
+  }
+
+  async recordFundingProgramConceptSourceAmendmentDecision(principalId, organizationId, amendmentId, input, idempotencyKey, requestId = null) {
+    assertUuid(amendmentId, "source amendment");
+    assertUuid(idempotencyKey, "idempotency key");
+    if (!input || typeof input !== "object" || Array.isArray(input)
+      || typeof input.snapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(input.snapshotSha256)
+      || !["approved", "rejected", "revoked"].includes(input.action)) {
+      throw new TypeError("A proposal snapshot hash and supported decision are required");
+    }
+    const fingerprint = createHash("sha256").update(canonicalJson({
+      amendmentId, snapshotSha256: input.snapshotSha256, action: input.action
+    })).digest("hex");
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        "SELECT * FROM record_funding_program_concept_source_amendment_decision($1,$2,$3,$4,$5,$6)",
+        [amendmentId, input.snapshotSha256, input.action, idempotencyKey, fingerprint, requestId]
+      );
+      const decision = result.rows[0];
+      if (!decision.replayed && decision.event_id) {
+        await appendAuditEvent(client, {
+          organizationId, principalId,
+          action: "opportunity_candidate.source_amendment." + input.action,
+          resourceType: "funding_program_concept_source_amendment",
+          resourceId: amendmentId, requestId,
+          payload: {
+            amendmentId, snapshotSha256: input.snapshotSha256,
+            eventId: decision.event_id, status: decision.amendment_status,
+            allApproversApproved: decision.all_approvers_approved,
+            revisionId: decision.revision_id,
+            revisionVersion: decision.revision_version,
+            revisionSnapshotSha256: decision.revision_snapshot_sha256
+          }
+        });
+      }
+      return decision;
     });
   }
 
