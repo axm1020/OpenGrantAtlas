@@ -120,3 +120,9 @@ The HTTP process does not implicitly trust `X-Forwarded-For`. `TRUSTED_PROXY_IPS
 The source monitor stores a normalized-text SHA-256 fingerprint and a bounded set of deterministic candidate signals alongside each immutable HTTP snapshot. The current extractor recognizes selected date, funding amount, programme status, and applicant-eligibility patterns. Each candidate includes a short source excerpt, extraction method, and an explicit human-review requirement.
 
 This is triage assistance, not semantic understanding or factual verification. Candidates do not update opportunity amounts, deadlines, eligibility, programme status, or verification labels. Unsupported content is not parsed. The extractor is bounded to 1 MB of input and 20 candidates per snapshot; source snapshots remain untrusted data and must be inspected by an authorized curator.
+
+## Evidence-backed opportunity formation
+
+`buildOpportunityFormationCandidates` composes a multi-organization candidate cluster with current verified funder signals and the separately evidence-ranked delivery-partner list. It validates unique stable signal IDs, preserves funder source provenance and partner evidence references, and produces stable candidate IDs derived from the cluster members and funder signal. Funder alignment and partner capability are shown as separate components; the combined readiness score remains null when no qualifying partner evidence exists.
+
+The lifecycle is deliberately non-committal: `candidate_for_human_review`, `not_funded`, `funderEngagement: not_contacted`, and `partnerEngagement: not_contacted`. Every candidate carries explicit legal, programme freshness, budget, partner due-diligence, and consent review gates. This pure domain function does not contact external parties, grant eligibility, imply funding availability, or substitute for the tenant-scoped partner registry and invitation workflow.
