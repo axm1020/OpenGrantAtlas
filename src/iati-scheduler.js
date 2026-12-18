@@ -21,7 +21,10 @@ function fingerprintSecret(value) {
   // This is keyed pseudonymization for quota aggregation, not password storage.
   // The input is a high-entropy gateway API credential; HMAC-SHA-256 prevents
   // offline guessing without the separately managed 256-bit pepper.
-  // lgtm[js/insufficient-password-hash]
+  // CodeQL classifies all password-like inputs as password storage, but this
+  // value is a keyed quota pseudonym and is never used for authentication.
+  // codeql[js/insufficient-password-hash]
+
   return createHmac("sha256", pepper).update(value).digest("hex");
 }
 
