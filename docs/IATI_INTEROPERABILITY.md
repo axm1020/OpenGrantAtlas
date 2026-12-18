@@ -16,6 +16,13 @@ OpenGrantAtlas can consume structured IATI activity records as a separate eviden
 
 Invalid or incomplete transaction rows are excluded rather than silently repaired. Unknown transaction types are not coerced into a financing stage. Source values are preserved as reported; this adapter does not translate, infer, or verify them.
 
+The scheduled connector is implemented in `src/iati-datastore-client.js` and `src/iati-scheduler.js`. It uses the IATI Datastore v3 activity endpoint with the structured `iati_json` response, the required API subscription header, bounded pagination, fixed-host requests, retry handling, and no user-supplied URL fetches. The worker persists immutable raw snapshots, normalized activity facts, and separate commitment/disbursement/expenditure transaction rows. Content hashes deduplicate unchanged publisher records while preserving later revisions.
+
+The scheduler uses a durable source registry, lease-based worker claims, run history, request logs, resumable page offsets, per-source minimum request spacing, and a rolling seven-day request budget. Defaults are intentionally aligned with the IATI Exploratory subscription: one request every 12 seconds and no more than 100 calls in seven days. Page size is capped at 1,000. A Full Access subscription can be configured with a higher weekly limit after IATI approval.
+
+The connector is code-complete but not live until deployment supplies an IATI API key, worker/admin database credentials, and at least one active source definition. No key is stored in the repository or in the source registry.
+
+
 ## Data-quality and trust rules
 
 1. Treat IATI records as publisher-reported, not independently verified facts.
@@ -29,11 +36,11 @@ Invalid or incomplete transaction rows are excluded rather than silently repaire
 
 ## Next integration gates
 
-- Add a scheduled, rate-limited IATI Registry/Data Store connector with publisher-level provenance and source freshness.
-- Persist raw activity snapshots and normalized transaction facts in a dedicated funding-flow schema.
-- Add currency-aware aggregation with source-date FX evidence and revision handling.
+- Add currency-aware aggregation with source-date FX evidence and revision handling; never silently convert or sum mixed currencies.
 - Build human-reviewable need-to-activity relationship candidates; require originator review before marking any need as covered.
+- Add publisher registry synchronization, broader global funding sources, source taxonomy governance, and freshness dashboards.
 - Add a TOSSD adapter only after its code lists and semantics are mapped independently; do not force incompatible records into IATI fields.
+- Run the scheduler in production only after API subscription, worker/admin database roles, secret storage, alerting, and operational ownership are configured.
 
 ## External standards context
 
