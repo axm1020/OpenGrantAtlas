@@ -65,6 +65,7 @@ src/
 - `src/api/domains/catalogue/handlers.js` owns read-only opportunity catalogue list/detail routes.
 - `src/api/domains/matching/handlers.js` owns the project-to-opportunity matching endpoint.
 - `src/api/domains/opportunities/handlers.js` owns the read-only opportunity signals route; PostgreSQL access remains delegated to the existing signal service.
+- `src/api/domains/compliance/handlers.js` owns the pure compliance assessment endpoint; assessment logic and bounded JSON parsing are injected from the existing services.
 - Opportunity signal handler regression coverage includes storage-unavailable behavior, route fallthrough, response compatibility, and URL-encoded identifiers.
 - `src/postgres-store.js` imports canonical serialization and re-exports `verifyAuditEvents` from its historical path.
 - No routes, SQL queries, transaction scopes, schemas, or API contracts have been changed in this slice.
