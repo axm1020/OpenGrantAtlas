@@ -12,6 +12,18 @@ BEGIN
 END
 $bootstrap$;
 
+DO $reviewer_role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_reviewer') THEN
+    CREATE ROLE opengrant_reviewer
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  ELSE
+    ALTER ROLE opengrant_reviewer
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+END
+$reviewer_role$;
+
 GRANT USAGE ON SCHEMA public TO opengrant_runtime;
 
 GRANT SELECT ON organizations, organization_memberships,
