@@ -62,7 +62,7 @@ export function createSourceSetAmendmentSnapshot(input, current) {
   const currentNeedIds = normalizeUuidSet(current.sourceNeedIds, "Current source needs", 2, 30);
   const proposedNeedIds = normalizeUuidSet(input.sourceNeedIds, "Proposed source needs", 2, 30);
   const ownershipNeedIds = [...new Set([...currentNeedIds, ...proposedNeedIds])].sort();
-  const ownership = input.sourceNeedOrganizations ?? current.sourceNeedOrganizations;
+  const ownership = current.persistedSourceNeedOrganizations;
   const derivedByNeed = deriveOriginatorIds(ownershipNeedIds, ownership, "Source-need ownership");
   const ownershipByNeed = new Map(ownership.map(item => [item.needId.toLowerCase(), item.organizationId.toLowerCase()]));
   const currentOriginatorIds = [...new Set(currentNeedIds.map(id => ownershipByNeed.get(id)))].sort();
