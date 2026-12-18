@@ -149,3 +149,7 @@ CREATE POLICY partner_profiles_tenant_or_discoverable_read ON partner_profiles
       ))
     OR (network_visibility = 'discoverable' AND verification_status = 'verified')
   );
+
+CREATE INDEX partner_profiles_sectors_gin_idx ON partner_profiles USING gin(sectors);
+CREATE INDEX partner_profiles_geographies_gin_idx ON partner_profiles USING gin(geographies);
+CREATE INDEX partner_profiles_capabilities_gin_idx ON partner_profiles USING gin(capabilities);
