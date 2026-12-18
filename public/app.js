@@ -161,3 +161,171 @@ document.querySelector("#matchForm").addEventListener("submit", async event => {
     output.textContent = `Matching unavailable: ${error.message}`;
   }
 });
+
+
+// Tenant-scoped exchange workspace. Credentials are held only in this page's memory.
+const exchangeSession = { token: null, organizationId: null, resource: "needs" };
+const exchangeViews = Object.freeze({
+  needs: { title: "My unfunded needs", path: "/api/needs?limit=50" },
+  shared: { title: "Consent-authorized shared needs", path: "/api/shared-needs?limit=50" },
+  candidates: { title: "Opportunity formation candidates", path: "/api/opportunity-candidates?limit=50" },
+  partners: { title: "Verified discoverable partners", path: "/api/partners/discoverable?limit=50" },
+  funders: { title: "Funder engagement ledger", path: "/api/funder-engagements?limit=50" },
+  commitments: { title: "Funding commitment ledger", path: "/api/funding-commitments?limit=50" },
+  insights: { title: "Privacy-preserving network insights", path: "/api/network/insights" }
+});
+const exchangeConnectForm = document.querySelector("#exchangeConnect");
+const exchangeControls = document.querySelector("#exchangeControls");
+const exchangeData = document.querySelector("#exchangeData");
+const exchangeStatus = document.querySelector("#exchangeConnectionStatus");
+const exchangeViewTitle = document.querySelector("#exchangeViewTitle");
+const exchangeNeedForm = document.querySelector("#exchangeNeedForm");
+
+function createIdempotencyKey() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  if (!globalThis.crypto?.getRandomValues) throw new Error("A secure browser context is required to submit changes.");
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+async function exchangeRequest(path, { method = "GET", body, idempotency = false } = {}) {
+  if (!exchangeSession.token || !exchangeSession.organizationId) throw new Error("Connect an organization workspace first.");
+  const headers = {
+    accept: "application/json",
+    authorization: `Bearer ${exchangeSession.token}`,
+    "x-organization-id": exchangeSession.organizationId
+  };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  if (idempotency) headers["idempotency-key"] = createIdempotencyKey();
+  const response = await fetch(path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const raw = await response.text();
+  let payload;
+  try { payload = raw ? JSON.parse(raw) : {}; }
+  catch { payload = { message: raw.slice(0, 500) }; }
+  if (!response.ok) {
+    const detail = payload.details ? ` — ${JSON.stringify(payload.details)}` : "";
+    throw new Error(`${payload.error || payload.message || `Request failed (${response.status})`}${detail}`);
+  }
+  return payload;
+}
+
+async function loadExchangeResource(resource = exchangeSession.resource) {
+  const view = exchangeViews[resource];
+  if (!view) return;
+  exchangeSession.resource = resource;
+  exchangeViewTitle.textContent = view.title;
+  exchangeData.textContent = "Loading organization data…";
+  document.querySelectorAll("[data-exchange-resource]").forEach(button => {
+    const active = button.dataset.exchangeResource === resource;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  try {
+    const payload = await exchangeRequest(view.path);
+    exchangeData.textContent = JSON.stringify(payload, null, 2);
+  } catch (error) {
+    exchangeData.textContent = `Unable to load this view. ${error.message}`;
+  }
+}
+
+exchangeConnectForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = new FormData(exchangeConnectForm);
+  const token = String(form.get("token") || "").trim().replace(/^Bearer\s+/i, "");
+  const organizationId = String(form.get("organizationId") || "").trim();
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!token || !uuidPattern.test(organizationId)) {
+    exchangeStatus.textContent = "Enter a valid OIDC access token and organization UUID.";
+    return;
+  }
+  const button = document.querySelector("#exchangeConnectButton");
+  button.disabled = true;
+  exchangeStatus.textContent = "Verifying organization access…";
+  exchangeSession.token = token;
+  exchangeSession.organizationId = organizationId;
+  exchangeConnectForm.elements.token.value = "";
+  try {
+    await exchangeRequest("/api/needs?limit=1");
+    exchangeControls.hidden = false;
+    document.querySelector("#exchangeOrganizationLabel").textContent = `Organization ${organizationId}`;
+    exchangeStatus.textContent = "Connected. Tenant data is requested through the authenticated API.";
+    await loadExchangeResource("needs");
+  } catch (error) {
+    exchangeSession.token = null;
+    exchangeSession.organizationId = null;
+    exchangeControls.hidden = true;
+    exchangeStatus.textContent = `Connection failed: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelectorAll("[data-exchange-resource]").forEach(button => {
+  button.addEventListener("click", () => loadExchangeResource(button.dataset.exchangeResource));
+});
+document.querySelector("#exchangeRefresh")?.addEventListener("click", () => loadExchangeResource());
+document.querySelector("#exchangeDisconnect")?.addEventListener("click", () => {
+  exchangeSession.token = null;
+  exchangeSession.organizationId = null;
+  exchangeControls.hidden = true;
+  exchangeConnectForm.reset();
+  exchangeStatus.textContent = "Disconnected. The in-memory access token has been cleared.";
+  exchangeData.textContent = "Connect to load organization data.";
+});
+
+exchangeNeedForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const status = document.querySelector("#exchangeNeedStatus");
+  const submit = document.querySelector("#exchangeNeedSubmit");
+  const form = new FormData(exchangeNeedForm);
+  const sourceUrl = String(form.get("sourceUrl") || "").trim();
+  const contentHash = String(form.get("contentHash") || "").trim().toLowerCase();
+  const evidence = [];
+  if (sourceUrl || contentHash) {
+    let parsedSource;
+    try { parsedSource = new URL(sourceUrl); } catch { parsedSource = null; }
+    if (!parsedSource || parsedSource.protocol !== "https:" || !/^[a-f0-9]{64}$/.test(contentHash)) {
+      status.textContent = "Evidence requires an HTTPS source URL and a 64-character SHA-256 content hash. Leave both blank to submit without evidence.";
+      return;
+    }
+    evidence.push({
+      sourceUrl: parsedSource.href,
+      contentHash,
+      sourceType: String(form.get("sourceType") || "official"),
+      observedAt: new Date().toISOString()
+    });
+  }
+  const geographies = String(form.get("geographies") || "").split(",").map(value => value.trim().toUpperCase()).filter(Boolean);
+  const requestedCapabilities = String(form.get("requestedCapabilities") || "").split(",").map(value => value.trim()).filter(Boolean);
+  const beneficiaryRaw = String(form.get("beneficiaryEstimate") || "").trim();
+  const need = {
+    title: String(form.get("title") || "").trim(),
+    problemStatement: String(form.get("problemStatement") || "").trim(),
+    category: String(form.get("category") || "other"),
+    geographies,
+    requestedCapabilities,
+    urgency: Number(form.get("urgency") || 3),
+    beneficiaryEstimate: beneficiaryRaw ? Number(beneficiaryRaw) : null,
+    evidence,
+    sharingScope: "private"
+  };
+  submit.disabled = true;
+  status.textContent = "Submitting a private need…";
+  try {
+    await exchangeRequest("/api/needs", { method: "POST", body: need, idempotency: true });
+    status.textContent = "Need submitted. Evidence is pending independent review; the record remains private.";
+    exchangeNeedForm.reset();
+    await loadExchangeResource("needs");
+  } catch (error) {
+    status.textContent = `Submission failed: ${error.message}`;
+  } finally {
+    submit.disabled = false;
+  }
+});

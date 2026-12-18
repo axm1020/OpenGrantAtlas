@@ -41,7 +41,7 @@ The legacy public landing page still primarily presents the opportunity catalogu
 
 ## Not yet delivered as a complete product
 
-1. **Exchange-first frontend:** needs, candidate formation, partner network, funder workspace, negotiation, execution and impact views are not yet presented as one cohesive user experience.
+1. **Exchange-first frontend:** the first authenticated organization workspace now exposes private needs, consent-authorized shared needs, opportunity candidates, verified discoverable partners, funder engagements, commitments and aggregate network insights; it also supports private need submission. This is a data-oriented first release, not yet a complete role-specific workflow UI. Dedicated candidate formation/approval, partner invitation and negotiation, capacity management, execution milestone/evidence, and outcome-verification screens remain outstanding.
 2. **Identity and onboarding:** real identity-provider integration, organization self-service provisioning, invitations, membership administration and recovery flows.
 3. **Secure evidence workspace:** controlled document/object storage, malware scanning, version lifecycle, scoped access grants, expiry and revocation.
 4. **Capacity reservation ledger:** conflict-safe reservation, allocation, release, expiry and consumption after explicit bilateral acceptance.

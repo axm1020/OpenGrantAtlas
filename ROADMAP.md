@@ -62,6 +62,9 @@ This roadmap describes implementation status in the repository, not a promise of
 - [ ] Add scheduled IATI ingestion, immutable raw snapshots, revision tracking, FX evidence, and reviewable need-to-activity relationship candidates.
 - [ ] Add funder interest and commitment lifecycle, keeping exploratory interest, signed commitment, award, and disbursement as distinct states.
 
+- [x] Add an authenticated organization workspace UI for private needs, consent-authorized shared needs, opportunity candidates, verified partner discovery, funder engagements, commitments, and aggregate network insights.
+- [x] Add a private-by-default need submission form with evidence metadata validation and idempotent API submission; evidence remains pending independent review.
+
 ## Funding intelligence
 
 - [x] Source adapters, SSRF-resistant reachability monitoring, deterministic evidence-backed candidate extraction, and immutable source snapshots.
