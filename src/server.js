@@ -11,6 +11,7 @@ import { handlePartnerProfile } from "./api/domains/partners/profile-handlers.js
 import { handlePartnerNetworkAndConflicts } from "./api/domains/partners/network-handlers.js";
 import { handleSharedNetworkReads } from "./api/domains/needs/network-read-handlers.js";
 import { handleNeedDeliveryPartnerMatches } from "./api/domains/needs/delivery-partner-handlers.js";
+import { handleNeedConsortiumInvitations } from "./api/domains/needs/consortium-invitation-handlers.js";
 import { handleSourceReviewReads } from "./api/domains/reviews/read-handlers.js";
 import { handleReviewDecisions } from "./api/domains/reviews/decision-handlers.js";
 import { Pool } from "pg";
@@ -167,59 +168,7 @@ const server = http.createServer(async (req, res) => {
         if (await handleSharedNetworkReads({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger })) return;
         // The extracted handler delegates to postgresStore.matchDeliveryPartnersForNeed without bypassing tenant scope.
         if (await handleNeedDeliveryPartnerMatches({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger })) return;
-        const consortiumInviteCollection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations$/i);
-        const consortiumInviteRevoke = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations\/([0-9a-f-]{36})\/revoke$/i);
-        const consortiumInviteResponse = url.pathname.match(/^\/api\/consortium-invitations\/([0-9a-f-]{36})\/(accept|decline)$/i);
-        if (url.pathname === "/api/consortium-invitations" && req.method === "GET") {
-          const data = await postgresStore.listIncomingNeedConsortiumInvitations(principal.subject, organizationId, { limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100), offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000) });
-          return send(res, 200, { data, requestId });
-        }
-        if (consortiumInviteCollection && req.method === "GET") {
-          const data = await postgresStore.listNeedConsortiumInvitations(principal.subject, organizationId, consortiumInviteCollection[1], { limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100), offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000) });
-          return send(res, 200, { data, requestId });
-        }
-        if (consortiumInviteCollection && req.method === "POST") {
-          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const body = await readJson(req, 4_096);
-          const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-          if (!body || typeof body !== "object" || Array.isArray(body)
-            || typeof body.consentEventId !== "string" || !uuidPattern.test(body.consentEventId)
-            || typeof body.recipientOrganizationId !== "string" || !uuidPattern.test(body.recipientOrganizationId)) {
-            return send(res, 422, { error: "invalid_consortium_invitation", requestId });
-          }
-          const data = await postgresStore.inviteNeedConsortiumPartner(
-            principal.subject, organizationId, consortiumInviteCollection[1],
-            body.consentEventId, body.recipientOrganizationId, idempotencyKey, requestId
-          );
-          return send(res, data.replayed ? 200 : 201, { data, requestId });
-        }
-        if (consortiumInviteResponse && req.method === "POST") {
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const data = await postgresStore.respondToNeedConsortiumInvitation(
-            principal.subject, organizationId, consortiumInviteResponse[1],
-            consortiumInviteResponse[2].toLowerCase() === "accept" ? "accepted" : "declined",
-            idempotencyKey, requestId
-          );
-          return send(res, 200, { data, requestId });
-        }
-        if (consortiumInviteRevoke && req.method === "POST") {
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const data = await postgresStore.revokeNeedConsortiumInvitation(
-            principal.subject, organizationId, consortiumInviteRevoke[1],
-            consortiumInviteRevoke[2], idempotencyKey, requestId
-          );
-          return send(res, 200, { data, requestId });
-        }
+        if (await handleNeedConsortiumInvitations({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
         const consentCollection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents$/i);
         const consentRevocation = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents\/(consortium|public)\/revoke$/i);
         if (consentCollection && req.method === "GET") {
