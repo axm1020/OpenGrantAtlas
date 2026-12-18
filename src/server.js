@@ -413,7 +413,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations|revisions|scope-proposals)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw|scope-proposals)$/i.test(url.pathname) || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/scope-agreement$/i.test(url.pathname) || /^\/api\/scope-agreements\/[0-9a-f-]{36}\/(?:approve-originator|approve-partner|revoke)$/i.test(url.pathname) || url.pathname === "/api/funder-engagements" || /^\/api\/funder-engagements\/[0-9a-f-]{36}\/(?:withdraw-interest|request-due-diligence|submit-due-diligence|issue-indicative-terms|close)$/i.test(url.pathname) || url.pathname === "/api/funding-commitments" || /^\/api\/funding-commitments\/[0-9a-f-]{36}\/(?:accept|confirm-agreement|cancel|disbursements)$/i.test(url.pathname) || /^\/api\/funding-disbursements\/[0-9a-f-]{36}\/(?:paid|reverse|cancel)$/i.test(url.pathname) || url.pathname === "/api/coalition-execution-workspaces" || /^\/api\/coalition-execution-workspaces\/[0-9a-f-]{36}\/(?:milestones|evidence|outcomes)$/i.test(url.pathname) || /^\/api\/coalition-execution-milestones\/[0-9a-f-]{36}\/(?:start|block|submit|accept|reject|reopen|cancel)$/i.test(url.pathname) || /^\/api\/coalition-execution-evidence\/[0-9a-f-]{36}\/review$/i.test(url.pathname) || /^\/api\/partner-scope-proposals\/[0-9a-f-]{36}\/(?:counter|accept|decline|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations|revisions|scope-proposals)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw|scope-proposals)$/i.test(url.pathname) || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/scope-agreement$/i.test(url.pathname) || /^\/api\/scope-agreements\/[0-9a-f-]{36}\/(?:approve-originator|approve-partner|revoke)$/i.test(url.pathname) || url.pathname === "/api/funder-engagements" || /^\/api\/funder-engagements\/[0-9a-f-]{36}\/(?:withdraw-interest|request-due-diligence|submit-due-diligence|issue-indicative-terms|close)$/i.test(url.pathname) || url.pathname === "/api/funding-commitments" || /^\/api\/funding-commitments\/[0-9a-f-]{36}\/(?:accept|confirm-agreement|cancel|disbursements)$/i.test(url.pathname) || /^\/api\/funding-disbursements\/[0-9a-f-]{36}\/(?:paid|reverse|cancel)$/i.test(url.pathname) || url.pathname === "/api/coalition-execution-workspaces" || /^\/api\/coalition-execution-workspaces\/[0-9a-f-]{36}\/(?:milestones|evidence|outcomes|evaluator-authorizations|independent-verifications)$/i.test(url.pathname) || /^\/api\/coalition-execution-milestones\/[0-9a-f-]{36}\/(?:start|block|submit|accept|reject|reopen|cancel)$/i.test(url.pathname) || /^\/api\/coalition-execution-evidence\/[0-9a-f-]{36}\/review$/i.test(url.pathname) || /^\/api\/partner-scope-proposals\/[0-9a-f-]{36}\/(?:counter|accept|decline|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
@@ -932,6 +932,50 @@ const server = http.createServer(async (req, res) => {
         if (milestoneList && req.method === "GET") {
           const page = await postgresStore.listCoalitionExecutionMilestones(principal.subject, organizationId, milestoneList[1]);
           return send(res, 200, { ...page, requestId });
+        }
+        const evaluatorAuthorizations = url.pathname.match(/^\/api\/coalition-execution-workspaces\/([0-9a-f-]{36})\/evaluator-authorizations$/i);
+        if (evaluatorAuthorizations && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 12_000);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.evaluatorOrganizationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.evaluatorOrganizationId)
+            || !["authorized", "revoked"].includes(body.action)
+            || typeof body.independenceDeclaration !== "string" || body.independenceDeclaration.trim().length < 30 || body.independenceDeclaration.length > 2000
+            || !body.conflictDisclosure || typeof body.conflictDisclosure !== "object" || Array.isArray(body.conflictDisclosure)
+            || Buffer.byteLength(JSON.stringify(body.conflictDisclosure), "utf8") > 8000) {
+            return send(res, 422, { error: "invalid_evaluator_authorization", requestId });
+          }
+          const data = await postgresStore.recordCoalitionExecutionEvaluatorAuthorization(
+            principal.subject, organizationId, evaluatorAuthorizations[1], body, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const independentVerifications = url.pathname.match(/^\/api\/coalition-execution-workspaces\/([0-9a-f-]{36})\/independent-verifications$/i);
+        if (independentVerifications && req.method === "GET") {
+          const page = await postgresStore.listCoalitionExecutionIndependentVerifications(
+            principal.subject, organizationId, independentVerifications[1]
+          );
+          return send(res, 200, { ...page, requestId });
+        }
+        if (independentVerifications && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 16_000);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.outcomeId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.outcomeId)
+            || typeof body.evidenceId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.evidenceId)
+            || !["verified", "not_verified", "inconclusive"].includes(body.decision)
+            || typeof body.evidenceSha256 !== "string" || !/^[a-f0-9]{64}$/.test(body.evidenceSha256)
+            || typeof body.appointmentSnapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(body.appointmentSnapshotSha256)) {
+            return send(res, 422, { error: "invalid_independent_verification", requestId });
+          }
+          const data = await postgresStore.recordCoalitionExecutionIndependentVerification(
+            principal.subject, organizationId, { ...body, workspaceId: independentVerifications[1] }, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
         const evidenceList = url.pathname.match(/^\/api\/coalition-execution-workspaces\/([0-9a-f-]{36})\/evidence$/i);
         if (evidenceList && req.method === "GET") {
