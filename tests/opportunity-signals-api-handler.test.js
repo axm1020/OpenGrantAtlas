@@ -23,3 +23,10 @@ test("opportunity signals handler ignores unrelated routes and methods", async (
   assert.equal(await handleOpportunitySignals(context({ url: new URL("http://localhost/api/opportunities/need-1") })), false);
   assert.equal(await handleOpportunitySignals(context({ req: { method: "POST" } })), false);
 });
+
+test("opportunity signals handler decodes the opportunity identifier before lookup", async () => {
+  let received;
+  const c = context({ url: new URL("http://localhost/api/opportunities/need%2Fwith%20space/signals"), async listOpportunitySignals(_pool, id) { received = id; return { data: [] }; } });
+  assert.equal(await handleOpportunitySignals(c), true);
+  assert.equal(received, "need/with space");
+});
