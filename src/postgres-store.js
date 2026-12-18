@@ -2010,10 +2010,36 @@ export class PostgresStore {
     const reason = input.reason.normalize("NFKC").trim();
     const request = {
       candidateId, expectedVersion: input.expectedVersion,
-      baseSnapshotSha256: input.baseSnapshotSha256,
-      sourceNeedIds, reason
+      baseSnapshotSha256: input.baseSnapshotSha256, sourceNeedIds, reason
     };
+    const fingerprint = createHash("sha256").update(canonicalJson(request)).digest("hex");
     return this.withTenant(principalId, organizationId, "write", async client => {
+      const prior = await client.query(
+        "SELECT id, concept_id, base_version, base_snapshot_sha256, " +
+        "proposed_source_need_ids, proposed_source_organization_ids, reason, " +
+        "snapshot_sha256, revision_snapshot_sha256, status, request_fingerprint " +
+        "FROM funding_program_concept_source_amendments " +
+        "WHERE candidate_owner_organization_id = $1 AND idempotency_key = $2",
+        [organizationId, idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        const saved = prior.rows[0];
+        if (saved.concept_id !== candidateId || saved.request_fingerprint !== fingerprint) {
+          const error = new Error("candidate_source_amendment_idempotency_key_reused");
+          error.code = "CANDIDATE_SOURCE_AMENDMENT_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        return {
+          id: saved.id, candidateId, baseVersion: saved.base_version,
+          baseSnapshotSha256: saved.base_snapshot_sha256,
+          sourceNeedIds: saved.proposed_source_need_ids,
+          sourceOrganizationIds: saved.proposed_source_organization_ids,
+          reason: saved.reason, snapshotSha256: saved.snapshot_sha256,
+          revisionSnapshotSha256: saved.revision_snapshot_sha256,
+          status: saved.status, approvalSummary: null, replayed: true
+        };
+      }
+
       const context = await client.query(
         "SELECT * FROM get_funding_program_concept_source_amendment_context($1,$2,$3,$4,$5::uuid[])",
         [organizationId, candidateId, input.expectedVersion, input.baseSnapshotSha256, sourceNeedIds]
@@ -2038,11 +2064,6 @@ export class PostgresStore {
         sourceNeedIds: base.current_source_need_ids,
         persistedSourceNeedOrganizations: base.source_need_organizations
       });
-      const fingerprint = createHash("sha256").update(canonicalJson({
-        ...request,
-        snapshotSha256: amendment.snapshotSha256,
-        revisionSnapshotSha256: amendment.revisionSnapshotSha256
-      })).digest("hex");
       const result = await client.query(
         "SELECT * FROM create_funding_program_concept_source_amendment($1,$2,$3,$4,$5::uuid[],$6,$7,$8,$9,$10,$11)",
         [organizationId, candidateId, input.expectedVersion, input.baseSnapshotSha256,
@@ -2073,8 +2094,7 @@ export class PostgresStore {
         requiredApproverOrganizationIds: saved.proposed_source_organization_ids
       }, []);
       return {
-        id: saved.amendment_id,
-        candidateId,
+        id: saved.amendment_id, candidateId,
         baseVersion: input.expectedVersion,
         baseSnapshotSha256: input.baseSnapshotSha256,
         sourceNeedIds,
@@ -2087,8 +2107,7 @@ export class PostgresStore {
         removedNeedIds: amendment.removedNeedIds,
         addedOriginatorIds: amendment.addedOriginatorIds,
         removedOriginatorIds: amendment.removedOriginatorIds,
-        approvalSummary,
-        replayed: saved.replayed
+        approvalSummary, replayed: saved.replayed
       };
     });
   }
