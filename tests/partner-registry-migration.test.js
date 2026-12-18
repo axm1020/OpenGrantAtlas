@@ -10,8 +10,9 @@ test("partner registry migration enforces tenant isolation and opt-in discovery"
   assert.match(sql, /verification_status IN \('unverified', 'pending_review', 'verified', 'rejected', 'stale'\)/);
   assert.match(sql, /ALTER TABLE partner_profiles FORCE ROW LEVEL SECURITY/);
   assert.match(sql, /partner_profiles_tenant_read/);
-  assert.match(sql, /partner_profiles_tenant_or_discoverable_read/);
-  assert.match(sql, /network_visibility = 'discoverable' AND verification_status = 'verified'/);
+  assert.match(sql, /CREATE POLICY partner_profiles_tenant_read/);
+  assert.match(sql, /CREATE VIEW partner_directory_public WITH \(security_barrier = true\)/);
+  assert.match(sql, /network_visibility = 'discoverable'\s+AND verification_status = 'verified'/);
   assert.match(sql, /partner_profiles_admin_insert/);
   assert.match(sql, /partner_profiles_admin_update/);
   assert.match(sql, /jsonb_array_length\(evidence\) <= 50/);
@@ -38,6 +39,10 @@ test("runtime role receives no mutation privileges on conflict disclosure histor
   assert.match(grants, /GRANT SELECT, INSERT ON partner_conflict_disclosure_events TO opengrant_runtime/);
   assert.match(grants, /GRANT INSERT/);
   assert.doesNotMatch(grants, /verification_status[^;]*ON partner_profiles/);
+  assert.match(grants, /CREATE ROLE opengrant_directory_reader/);
+  assert.match(grants, /BYPASSRLS/);
+  assert.match(grants, /ALTER VIEW partner_directory_public OWNER TO opengrant_directory_reader/);
+  assert.match(grants, /REVOKE CREATE ON SCHEMA public FROM opengrant_directory_reader/);
   assert.doesNotMatch(grants, /GRANT UPDATE[^;]*partner_conflict_disclosure_events/);
   assert.doesNotMatch(grants, /GRANT DELETE[^;]*partner_conflict_disclosure_events/);
 });
