@@ -571,6 +571,15 @@ const server = http.createServer(async (req, res) => {
           });
           return send(res, 200, { ...page, requestId });
         }
+        const deliveryPartnerMatches = url.pathname.match(/^\/api\/needs\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/delivery-partners$/i);
+        if (deliveryPartnerMatches && req.method === "GET") {
+          const data = await postgresStore.matchDeliveryPartnersForNeed(
+            principal.subject, organizationId, deliveryPartnerMatches[1], {
+              limit: queryInteger(url.searchParams.get("limit"), 20, 1, 50)
+            }
+          );
+          return send(res, 200, { data, requestId });
+        }
         const consortiumInviteCollection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations$/i);
         const consortiumInviteRevoke = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/consortium-invitations\/([0-9a-f-]{36})\/revoke$/i);
         const consortiumInviteResponse = url.pathname.match(/^\/api\/consortium-invitations\/([0-9a-f-]{36})\/(accept|decline)$/i);
