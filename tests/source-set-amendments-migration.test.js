@@ -51,7 +51,7 @@ test("proposal creation derives originators from persisted needs and revalidates
   assert.match(createFunction, /candidate_source_amendment_base_snapshot_mismatch/);
   assert.match(createFunction, /candidate_source_amendment_idempotency_key_reused/);
   assert.match(createFunction, /status = ''superseded''/);
-  assert.doesNotMatch(createFunction, /target_source_organization_ids/);
+  assert.match(createFunction, /expected_source_organization_ids uuid\\[\\]/);\n  assert.match(createFunction, /derived_originator_ids IS DISTINCT FROM expected_source_organization_ids/);\n  assert.doesNotMatch(createFunction, /target_source_organization_ids/);
 });
 
 test("unanimous decisions atomically create a new immutable revision and replace originators", () => {
@@ -67,7 +67,7 @@ test("unanimous decisions atomically create a new immutable revision and replace
   assert.match(decisionFunction, /DELETE FROM funding_program_concept_originators/);
   assert.match(decisionFunction, /INSERT INTO funding_program_concept_originators/);
   assert.match(decisionFunction, /status = ''approved''/);
-  assert.match(decisionFunction, /status = ''superseded''/);
+  assert.match(decisionFunction, /status = ''superseded''/);\n  assert.match(decisionFunction, /derived_originator_ids IS DISTINCT FROM amendment\\.proposed_source_organization_ids/);
 });
 
 
@@ -77,4 +77,16 @@ test("context lookup reveals persisted ownership only after current source acces
   assert.match(createFunction, /candidate_source_amendment_consent_or_invitation_required/);
   assert.match(createFunction, /jsonb_agg\(jsonb_build_object/);
   assert.match(createFunction, /source_need_organizations jsonb/);
+});
+
+
+test("candidate source amendment routes are tenant protected and documented with idempotency", async () => {
+  const server = await readFile(new URL("../src/server.js", import.meta.url), "utf8");
+  const openapi = await readFile(new URL("../openapi.yaml", import.meta.url), "utf8");
+  assert.match(server, /source-amendments/);
+  assert.match(server, /createFundingProgramConceptSourceAmendment/);
+  assert.match(server, /recordFundingProgramConceptSourceAmendmentDecision/);
+  assert.match(openapi, /\/api\/opportunity-candidates\/\{candidateId\}\/source-amendments:/);
+  assert.match(openapi, /\/api\/opportunity-candidates\/\{candidateId\}\/source-amendments\/\{amendmentId\}\/approvals:/);
+  assert.match(openapi, /Idempotency-Key/);
 });
