@@ -195,6 +195,7 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
         etag: typeof previousContent.etag === "string" ? previousContent.etag : null,
         lastModified: typeof previousContent.lastModified === "string" ? previousContent.lastModified : null
       } : {};
+      const checkStartedAt = new Date();
       const fetched = await fetcher(opportunity.source_url, { validators });
       if (fetched.unchanged && !previousSnapshot) throw new Error("source_304_without_snapshot");
       const contentHash = fetched.unchanged
@@ -218,6 +219,21 @@ export async function verifyDueSources(pool, { limit = 50, fetcher = fetchOffici
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+          `opportunity-source-refresh:${opportunity.id}`
+        ]);
+        const newestSnapshot = await client.query(
+          `SELECT captured_at FROM opportunity_snapshots
+            WHERE opportunity_id = $1
+            ORDER BY captured_at DESC, id DESC LIMIT 1`,
+          [opportunity.id]
+        );
+        if (newestSnapshot.rows[0]
+          && new Date(newestSnapshot.rows[0].captured_at).getTime() > checkStartedAt.getTime()) {
+          await client.query("COMMIT");
+          results.push({ id: opportunity.id, skipped: true, reason: "superseded_source_check" });
+          continue;
+        }
         await client.query(
           `UPDATE opportunities
               SET source_health_status = $2,
