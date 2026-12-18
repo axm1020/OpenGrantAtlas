@@ -40,6 +40,7 @@ export function extractIatiActivities(payload) {
   if (Array.isArray(payload)) return payload;
   const candidates = [
     payload?.["iati-activities"]?.["iati-activity"],
+    payload?.["iati-activities"],
     payload?.["iati-activity"],
     payload?.iati_activities?.iati_activity,
     payload?.data?.["iati-activities"]?.["iati-activity"],
@@ -50,6 +51,7 @@ export function extractIatiActivities(payload) {
     if (Array.isArray(value)) return value;
     if (value && typeof value === "object") return [value];
   }
+  if (payload?.["iati-identifier"] || payload?.iati_identifier) return [payload];
   if (Array.isArray(payload?.response?.docs)) {
     throw new TypeError("IATI Datastore returned flat Solr documents; request responsetype=iati_json");
   }
