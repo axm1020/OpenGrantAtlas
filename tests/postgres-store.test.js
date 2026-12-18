@@ -207,7 +207,7 @@ test("funding signal candidates are curator-governed and only current verified p
   assert.match(sql, /opportunity_signal_candidate_snapshot_guard/);
   assert.match(sql, /opportunity_signal_verified_insert_guard/);
   const maintenance = await readFile(resolve("db/bootstrap/maintenance-role.sql"), "utf8");
-  assert.match(maintenance, /GRANT INSERT ON opportunity_signal_candidates TO opengrant_maintenance/);
+  assert.match(maintenance, /GRANT SELECT, INSERT ON opportunity_signal_candidates TO opengrant_maintenance/);
   const reviewer = await readFile(resolve("db/bootstrap/reviewer-role.sql"), "utf8");
   assert.match(reviewer, /GRANT SELECT, INSERT ON opportunity_signal_review_events TO opengrant_reviewer/);
   const runtime = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
