@@ -73,6 +73,10 @@ The versioned HTTP interface is described in [`openapi.yaml`](openapi.yaml) usin
 
 See [docs/EXCHANGE_LIFECYCLE_RELEASE_GATES.md](docs/EXCHANGE_LIFECYCLE_RELEASE_GATES.md) for the versioned candidate, partner negotiation, due-diligence, funder, delivery, outcomes, security, and production release contracts. This document distinguishes implemented capabilities from unimplemented gates and does not imply production deployment.
 
+## Implementation status
+
+See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the code-backed distinction between implemented capabilities, outstanding product work, and production release gates.
+
 ## Architecture and roadmap
 
 See [docs/DATABASE.md](docs/DATABASE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) for the production operations runbook, [ROADMAP.md](ROADMAP.md), [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), and [SECURITY.md](SECURITY.md).

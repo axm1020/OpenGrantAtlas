@@ -1,0 +1,79 @@
+# Implementation Status
+
+**Reviewed:** 2026-12-18  
+**Baseline:** `6fb23b7f10ce4b0021a1b54b1683ca63768947e7`  
+**Purpose:** A code-backed status ledger. This document distinguishes implemented repository capabilities from externally provisioned and production-validated services.
+
+## Product boundary
+
+OpenGrantAtlas is **The Unfunded Opportunity Exchange**. Its strategic workflow is:
+
+`unfunded need → evidence and consent → opportunity candidate and revision → partner discovery and negotiation → funder engagement and commitment → delivery → independently reviewed outcomes`.
+
+The legacy public landing page still primarily presents the opportunity catalogue and project matcher. That interface is not a complete representation of the exchange capabilities listed below.
+
+## Implemented in the repository
+
+| Domain | Implemented capability | Boundary that remains important |
+| --- | --- | --- |
+| Opportunity catalogue | Official-source records, filtering, pagination, verification and source-health states | A reachable source is not factual verification; PostgreSQL catalogue matching remains bounded |
+| Need intelligence | Tenant-scoped need submission/listing, readiness assessment, evidence review and consent-aware sharing | Requires configured PostgreSQL and OIDC; no self-service identity onboarding |
+| Demand analytics | Fixed-scope aggregate public-demand insights with a minimum cohort and coarse rollups | Broader analytics require disclosure and temporal-differencing review |
+| Opportunity formation | Evidence-ranked candidate generation and persistent candidate revisions | A candidate is not a project, award, or permission to contact participants |
+| Candidate governance | Originator approvals, immutable revision snapshots, source-set amendments and supersession controls | Approval must remain bound to the exact revision and active consent |
+| Partner network | Private-by-default partner profiles, opt-in discovery, independent verification and conflict declarations | Discovery is not consent, procurement approval, availability, or endorsement |
+| Partner capacity | Time-bounded tenant-private declarations and explicit network-sharing intent | Shared capacity ranking is not a reservation or capacity consumption |
+| Partner engagement | Candidate-bound invitations, bilateral acceptance/owner confirmation and structured scope negotiation | Acceptance is not a signed legal contract or delivery start |
+| Funder lifecycle | Separate funder interest, diligence, indicative terms, formal commitment, agreement and disbursement records | The platform records evidence; it does not transfer funds or independently authenticate bank documents |
+| Coalition execution | Agreement-bound workspaces, milestones, state transitions, evidence review and outcome observations | Reported outcomes are not independently verified impact |
+| Independent evaluation | Dual-party evaluator authorization, independent evaluator boundary and evidence-bound verification decisions | Verification does not establish causal attribution or beneficiary-level validation |
+| Development-finance data | IATI adapter and scheduled ingestion worker with immutable snapshots and distinct transaction types | Worker is not live until secrets, database roles, source registry and scheduler are provisioned |
+| Trust and security | OIDC verification, tenant membership checks, PostgreSQL RLS, least-privilege roles, idempotency, append-only audit and CI PostgreSQL integration tests | No independent penetration test or production identity/database environment is claimed |
+
+## Verified repository state
+
+- PR #59, `fix: prevent false sector matches for incomplete needs`, was merged on 2026-12-18 after both CI matrix jobs (Node 22 and Node 24) and CodeQL completed successfully.
+- The fix makes an empty or whitespace-only need category produce zero sector-alignment points rather than a false positive.
+- The default public experience remains the catalogue/matcher interface in `public/index.html` and `public/app.js`.
+- Tenant APIs require PostgreSQL mode, a verified OIDC bearer token, and an organization context. They are not anonymous public endpoints.
+- The IATI scheduler requires deployment secrets and dedicated database roles.
+- The operations runbook explicitly requires staging validation, managed backups, a successful restore drill, centralized monitoring, and independent security review before production traffic.
+
+## Not yet delivered as a complete product
+
+1. **Exchange-first frontend:** needs, candidate formation, partner network, funder workspace, negotiation, execution and impact views are not yet presented as one cohesive user experience.
+2. **Identity and onboarding:** real identity-provider integration, organization self-service provisioning, invitations, membership administration and recovery flows.
+3. **Secure evidence workspace:** controlled document/object storage, malware scanning, version lifecycle, scoped access grants, expiry and revocation.
+4. **Capacity reservation ledger:** conflict-safe reservation, allocation, release, expiry and consumption after explicit bilateral acceptance.
+5. **Institutional administration:** granular role management, audit export, retention policy, data export/deletion and organization settings.
+6. **Commercial operations:** usage metering, subscription entitlements, billing, invoices, payment-provider integration and tenant-level quotas.
+7. **Global interoperability expansion:** additional official finance datasets and governed mappings to complementary reporting standards; every mapping must preserve source provenance and avoid treating commitments as open funding.
+8. **Operational proof:** deployed staging environment, real OIDC and managed PostgreSQL validation, backup/restore evidence, load tests, centralized observability and independent penetration testing.
+
+## Release gates
+
+A capability is not production-ready merely because its source code or CI test exists. Mark a release gate complete only when all applicable evidence is available:
+
+- code and database constraints;
+- API contract and authorization tests;
+- unit and integration tests on supported runtimes;
+- staging exercise against provisioned external services;
+- migration, rollback and restore evidence;
+- monitoring, alerting and incident runbook;
+- security review and performance evidence for the intended scale.
+
+## Immediate engineering sequence
+
+1. Build the exchange-first frontend against existing authenticated APIs without weakening tenant authorization.
+2. Implement the capacity reservation/consumption ledger as a separate append-only lifecycle, never inferred from declared capacity.
+3. Complete identity and organization onboarding with controlled owner provisioning and auditable membership changes.
+4. Add secure evidence object storage and purpose-bound, expiring access.
+5. Deliver institutional administration and commercial metering/billing.
+6. Expand global finance interoperability only with field-level provenance, currency/transaction semantics and human review where facts are uncertain.
+7. Validate the complete need-to-outcome lifecycle in staging and complete operational/security release gates.
+
+## External interoperability signals informing the roadmap
+
+The December 2026 IATI Members' Assembly highlighted data quality, country-level data use and interoperability with other development-finance systems. IATI and TOSSD/OECD work is moving toward stronger cross-system mappings. OpenGrantAtlas should therefore prioritize a provenance-preserving interoperability layer rather than building another isolated funding-data silo.
+
+The OECD's October 2026 work on data spaces also reinforces federated governance, standards-based interoperability, participant control over data use and viable value-added services. These are architectural considerations, not evidence that OpenGrantAtlas is already certified as a data space.
