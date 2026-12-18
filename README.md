@@ -152,3 +152,10 @@ Verified needs can now be combined into a persistent opportunity candidate. Each
 ## Candidate-bound partner engagement
 
 After every originating organization approves the same candidate revision, the candidate owner can invite a verified, discoverable delivery partner. The invitation freezes its scope and due-diligence snapshot, binds the candidate and partner profile revisions, and has an expiry. The invited partner must accept or decline with an explicit conflict declaration; the candidate owner must then confirm acceptance. Source consent, verified evidence, candidate approvals, and partner verification are rechecked at acceptance. Invitations are tenant-scoped and append-only. This records bilateral acceptance; it does not send external messages, reserve capacity, or claim delivery has started.
+
+
+## Scheduled IATI funding-flow ingestion
+
+OpenGrantAtlas includes a quota-aware IATI Datastore v3 connector, durable source registry, leased scheduler, immutable activity snapshots, and separate commitment/disbursement/expenditure transaction facts. The worker uses the structured IATI JSON response, preserves publisher provenance, deduplicates unchanged records by SHA-256, and shares API-key rate and daily quota controls across all configured sources.
+
+The connector is implemented but requires deployment configuration before it is live. See [IATI ingestion operations](docs/IATI_INGESTION_OPERATIONS.md) and [IATI interoperability](docs/IATI_INTEROPERABILITY.md). The API key and separate worker/admin database URLs must be supplied through a secret manager; no credentials are committed.
