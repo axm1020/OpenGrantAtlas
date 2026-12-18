@@ -560,11 +560,11 @@ export function buildOpportunityFormationCandidates(cluster, fundingSignals, par
       : null;
     const readiness = partnerFit === null ? null : round((funder.alignmentScore * 0.5) + (partnerFit * 0.5));
     return {
-      candidateId: createHash("sha256").update([
+      candidateId: createHash("sha256").update(JSON.stringify([
         "opportunity-formation-v1",
-        cluster.memberNeedIds.slice().sort().join("|"),
+        cluster.memberNeedIds.slice().sort(),
         String(funder.signalId)
-      ].join("\\n")).digest("hex"),
+      ])).digest("hex"),
       cluster: {
         category: canonicalCategory(cluster.category),
         memberNeedIds: [...cluster.memberNeedIds].sort(),
