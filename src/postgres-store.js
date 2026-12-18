@@ -2470,28 +2470,38 @@ export class PostgresStore {
         error.code = "PARTNER_SCOPE_NEGOTIATION_NOT_ACTIVE";
         throw error;
       }
-      const candidateState = await client.query(
-        `SELECT c.lifecycle_state, c.version,
-                p.verification_status, p.updated_at::text AS profile_updated_at,
-                i.partner_profile_updated_at, i.candidate_owner_organization_id,
-                i.candidate_id, i.candidate_version, i.invited_by
-           FROM opportunity_partner_invitations i
-           JOIN funding_program_concepts c ON c.organization_id = i.candidate_owner_organization_id AND c.id = i.candidate_id
-           JOIN partner_directory_public p ON p.organization_id = i.partner_organization_id
-          WHERE i.id = $1`,
-        [proposal.invitation_id]
-      );
-      const state = candidateState.rows[0];
+      const [previousOrg, previousActor] = await Promise.all([
+        client.query("SELECT current_setting('app.organization_id', true) AS value"),
+        client.query("SELECT current_setting('app.principal_id', true) AS value")
+      ]);
+      let state;
+      try {
+        await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
+          invitationState.candidate_owner_organization_id, invitationState.invited_by
+        ]);
+        const candidateState = await client.query(
+          `SELECT c.lifecycle_state, c.version,
+                  p.verification_status, p.updated_at::text AS profile_updated_at,
+                  i.partner_profile_updated_at, i.candidate_owner_organization_id,
+                  i.candidate_id, i.candidate_version, i.invited_by
+             FROM opportunity_partner_invitations i
+             JOIN funding_program_concepts c ON c.organization_id = i.candidate_owner_organization_id AND c.id = i.candidate_id
+             JOIN partner_directory_public p ON p.organization_id = i.partner_organization_id
+            WHERE i.id = $1`,
+          [proposal.invitation_id]
+        );
+        state = candidateState.rows[0];
+      } finally {
+        await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
+          previousOrg.rows[0]?.value ?? "", previousActor.rows[0]?.value ?? ""
+        ]);
+      }
       if (!state || state.lifecycle_state !== "approved" || state.version !== state.candidate_version
         || state.verification_status !== "verified" || state.profile_updated_at !== state.partner_profile_updated_at) {
         const error = new Error("partner_scope_candidate_or_partner_snapshot_stale");
         error.code = "PARTNER_SCOPE_PRECONDITION_CONFLICT";
         throw error;
       }
-      const [previousOrg, previousActor] = await Promise.all([
-        client.query("SELECT current_setting('app.organization_id', true) AS value"),
-        client.query("SELECT current_setting('app.principal_id', true) AS value")
-      ]);
       let approval;
       try {
         await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
