@@ -731,7 +731,7 @@ const server = http.createServer(async (req, res) => {
           }, idempotencyKey, requestId);
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const candidateScopeProposal = url.pathname.match(/^\\/api\\/partner-invitations\\/([0-9a-f-]{36})\\/scope-proposals$/i);
+        const candidateScopeProposal = url.pathname.match(/^\/api\/partner-invitations\/([0-9a-f-]{36})\/scope-proposals$/i);
         if (candidateScopeProposal && req.method === "GET") {
           const page = await postgresStore.listOpportunityPartnerScopeProposals(
             principal.subject, organizationId, candidateScopeProposal[1]
@@ -757,7 +757,7 @@ const server = http.createServer(async (req, res) => {
           );
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const scopeProposalTransition = url.pathname.match(/^\\/api\\/partner-scope-proposals\\/([0-9a-f-]{36})\\/(counter|accept|decline|withdraw)$/i);
+        const scopeProposalTransition = url.pathname.match(/^\/api\/partner-scope-proposals\/([0-9a-f-]{36})\/(counter|accept|decline|withdraw)$/i);
         if (scopeProposalTransition && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
