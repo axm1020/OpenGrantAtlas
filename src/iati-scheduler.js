@@ -24,7 +24,6 @@ function fingerprintSecret(value) {
   // CodeQL classifies all password-like inputs as password storage, but this
   // value is a keyed quota pseudonym and is never used for authentication.
   // codeql[js/insufficient-password-hash]
-
   return createHmac("sha256", pepper).update(value).digest("hex");
 }
 
