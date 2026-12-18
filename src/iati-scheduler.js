@@ -65,12 +65,19 @@ async function claimSource(client, workerId) {
   }
 }
 
-async function recordRequest(client, source, runId, cursorStart, gatewayKeyFingerprint, result, error) {
+async function createRequest(client, source, runId, cursorStart, gatewayKeyFingerprint) {
+  const result = await client.query(
+    "INSERT INTO iati_ingestion_requests (source_id, run_id, requested_at, gateway_key_fingerprint, cursor_start, page_size, query_fingerprint) VALUES ($1,$2,now(),$3,$4,$5,$6) RETURNING id",
+    [source.id, runId, gatewayKeyFingerprint, cursorStart, source.page_size, hash(source.query_text)]
+  );
+  return result.rows[0].id;
+}
+
+async function recordRequestResult(client, requestId, result, error) {
   await client.query(
-    "INSERT INTO iati_ingestion_requests (source_id, run_id, requested_at, gateway_key_fingerprint, cursor_start, page_size, http_status, duration_ms, records_returned, query_fingerprint, error_code) VALUES ($1,$2,now(),$3,$4,$5,$6,$7,$8,$9,$10)",
-    [source.id, runId, gatewayKeyFingerprint, cursorStart, source.page_size,
-      result?.statusCode ?? error?.statusCode ?? null, result?.durationMs ?? null,
-      result?.activities?.length ?? null, hash(source.query_text), error?.code ?? null]
+    "INSERT INTO iati_ingestion_request_results (request_id, http_status, duration_ms, records_returned, error_code) VALUES ($1,$2,$3,$4,$5)",
+    [requestId, result?.statusCode ?? error?.statusCode ?? null, result?.durationMs ?? null,
+      result?.activities?.length ?? null, error?.code ?? null]
   );
 }
 
@@ -157,14 +164,15 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
               + minimumIntervalSeconds * 1000 - now();
             if (waitMs > 0) await sleep(waitMs);
           }
+          const requestId = await createRequest(client, source, source.runId, cursor, gatewayKeyFingerprint);
           try {
             page = await fetchIatiDatastorePage({
               apiKey, query: source.query_text, start: cursor, rows: source.page_size,
               fetchImpl, timeoutMs: REQUEST_TIMEOUT_MS, maxRetries: 0
             });
-            await recordRequest(client, source, source.runId, cursor, gatewayKeyFingerprint, page, null);
+            await recordRequestResult(client, requestId, page, null);
           } catch (error) {
-            await recordRequest(client, source, source.runId, cursor, gatewayKeyFingerprint, null, error);
+            await recordRequestResult(client, requestId, null, error);
             throw error;
           }
         }
