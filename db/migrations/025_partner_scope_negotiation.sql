@@ -834,11 +834,3 @@ CREATE TRIGGER coalition_execution_workspace_guard
   BEFORE INSERT ON coalition_execution_workspaces
   FOR EACH ROW EXECUTE FUNCTION guard_coalition_execution_workspace_insert();
 
-GRANT SELECT, INSERT ON opportunity_partner_scope_agreements TO opengrant_runtime;
-GRANT SELECT, INSERT ON opportunity_partner_scope_agreement_events TO opengrant_runtime;
-GRANT SELECT, INSERT ON coalition_execution_workspaces TO opengrant_runtime;
-GRANT SELECT, INSERT ON coalition_execution_milestones TO opengrant_runtime;
-GRANT SELECT, INSERT ON coalition_execution_milestone_events TO opengrant_runtime;
-GRANT SELECT, INSERT ON coalition_execution_evidence TO opengrant_runtime;
-GRANT SELECT, INSERT ON coalition_execution_evidence_review_events TO opengrant_runtime;
-GRANT SELECT, INSERT ON coalition_execution_outcomes TO opengrant_runtime;
