@@ -2391,7 +2391,7 @@ test("delivery matching uses only verified profiles and explicitly shared active
     capabilities: ["water treatment", "rural distribution"],
     networkVisibility: "discoverable",
     evidence: partnerEvidence
-  }, "req-delivery-partner-profile");
+  }, "123e4567-e89b-42d3-a456-426614174937");
   const partnerQueue = await listPartnerProfileReviewQueue(reviewerPool, { limit: 100 });
   const partnerReview = partnerQueue.data.find(row => row.organization_id === orgThree);
   assert.ok(partnerReview);
