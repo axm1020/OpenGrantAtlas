@@ -9,6 +9,7 @@ import { handlePartnerProfileReview } from "./api/domains/partners/handlers.js";
 import { handlePartnerCapacity } from "./api/domains/partners/capacity-handlers.js";
 import { handlePartnerProfile } from "./api/domains/partners/profile-handlers.js";
 import { handlePartnerNetworkAndConflicts } from "./api/domains/partners/network-handlers.js";
+import { handleSharedNetworkReads } from "./api/domains/needs/network-read-handlers.js";
 import { handleSourceReviewReads } from "./api/domains/reviews/read-handlers.js";
 import { handleReviewDecisions } from "./api/domains/reviews/decision-handlers.js";
 import { Pool } from "pg";
@@ -162,17 +163,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (await handlePartnerProfile({ req, res, url, requestId, postgresStore, principal, organizationId, readJson })) return;
         if (await handlePartnerNetworkAndConflicts({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
-        if (url.pathname === "/api/network/insights" && req.method === "GET") {
-          const data = await postgresStore.listPublicNetworkInsights(principal.subject, organizationId);
-          return send(res, 200, { ...data, requestId });
-        }
-        if (url.pathname === "/api/shared-needs" && req.method === "GET") {
-          const page = await postgresStore.listSharedNeeds(principal.subject, organizationId, {
-            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
-          });
-          return send(res, 200, { ...page, requestId });
-        }
+        if (await handleSharedNetworkReads({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger })) return;
         const deliveryPartnerMatches = url.pathname.match(/^\/api\/needs\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/delivery-partners$/i);
         if (deliveryPartnerMatches && req.method === "GET") {
           const data = await postgresStore.matchDeliveryPartnersForNeed(
