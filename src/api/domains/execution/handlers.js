@@ -127,7 +127,7 @@ if (coalitionOutcomes && req.method === "POST") {
   if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return respond(res, 400, { error: "valid_idempotency_key_required", requestId });
   const body = await readJson(req, 16_384);
   if (!body || typeof body !== "object" || Array.isArray(body)
-    || typeof body.evidenceId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(body.evidenceId)
+    || typeof body.evidenceId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.evidenceId)
     || typeof body.metricCode !== "string" || typeof body.metricName !== "string"
     || typeof body.value !== "number" || !Number.isFinite(body.value)
     || typeof body.unit !== "string" || typeof body.measurementMethod !== "string"
