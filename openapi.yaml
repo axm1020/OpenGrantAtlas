@@ -98,14 +98,14 @@ paths:
                   description: Required when decision is verified. Shape depends on candidate field.
                   additionalProperties: true
       responses:
-        '200': { description: Immutable review decision and verified signal identifier, if published. }
+        '200': { description: 'Immutable review decision and verified signal identifier, if published.' }
         '400': { description: Missing or invalid idempotency key. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Principal is not an allowlisted source reviewer. }
         '404': { description: Signal candidate not found. }
-        '409': { description: Candidate already reviewed, source snapshot superseded, or idempotency key reused. }
+        '409': { description: 'Candidate already reviewed, source snapshot superseded, or idempotency key reused.' }
         '415': { description: application/json is required. }
-        '422': { description: Invalid decision, normalized value, or review rationale. }
+        '422': { description: 'Invalid decision, normalized value, or review rationale.' }
         '503': { description: Curator storage is not configured. }
   /api/opportunities:
     get:
