@@ -296,3 +296,39 @@ export async function listOpportunitySignals(pool, opportunityId) {
   );
   return { data: result.rows };
 }
+
+export async function listOpportunitySignalReviewHistory(pool, candidateId, { limit = 50, offset = 0 } = {}) {
+  if (typeof candidateId !== "string" || !UUID.test(candidateId)) {
+    throw new TypeError("A valid signal candidate UUID is required");
+  }
+  const safeLimit = boundedInteger(limit, 50, 1, 100);
+  const safeOffset = boundedInteger(offset, 0, 0, 1_000_000);
+  const result = await pool.query(
+    `SELECT event.id, event.candidate_id, event.opportunity_id,
+            event.source_snapshot_id, event.reviewer, event.decision,
+            event.normalized_value, event.note, event.idempotency_key,
+            event.request_fingerprint, event.created_at,
+            candidate.field, candidate.candidate_value, candidate.evidence_excerpt,
+            candidate.extraction_method, candidate.extraction_version, candidate.source_text_sha256,
+            snapshot.source_url, snapshot.content_hash, snapshot.captured_at
+       FROM opportunity_signal_review_events event
+       JOIN opportunity_signal_candidates candidate
+         ON candidate.id = event.candidate_id
+        AND candidate.opportunity_id = event.opportunity_id
+        AND candidate.source_snapshot_id = event.source_snapshot_id
+       JOIN opportunity_snapshots snapshot
+         ON snapshot.id = event.source_snapshot_id
+        AND snapshot.opportunity_id = event.opportunity_id
+      WHERE event.candidate_id = $1
+      ORDER BY event.created_at DESC, event.id DESC
+      LIMIT $2 OFFSET $3`,
+    [candidateId, safeLimit + 1, safeOffset]
+  );
+  const hasMore = result.rows.length > safeLimit;
+  return {
+    data: hasMore ? result.rows.slice(0, safeLimit) : result.rows,
+    limit: safeLimit,
+    offset: safeOffset,
+    hasMore
+  };
+}

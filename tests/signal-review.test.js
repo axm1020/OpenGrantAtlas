@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   normalizeSignalValue,
   listOpportunitySignalReviewQueue,
-  decideOpportunitySignal
+  decideOpportunitySignal,
+  listOpportunitySignalReviewHistory
 } from "../src/signal-review.js";
 
 test("normalizes dates, funding ranges, programme status, and eligibility without accepting ambiguous values", () => {
@@ -131,4 +132,29 @@ test("signal review rejects a candidate from a superseded source snapshot", asyn
     idempotencyKey: "123e4567-e89b-42d3-a456-426614174041"
   }), error => error.code === "OPPORTUNITY_SIGNAL_CANDIDATE_SUPERSEDED");
   assert.equal(rolledBack, true);
+});
+
+test("signal review history is immutable, bounded, and tied to original source provenance", async () => {
+  let queryText;
+  let queryParams;
+  const pool = {
+    async query(sql, params) {
+      queryText = sql;
+      queryParams = params;
+      return { rows: [{ id: "event-1" }, { id: "event-2" }, { id: "event-3" }] };
+    }
+  };
+  const history = await listOpportunitySignalReviewHistory(pool,
+    "123e4567-e89b-42d3-a456-426614174001", { limit: 2, offset: 5 });
+  assert.deepEqual(queryParams, ["123e4567-e89b-42d3-a456-426614174001", 3, 5]);
+  assert.match(queryText, /opportunity_signal_review_events event/);
+  assert.match(queryText, /JOIN opportunity_snapshots snapshot/);
+  assert.match(queryText, /ORDER BY event.created_at DESC, event.id DESC/);
+  assert.equal(history.data.length, 2);
+  assert.equal(history.hasMore, true);
+  assert.equal(history.offset, 5);
+  await assert.rejects(
+    () => listOpportunitySignalReviewHistory(pool, "not-a-uuid"),
+    /valid signal candidate UUID/
+  );
 });

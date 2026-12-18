@@ -220,6 +220,9 @@ test("HTTP API exposes health, bounded search, matching, and safe tenant-mode ga
     const signalReviewQueue = await fetch(`${base}/api/signal-review-queue`);
     assert.equal(signalReviewQueue.status, 503);
     assert.equal((await signalReviewQueue.json()).error, "source_review_storage_not_configured");
+    const signalHistory = await fetch(`${base}/api/signal-candidates/123e4567-e89b-42d3-a456-426614174000/history`);
+    assert.equal(signalHistory.status, 503);
+    assert.equal((await signalHistory.json()).error, "source_review_storage_not_configured");
     const signalReviewDecision = await fetch(`${base}/api/signal-candidates/123e4567-e89b-42d3-a456-426614174000/review`, {
       method: "POST",
       headers: { "content-type": "application/json", "idempotency-key": "123e4567-e89b-42d3-a456-426614174001" },

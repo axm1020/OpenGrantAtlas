@@ -14,7 +14,7 @@ import { getSourceReviewSummary } from "../src/source-review-summary.js";
 import { getSourceReviewSnapshot } from "../src/source-review-snapshot.js";
 import { validateNeedSubmission } from "../src/need-intelligence.js";
 import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "../src/need-evidence-review.js";
-import { decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewQueue } from "../src/signal-review.js";
+import { decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewQueue, listOpportunitySignalReviewHistory } from "../src/signal-review.js";
 
 const databaseUrl = process.env.DATABASE_URL_TEST;
 const enabled = Boolean(databaseUrl);
@@ -593,6 +593,11 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   });
   assert.equal(firstSignalDecision.decision, "verified");
   assert.ok(firstSignalDecision.signalId);
+  const firstSignalHistory = await listOpportunitySignalReviewHistory(reviewerPool, deadlineCandidate.id);
+  assert.equal(firstSignalHistory.data.length, 1);
+  assert.equal(firstSignalHistory.data[0].decision, "verified");
+  assert.equal(firstSignalHistory.data[0].normalized_value.date, "2027-06-30");
+  assert.equal(firstSignalHistory.data[0].source_url, "https://nlnet.nl/propose/");
   const firstVerifiedSignals = await listOpportunitySignals(runtime, "nlnet-open-call-2027-01");
   assert.equal(firstVerifiedSignals.data.length, 1, JSON.stringify(firstVerifiedSignals.data));
   assert.equal(firstVerifiedSignals.data[0].normalized_value.date, "2027-06-30");

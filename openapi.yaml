@@ -73,6 +73,22 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Principal is not an allowlisted source reviewer. }
         '503': { description: Curator storage is not configured. }
+  /api/signal-candidates/{candidateId}/history:
+    get:
+      tags: [Source Review]
+      operationId: listOpportunitySignalReviewHistory
+      summary: List immutable review decisions and source provenance for a funding signal candidate
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: 'Append-only review events with original candidate evidence and immutable source snapshot provenance.' }
+        '400': { description: Invalid signal candidate identifier. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Principal is not an allowlisted source reviewer. }
+        '503': { description: Curator storage is not configured. }
   /api/signal-candidates/{candidateId}/review:
     post:
       tags: [Source Review]
