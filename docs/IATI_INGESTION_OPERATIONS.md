@@ -4,6 +4,8 @@
 
 The IATI Datastore v3 API requires an API Gateway subscription key. Store the key in the deployment secret manager as `IATI_DATASTORE_API_KEY`; never place it in Git, source configuration rows, logs, or support tickets.
 
+Set `IATI_FINGERPRINT_PEPPER` to an independently generated high-entropy secret (at least 32 random bytes) in the same secret manager. It is used only as an HMAC key to derive a non-reversible API-key fingerprint for shared quota accounting. Rotate it only with a coordinated quota-ledger migration; never log or commit it.
+
 Use two separate PostgreSQL login roles:
 
 - The scheduler login must inherit `opengrant_ingestion_worker`. Supply its connection string as `IATI_INGESTION_DATABASE_URL`.
