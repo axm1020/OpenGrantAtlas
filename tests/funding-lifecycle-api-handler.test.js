@@ -8,10 +8,10 @@ const key = "323e4567-e89b-42d3-a456-426614174000";
 const context = {
   requestId: "req-funding", principal: { subject: "funder-user" }, organizationId: "tenant-funder",
   queryInteger: (value, fallback, min, max) => value === null ? fallback : Math.min(max, Math.max(min, Number(value))),
-  readJson: async (_req, limit) => { context.bodyLimit = limit; return context.body; }
+  readJson: async (request, limit) => { request.limit = limit; return request.body; }
 };
 function response() { return { status: 0, body: null, writeHead(s) { this.status = s; }, end(b) { this.body = JSON.parse(b); } }; }
-const post = headers => ({ method: "POST", headers: { "content-type": "application/json", "idempotency-key": key, ...headers } });
+const post = (body, headers = {}) => ({ method: "POST", headers: { "content-type": "application/json", "idempotency-key": key, ...headers }, body });
 
 test("funder engagement listing is tenant-scoped and paginated", async () => {
   let args; const res = response();
@@ -26,8 +26,8 @@ test("funder engagement creation validates snapshot and preserves replay status"
   const store = { async createFunderEngagement(...args) { this.args = args; return { replayed: true }; } };
   context.body = { candidateOwnerOrganizationId: id, candidateId: secondId, candidateVersion: 2, candidateSnapshotSha256: "a".repeat(64) };
   const res = response();
-  await handleFundingLifecycle({ ...context, req: post(), res, url: new URL("http://local/api/funder-engagements"), postgresStore: store });
-  assert.equal(context.bodyLimit, 4096); assert.equal(res.status, 200);
+  await handleFundingLifecycle({ ...context, req: post(context.body), res, url: new URL("http://local/api/funder-engagements"), postgresStore: store });
+  assert.equal(request.limit, 4096); assert.equal(res.status, 200);
   assert.equal(store.args[0], "funder-user"); assert.equal(store.args[1], "tenant-funder");
 });
 
@@ -37,7 +37,7 @@ test("engagement transitions map action and pass bounded payload", async () => {
   const res = response();
   await handleFundingLifecycle({ ...context, req: post(), res,
     url: new URL(`http://local/api/funder-engagements/${id}/request-due-diligence`), postgresStore: store });
-  assert.equal(context.bodyLimit, 16384); assert.equal(res.status, 201);
+  assert.equal(request.limit, 16384); assert.equal(res.status, 201);
   assert.equal(store.args[3], "due_diligence_requested");
 });
 
@@ -45,8 +45,8 @@ test("commitment creation validates amount currency and terms snapshot", async (
   const store = { async createFundingCommitment(...args) { this.args = args; return { replayed: false }; } };
   context.body = { engagementId: id, amount: 12500, currency: "EUR", termsSnapshot: { conditions: ["milestones"] } };
   const res = response();
-  await handleFundingLifecycle({ ...context, req: post(), res, url: new URL("http://local/api/funding-commitments"), postgresStore: store });
-  assert.equal(context.bodyLimit, 24000); assert.equal(res.status, 201);
+  await handleFundingLifecycle({ ...context, req: post(context.body), res, url: new URL("http://local/api/funding-commitments"), postgresStore: store });
+  assert.equal(request.limit, 24000); assert.equal(res.status, 201);
   assert.equal(store.args[0], "funder-user"); assert.equal(store.args[1], "tenant-funder");
 });
 
