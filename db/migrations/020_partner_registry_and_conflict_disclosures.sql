@@ -159,18 +159,13 @@ CREATE TRIGGER partner_conflict_disclosure_events_immutable
   BEFORE UPDATE OR DELETE ON partner_conflict_disclosure_events
   FOR EACH ROW EXECUTE FUNCTION reject_partner_conflict_disclosure_mutation();
 
--- Public discovery is limited to profiles whose owners explicitly opted in and passed review.
-DROP POLICY partner_profiles_tenant_read ON partner_profiles;
-CREATE POLICY partner_profiles_tenant_or_discoverable_read ON partner_profiles
-  FOR SELECT USING (
-    (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-      AND EXISTS (
-        SELECT 1 FROM organization_memberships m
-         WHERE m.organization_id = partner_profiles.organization_id
-           AND m.principal_id = current_setting('app.principal_id', true)
-      ))
-    OR (network_visibility = 'discoverable' AND verification_status = 'verified')
-  );
+-- Keep base-table access tenant-private. Expose a deliberately reduced public projection.
+CREATE VIEW partner_directory_public WITH (security_barrier = true) AS
+SELECT organization_id, public_name, website_url, sectors, geographies,
+       capabilities, verification_status, updated_at
+  FROM partner_profiles
+ WHERE network_visibility = 'discoverable'
+   AND verification_status = 'verified';
 
 CREATE INDEX partner_profiles_sectors_gin_idx ON partner_profiles USING gin(sectors);
 CREATE INDEX partner_profiles_geographies_gin_idx ON partner_profiles USING gin(geographies);
