@@ -844,6 +844,146 @@ export class PostgresStore {
     });
   }
 
+  async getPartnerProfile(principalId, organizationId) {
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        `SELECT organization_id, public_name, legal_name, website_url, sectors,
+                geographies, capabilities, network_visibility, verification_status,
+                evidence, created_by, updated_by, created_at, updated_at
+           FROM partner_profiles WHERE organization_id = $1`,
+        [organizationId]
+      );
+      return result.rows[0] ?? null;
+    });
+  }
+
+  async upsertPartnerProfile(principalId, organizationId, input, requestId = null) {
+    const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        `INSERT INTO partner_profiles
+          (organization_id, public_name, legal_name, website_url, sectors, geographies,
+           capabilities, network_visibility, verification_status, evidence, created_by, updated_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending_review',$9::jsonb,$10,$10)
+         ON CONFLICT (organization_id) DO UPDATE SET
+           public_name = EXCLUDED.public_name, legal_name = EXCLUDED.legal_name,
+           website_url = EXCLUDED.website_url, sectors = EXCLUDED.sectors,
+           geographies = EXCLUDED.geographies, capabilities = EXCLUDED.capabilities,
+           network_visibility = EXCLUDED.network_visibility, evidence = EXCLUDED.evidence,
+           verification_status = CASE
+             WHEN partner_profiles.public_name IS DISTINCT FROM EXCLUDED.public_name
+               OR partner_profiles.legal_name IS DISTINCT FROM EXCLUDED.legal_name
+               OR partner_profiles.website_url IS DISTINCT FROM EXCLUDED.website_url
+               OR partner_profiles.sectors IS DISTINCT FROM EXCLUDED.sectors
+               OR partner_profiles.geographies IS DISTINCT FROM EXCLUDED.geographies
+               OR partner_profiles.capabilities IS DISTINCT FROM EXCLUDED.capabilities
+               OR partner_profiles.evidence IS DISTINCT FROM EXCLUDED.evidence
+             THEN 'pending_review' ELSE partner_profiles.verification_status END,
+           updated_by = EXCLUDED.updated_by, updated_at = now()
+         RETURNING organization_id, public_name, legal_name, website_url, sectors,
+                   geographies, capabilities, network_visibility, verification_status,
+                   evidence, created_by, updated_by, created_at, updated_at`,
+        [organizationId, input.publicName, input.legalName, input.websiteUrl,
+          input.sectors, input.geographies, input.capabilities, input.networkVisibility,
+          JSON.stringify(input.evidence), principalId]
+      );
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "partner.profile.updated",
+        resourceType: "partner_profile", resourceId: organizationId, requestId,
+        payload: { networkVisibility: input.networkVisibility, evidenceCount: input.evidence.length,
+          requestFingerprint: fingerprint }
+      });
+      return result.rows[0];
+    });
+  }
+
+  async listDiscoverablePartnerProfiles(principalId, organizationId, { limit = 50, offset = 0, sector = "", geography = "", capability = "" } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT organization_id, public_name, legal_name, website_url, sectors,
+                geographies, capabilities, verification_status, evidence, updated_at
+           FROM partner_profiles
+          WHERE network_visibility = 'discoverable'
+            AND verification_status = 'verified'
+            AND ($1 = '' OR $1 = ANY(sectors))
+            AND ($2 = '' OR $2 = ANY(geographies))
+            AND ($3 = '' OR $3 = ANY(capabilities))
+          ORDER BY public_name, organization_id
+          LIMIT $4 OFFSET $5`,
+        [sector, geography, capability, safeLimit, safeOffset]
+      );
+      return { data: result.rows, limit: safeLimit, offset: safeOffset };
+    });
+  }
+
+  async createPartnerConflictDisclosure(principalId, organizationId, input, idempotencyKey, requestId = null) {
+    assertUuid(input.counterpartyOrganizationId, "counterparty organization");
+    assertUuid(idempotencyKey, "idempotency key");
+    const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `partner-conflict:${organizationId}:${idempotencyKey}`
+      ]);
+      const prior = await client.query(
+        `SELECT id, request_fingerprint FROM partner_conflict_disclosure_events
+          WHERE idempotency_key = $1`, [idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("partner_conflict_idempotency_key_reused");
+          error.code = "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        const replay = await client.query(
+          `SELECT id, organization_id, counterparty_organization_id, conflict_type,
+                  relationship_description, disposition, valid_until, actor_principal_id, created_at
+             FROM partner_conflict_disclosure_events WHERE id = $1`, [prior.rows[0].id]
+        );
+        return { ...replay.rows[0], replayed: true };
+      }
+      const inserted = await client.query(
+        `INSERT INTO partner_conflict_disclosure_events
+          (organization_id, counterparty_organization_id, conflict_type,
+           relationship_description, disposition, valid_until, actor_principal_id,
+           idempotency_key, request_fingerprint, request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         RETURNING id, organization_id, counterparty_organization_id, conflict_type,
+                   relationship_description, disposition, valid_until, actor_principal_id, created_at`,
+        [organizationId, input.counterpartyOrganizationId, input.conflictType,
+          input.relationshipDescription, input.disposition, input.validUntil,
+          principalId, idempotencyKey, fingerprint, requestId]
+      );
+      const event = inserted.rows[0];
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "partner.conflict_disclosed",
+        resourceType: "partner_conflict_disclosure", resourceId: event.id, requestId,
+        payload: { counterpartyOrganizationId: input.counterpartyOrganizationId,
+          conflictType: input.conflictType, disposition: input.disposition }
+      });
+      return { ...event, replayed: false };
+    });
+  }
+
+  async listPartnerConflictDisclosures(principalId, organizationId, { counterpartyOrganizationId = null, limit = 50, offset = 0 } = {}) {
+    if (counterpartyOrganizationId) assertUuid(counterpartyOrganizationId, "counterparty organization");
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        `SELECT id, organization_id, counterparty_organization_id, conflict_type,
+                relationship_description, disposition, valid_until, actor_principal_id, created_at
+           FROM partner_conflict_disclosure_events
+          WHERE organization_id = $1
+            AND ($2::uuid IS NULL OR counterparty_organization_id = $2)
+          ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4`,
+        [organizationId, counterpartyOrganizationId, safeLimit, safeOffset]
+      );
+      return result.rows;
+    });
+  }
+
   async listNeedConsortiumInvitations(principalId, sourceOrganizationId, needId, { limit = 50, offset = 0 } = {}) {
     assertUuid(needId, "need");
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
