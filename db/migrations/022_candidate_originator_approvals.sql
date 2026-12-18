@@ -232,7 +232,7 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION ''candidate_revision_snapshot_mismatch'' USING ERRCODE = ''55000'';
   END IF;
-  IF EXISTS (
+  IF target_action = ''approved'' AND EXISTS (
     SELECT 1
       FROM unnest(revision.source_need_ids) AS source_need(source_need_id)
       LEFT JOIN unfunded_needs n ON n.id = source_need.source_need_id
