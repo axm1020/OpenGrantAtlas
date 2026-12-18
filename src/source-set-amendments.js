@@ -60,7 +60,18 @@ export function createSourceSetAmendmentSnapshot(input, current) {
     sourceOrganizationIds: proposedOriginatorIds,
     reason: input.reason.trim()
   };
+  if (typeof current.title !== "string" || !current.concept || typeof current.concept !== "object" || Array.isArray(current.concept)) {
+    throw new TypeError("The current revision title and concept are required to bind the replacement revision");
+  }
   const snapshotSha256 = createHash("sha256").update(canonicalJson(snapshot)).digest("hex");
+  const revisionSnapshot = {
+    title: current.title,
+    concept: current.concept,
+    sourceNeedIds: proposedNeedIds,
+    sourceOrganizationIds: proposedOriginatorIds,
+    version: current.version + 1
+  };
+  const revisionSnapshotSha256 = createHash("sha256").update(canonicalJson(revisionSnapshot)).digest("hex");
   return Object.freeze({
     ...snapshot,
     addedNeedIds,
@@ -68,6 +79,7 @@ export function createSourceSetAmendmentSnapshot(input, current) {
     addedOriginatorIds,
     removedOriginatorIds,
     requiredApproverOrganizationIds: proposedOriginatorIds,
+    revisionSnapshotSha256,
     snapshotSha256
   });
 }
