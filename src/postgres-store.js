@@ -1959,16 +1959,18 @@ export class PostgresStore {
           input.snapshotSha256, input.action, idempotencyKey, fingerprint, requestId]
       );
       const event = result.rows[0];
-      await appendAuditEvent(client, {
-        organizationId: originatorOrganizationId, principalId,
-        action: `opportunity_candidate.originator_${input.action}`,
-        resourceType: "funding_program_concept", resourceId: input.conceptId, requestId,
-        payload: {
-          candidateOwnerOrganizationId: input.candidateOwnerOrganizationId,
-          version: input.version, snapshotSha256: input.snapshotSha256,
-          approvalEventId: event.event_id, allOriginatorsApproved: event.all_originators_approved
-        }
-      });
+      if (!event.replayed) {
+        await appendAuditEvent(client, {
+          organizationId: originatorOrganizationId, principalId,
+          action: `opportunity_candidate.originator_${input.action}`,
+          resourceType: "funding_program_concept", resourceId: input.conceptId, requestId,
+          payload: {
+            candidateOwnerOrganizationId: input.candidateOwnerOrganizationId,
+            version: input.version, snapshotSha256: input.snapshotSha256,
+            approvalEventId: event.event_id, allOriginatorsApproved: event.all_originators_approved
+          }
+        });
+      }
       return event;
     });
   }
