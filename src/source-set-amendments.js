@@ -61,6 +61,11 @@ export function createSourceSetAmendmentSnapshot(input, current) {
   }
   const currentNeedIds = normalizeUuidSet(current.sourceNeedIds, "Current source needs", 2, 30);
   const proposedNeedIds = normalizeUuidSet(input.sourceNeedIds, "Proposed source needs", 2, 30);
+  const addedNeedIds = proposedNeedIds.filter(id => !currentNeedIds.includes(id));
+  const removedNeedIds = currentNeedIds.filter(id => !proposedNeedIds.includes(id));
+  if (addedNeedIds.length === 0 && removedNeedIds.length === 0) {
+    throw new TypeError("A source-set amendment must change at least one source need");
+  }
   const ownershipNeedIds = [...new Set([...currentNeedIds, ...proposedNeedIds])].sort();
   const ownership = current.persistedSourceNeedOrganizations;
   const derivedByNeed = deriveOriginatorIds(ownershipNeedIds, ownership, "Source-need ownership");
@@ -69,13 +74,8 @@ export function createSourceSetAmendmentSnapshot(input, current) {
   const proposedOriginatorIds = [...new Set(proposedNeedIds.map(id => ownershipByNeed.get(id)))].sort();
   if (currentOriginatorIds.some(id => !id) || proposedOriginatorIds.some(id => !id)
     || derivedByNeed.length === 0) throw new TypeError("Every source need must have a persisted originator organization");
-  const addedNeedIds = proposedNeedIds.filter(id => !currentNeedIds.includes(id));
-  const removedNeedIds = currentNeedIds.filter(id => !proposedNeedIds.includes(id));
   const addedOriginatorIds = proposedOriginatorIds.filter(id => !currentOriginatorIds.includes(id));
   const removedOriginatorIds = currentOriginatorIds.filter(id => !proposedOriginatorIds.includes(id));
-  if (addedNeedIds.length === 0 && removedNeedIds.length === 0) {
-    throw new TypeError("A source-set amendment must change at least one source need");
-  }
   const snapshot = {
     conceptId: current.conceptId,
     baseVersion: current.version,
