@@ -162,3 +162,6 @@ Migration 020 adds a tenant-owned partner profile with explicit private-by-defau
 Conflict-of-interest disclosures are stored as tenant-private append-only events. Only organization owners and administrators can read or append these records. The runtime role cannot update or delete disclosure history. Each event carries an idempotency key and a SHA-256 request fingerprint so the application service can safely enforce replay semantics.
 
 This migration establishes the persistence and database authorization boundary only. Public partner discovery, profile mutation endpoints, disclosure workflows, and invitation integration must be implemented and tested in the application layer before these records are treated as an operational partner registry.
+
+
+Partner discovery is exposed through a security-barrier view that returns only public organization name, website, sectors, geographies, capabilities, verification state, and update time. The base profile table remains tenant-private under forced RLS. The view is owned by a dedicated NOLOGIN, non-superuser, SELECT-only BYPASSRLS role; the application runtime role is not a member and cannot query private cross-tenant columns through the base table. The bootstrap temporarily grants schema CREATE only to transfer view ownership, then revokes it.
