@@ -2364,16 +2364,16 @@ test("delivery matching uses only verified profiles and explicitly shared active
   });
   assert.equal(needInput.ok, true);
   const createdNeed = await store.createUnfundedNeed(
-    "user-one", orgOne, needInput.value, "123e4567-e89b-42d3-a456-4266141749301"
+    "user-one", orgOne, needInput.value, "123e4567-e89b-42d3-a456-426614174931"
   );
   const needQueue = await listNeedEvidenceReviewQueue(reviewerPool, { limit: 100 });
   assert.ok(needQueue.data.some(item => item.id === createdNeed.evidence[0].id));
   await decideNeedEvidence(reviewerPool, {
     evidenceId: createdNeed.evidence[0].id,
-    reviewer: "curator-subject-1",
+    reviewer: "curator-one",
     decision: "verified",
     note: "Official source evidence and content hash independently checked.",
-    idempotencyKey: "123e4567-e89b-42d3-a456-4266141749302"
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174932"
   });
 
   const partnerEvidence = [{
@@ -2400,7 +2400,7 @@ test("delivery matching uses only verified profiles and explicitly shared active
     decision: "verified",
     note: "Official capability and organizational evidence reviewed.",
     expectedProfileFingerprint: partnerReview.profileFingerprint,
-    idempotencyKey: "123e4567-e89b-42d3-a456-4266141749303"
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174933"
   });
   assert.equal(partnerVerification.verificationStatus, "verified");
 
@@ -2413,7 +2413,7 @@ test("delivery matching uses only verified profiles and explicitly shared active
     windowStart: new Date(Date.now() - 60_000).toISOString(),
     windowEnd: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
     shareWithNetwork: true
-  }, "123e4567-e89b-42d3-a456-4266141749304");
+  }, "123e4567-e89b-42d3-a456-426614174934");
   const privateCapacity = await store.declarePartnerCapacity("user-four", orgFour, {
     capability: "water treatment",
     sector: "water",
@@ -2423,7 +2423,7 @@ test("delivery matching uses only verified profiles and explicitly shared active
     windowStart: new Date(Date.now() - 60_000).toISOString(),
     windowEnd: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
     shareWithNetwork: false
-  }, "123e4567-e89b-42d3-a456-4266141749305");
+  }, "123e4567-e89b-42d3-a456-426614174935");
   assert.equal(privateCapacity.share_with_network, false);
 
   const matches = await store.matchDeliveryPartnersForNeed("user-one", orgOne, createdNeed.id, { limit: 10 });
@@ -2439,7 +2439,7 @@ test("delivery matching uses only verified profiles and explicitly shared active
   await store.withdrawPartnerCapacity(
     "user-three", orgThree, sharedCapacity.declaration_id,
     "Capacity window withdrawn for the current deployment cycle.",
-    "123e4567-e89b-42d3-a456-4266141749306"
+    "123e4567-e89b-42d3-a456-426614174936"
   );
   const afterWithdrawal = await store.matchDeliveryPartnersForNeed("user-one", orgOne, createdNeed.id, { limit: 10 });
   assert.equal(afterWithdrawal.matchCount, 0);
