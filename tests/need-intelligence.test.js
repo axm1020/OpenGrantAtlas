@@ -364,3 +364,28 @@ test("rejects duplicate or missing stable funder signal identifiers", async () =
   assert.deepEqual(buildOpportunityFormationCandidates(cluster, [missingId], []).errors,
     ["funding_signal_ids_must_be_unique_and_valid"]);
 });
+
+
+test("opportunity candidate identifiers are stable across input ordering", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const signals = [{
+    id: "stable-signal", funderId: "funder-1", funderName: "Stable Funder",
+    priorityTags: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 0
+  }];
+  const partner = {
+    id: "stable-partner", organizationId: "org-3", name: "Stable Partner",
+    operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    evidence: [
+      { sourceUrl: "https://partner.example.org/a", contentHash: hash, sourceType: "official", reviewStatus: "verified" },
+      { sourceUrl: "https://partner.example.org/b", contentHash: hash, sourceType: "official", reviewStatus: "verified" }
+    ]
+  };
+  const first = buildOpportunityFormationCandidates(cluster, signals, [partner]).candidates[0];
+  const second = buildOpportunityFormationCandidates(cluster, [...signals].reverse(), [partner]).candidates[0];
+  assert.match(first.candidateId, /^[a-f0-9]{64}$/);
+  assert.equal(first.candidateId, second.candidateId);
+});
