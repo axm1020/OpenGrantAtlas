@@ -139,5 +139,3 @@ ALTER FUNCTION revise_funding_program_concept(uuid, uuid, integer, text, jsonb, 
   OWNER TO opengrant_concept_governor;
 REVOKE opengrant_concept_governor FROM CURRENT_USER;
 REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor;
-GRANT EXECUTE ON FUNCTION revise_funding_program_concept(uuid, uuid, integer, text, jsonb, text, uuid, text, uuid)
-  TO opengrant_runtime;
