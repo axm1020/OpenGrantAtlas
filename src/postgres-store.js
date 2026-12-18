@@ -2115,6 +2115,71 @@ export class PostgresStore {
     });
   }
 
+  async listFundingProgramConceptSourceAmendments(principalId, organizationId, candidateId, { limit = 50 } = {}) {
+    assertUuid(candidateId, "candidate");
+    candidateId = candidateId.toLowerCase();
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const proposals = await client.query(
+        "SELECT id, candidate_owner_organization_id, concept_id, base_version, " +
+        "base_snapshot_sha256, proposed_source_need_ids, proposed_source_organization_ids, " +
+        "reason, snapshot_sha256, revision_snapshot_sha256, status, created_by, created_at, updated_at " +
+        "FROM funding_program_concept_source_amendments " +
+        "WHERE concept_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
+        [candidateId, safeLimit]
+      );
+      if (proposals.rows.length === 0) return { data: [], count: 0, limit: safeLimit };
+      const amendmentIds = proposals.rows.map(row => row.id);
+      const eventResult = await client.query(
+        "SELECT id, amendment_id, snapshot_sha256, organization_id, actor_principal_id, action, created_at " +
+        "FROM funding_program_concept_source_amendment_events " +
+        "WHERE amendment_id = ANY($1::uuid[]) ORDER BY amendment_id, organization_id, created_at, id",
+        [amendmentIds]
+      );
+      const eventsByAmendment = new Map();
+      for (const event of eventResult.rows) {
+        const key = event.amendment_id;
+        if (!eventsByAmendment.has(key)) eventsByAmendment.set(key, []);
+        eventsByAmendment.get(key).push({
+          id: event.id,
+          snapshotSha256: event.snapshot_sha256,
+          organizationId: event.organization_id,
+          actorPrincipalId: event.actor_principal_id,
+          action: event.action,
+          createdAt: event.created_at
+        });
+      }
+      const data = proposals.rows.map(row => {
+        const events = eventsByAmendment.get(row.id) ?? [];
+        const requiredApproverOrganizationIds = row.proposed_source_organization_ids;
+        const approvalSummary = row.candidate_owner_organization_id === organizationId
+          ? summarizeSourceSetAmendmentApprovals({
+            snapshotSha256: row.snapshot_sha256,
+            requiredApproverOrganizationIds
+          }, events)
+          : null;
+        return {
+          id: row.id,
+          candidateId: row.concept_id,
+          baseVersion: row.base_version,
+          baseSnapshotSha256: row.base_snapshot_sha256,
+          sourceNeedIds: row.proposed_source_need_ids,
+          sourceOrganizationIds: requiredApproverOrganizationIds,
+          reason: row.reason,
+          snapshotSha256: row.snapshot_sha256,
+          revisionSnapshotSha256: row.revision_snapshot_sha256,
+          status: row.status,
+          createdBy: row.created_by,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          decisions: events,
+          approvalSummary
+        };
+      });
+      return { data, count: data.length, limit: safeLimit };
+    });
+  }
+
   async recordFundingProgramConceptSourceAmendmentDecision(principalId, organizationId, candidateId, amendmentId, input, idempotencyKey, requestId = null) {
     assertUuid(candidateId, "candidate");
     candidateId = candidateId.toLowerCase();
