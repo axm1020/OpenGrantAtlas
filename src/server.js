@@ -20,7 +20,7 @@ import { parseTrustedProxyIps, resolveClientIp } from "./client-ip.js";
 import { createFixedWindowRateLimiter } from "./rate-limit.js";
 import { validateNeedSubmission } from "./need-intelligence.js";
 import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "./need-evidence-review.js";
-import { listOpportunitySignalReviewQueue, decideOpportunitySignal, listOpportunitySignals } from "./signal-review.js";
+import { listOpportunitySignalReviewQueue, decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewHistory } from "./signal-review.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
@@ -215,6 +215,19 @@ const server = http.createServer(async (req, res) => {
             return send(res, 200, { ...page, requestId });
           } catch (error) {
             if (error instanceof TypeError) return send(res, 400, { error: "invalid_signal_review_filter", requestId });
+            throw error;
+          }
+        }
+        const signalHistoryMatch = url.pathname.match(/^\\/api\\/signal-candidates\\/([0-9a-f-]{36})\\/history$/i);
+        if (req.method === "GET" && signalHistoryMatch) {
+          try {
+            const history = await listOpportunitySignalReviewHistory(sourceReviewPool, signalHistoryMatch[1], {
+              limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+              offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+            });
+            return send(res, 200, { ...history, requestId });
+          } catch (error) {
+            if (error instanceof TypeError) return send(res, 400, { error: "invalid_signal_candidate_id", requestId });
             throw error;
           }
         }
