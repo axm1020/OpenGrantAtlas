@@ -69,7 +69,7 @@ CREATE POLICY funding_program_concept_revisions_owner_read
   ON funding_program_concept_revisions FOR SELECT USING (
     organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
     AND EXISTS (SELECT 1 FROM organization_memberships m
-      WHERE m.organization_id = organization_id
+      WHERE m.organization_id = funding_program_concept_revisions.organization_id
         AND m.principal_id = current_setting('app.principal_id', true))
   );
 CREATE POLICY funding_program_concept_revisions_owner_insert
@@ -77,7 +77,7 @@ CREATE POLICY funding_program_concept_revisions_owner_insert
     organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
     AND created_by = current_setting('app.principal_id', true)
     AND EXISTS (SELECT 1 FROM organization_memberships m
-      WHERE m.organization_id = organization_id
+      WHERE m.organization_id = funding_program_concept_revisions.organization_id
         AND m.principal_id = current_setting('app.principal_id', true)
         AND m.role IN ('owner','admin','editor'))
   );
@@ -102,7 +102,7 @@ CREATE POLICY funding_program_concept_approvals_originator_read
   ON funding_program_concept_approval_events FOR SELECT USING (
     organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
     AND EXISTS (SELECT 1 FROM organization_memberships m
-      WHERE m.organization_id = organization_id
+      WHERE m.organization_id = funding_program_concept_approval_events.organization_id
         AND m.principal_id = current_setting('app.principal_id', true)
         AND m.role IN ('owner','admin'))
   );
