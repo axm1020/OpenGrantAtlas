@@ -1232,6 +1232,58 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
 });
 
 
+test("partner capacity declarations are time-bounded, tenant-private, idempotent, and append-only", { skip: !enabled }, async () => {
+  const now = Date.now();
+  const input = {
+    capability: "Emergency water treatment",
+    sector: "water",
+    geography: "KE",
+    capacityQuantity: 12,
+    capacityUnit: "deployment teams",
+    windowStart: new Date(now - 60_000).toISOString(),
+    windowEnd: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    shareWithNetwork: true
+  };
+  const key = "123e4567-e89b-42d3-a456-426614174050";
+  const created = await store.declarePartnerCapacity("user-one", orgOne, input, key, "123e4567-e89b-42d3-a456-426614174051");
+  assert.equal(created.action, "declared");
+  assert.equal(created.replayed, false);
+  const replay = await store.declarePartnerCapacity("user-one", orgOne, input, key);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.declaration_id, created.declaration_id);
+  await assert.rejects(
+    () => store.declarePartnerCapacity("user-two", orgOne, input, "123e4567-e89b-42d3-a456-426614174052"),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  const page = await store.listPartnerCapacity("user-one", orgOne, { includeHistory: true });
+  assert.equal(page.data.some(row => row.declaration_id === created.declaration_id && row.currently_available), true);
+  assert.equal(page.history.length, 1);
+  const withdrawn = await store.withdrawPartnerCapacity("user-one", orgOne, created.declaration_id,
+    "The deployment teams have been reassigned to another response.", "123e4567-e89b-42d3-a456-426614174053");
+  assert.equal(withdrawn.action, "withdrawn");
+  const withdrawnReplay = await store.withdrawPartnerCapacity("user-one", orgOne, created.declaration_id,
+    "The deployment teams have been reassigned to another response.", "123e4567-e89b-42d3-a456-426614174053");
+  assert.equal(withdrawnReplay.replayed, true);
+  await assert.rejects(
+    () => store.withdrawPartnerCapacity("user-one", orgOne, created.declaration_id,
+      "Another withdrawal attempt.", "123e4567-e89b-42d3-a456-426614174054"),
+    error => error.code === "PARTNER_CAPACITY_ALREADY_WITHDRAWN"
+  );
+  const finalPage = await store.listPartnerCapacity("user-one", orgOne, { includeHistory: true });
+  const finalDeclaration = finalPage.data.find(row => row.declaration_id === created.declaration_id);
+  assert.equal(finalDeclaration.action, "withdrawn");
+  assert.equal(finalDeclaration.currently_available, false);
+  assert.equal(finalPage.history.filter(row => row.declaration_id === created.declaration_id).length, 2);
+  assert.equal((await store.listPartnerCapacity("user-two", orgTwo)).data.length, 0);
+  await assert.rejects(
+    () => runtime.query("UPDATE partner_capacity_events SET action = 'withdrawn' WHERE declaration_id = $1", [created.declaration_id]),
+    /permission denied/
+  );
+  const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
+  assert.ok(audit.some(event => event.action === "partner.capacity_declared"));
+  assert.ok(audit.some(event => event.action === "partner.capacity_withdrawn"));
+});
+
 test("partner profiles are private by default, discoverable only after verification, and tenant isolated", { skip: !enabled }, async () => {
   const evidence = [{
     title: "Official organization capability statement",
