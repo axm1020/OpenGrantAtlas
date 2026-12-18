@@ -19,14 +19,14 @@ const activity = {
     {
       "transaction-type": { code: "2" },
       "transaction-date": { "@iso-date": "2026-02-01" },
-      value: { "@currency": "USD", value: "250000" },
+      value: { "@currency": "USD", "@value-date": "2026-02-01", text: "250000" },
       "provider-org": [{ ref: "GB-GOV-1", narrative: "Example Development Agency" }],
       "receiver-org": [{ ref: "KE-ORG-9", narrative: "County Water Authority" }]
     },
     {
       "transaction-type": { code: "3" },
       "transaction-date": { "@iso-date": "2026-03-01" },
-      value: { "@currency": "USD", value: "75000" }
+      value: [{ "@currency": "USD", "@value-date": "2026-03-01", text: "75000" }]
     },
     {
       "transaction-type": { code: "99" },
@@ -60,6 +60,7 @@ test("keeps commitment and disbursement as distinct transaction stages", () => {
   assert.deepEqual(result.activity.transactions.map(x => x.stage), ["commitment", "disbursement"]);
   assert.equal(result.activity.transactions[0].amount, 250000);
   assert.equal(result.activity.transactions[0].currency, "USD");
+  assert.equal(result.activity.transactions[0].valueDate, "2026-02-01");
   assert.equal(result.activity.transactions[0].provider.identifier, "GB-GOV-1");
   assert.equal(result.activity.transactions[0].receiver.identifier, "KE-ORG-9");
 });
