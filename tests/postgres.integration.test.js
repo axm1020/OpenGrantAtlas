@@ -1676,6 +1676,19 @@ test("opportunity candidates require version-bound approval from every verified 
     () => runtime.query("DELETE FROM funding_program_concept_revisions"),
     /permission denied/
   );
+  await assert.rejects(
+    () => runtime.query("UPDATE funding_program_concepts SET lifecycle_state = 'approved' WHERE id = $1", [candidate.id]),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("INSERT INTO funding_program_concept_approval_events DEFAULT VALUES"),
+    /permission denied/
+  );
+  const governor = await admin.query(
+    "SELECT rolcanlogin, rolbypassrls FROM pg_roles WHERE rolname = 'opengrant_concept_governor'"
+  );
+  assert.equal(governor.rows[0].rolcanlogin, false);
+  assert.equal(governor.rows[0].rolbypassrls, true);
   const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
   assert.ok(audit.some(event => event.action === "opportunity_candidate.created"));
   assert.ok(audit.some(event => event.action === "opportunity_candidate.originator_approved"));
