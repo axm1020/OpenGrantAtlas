@@ -296,7 +296,13 @@ export function clusterUnfundedNeeds(needs, { audience = "public", threshold = 0
  * or a judgement about the social importance of the problem.
  */
 export function assessNeedReadiness(need, { now = new Date() } = {}) {
-  if (!isRecord(need) || !(now instanceof Date) || !Number.isFinite(now.getTime())) {
+  if (!isRecord(need) || !(now instanceof Date) || !Number.isFinite(now.getTime())
+    || typeof need.id !== "string" || !need.id
+    || typeof need.organizationId !== "string" || !need.organizationId
+    || cleanText(need.title).length < 8 || cleanText(need.title).length > 180
+    || cleanText(need.problemStatement).length < 40 || cleanText(need.problemStatement).length > 4000
+    || !canonicalCategory(need.category) || !Array.isArray(need.geographies)
+    || !Array.isArray(need.requestedCapabilities) || !Array.isArray(need.evidence)) {
     return { ok: false, errors: ["need_and_valid_reference_date_required"] };
   }
   const verified = Array.isArray(need.evidence)
@@ -306,9 +312,9 @@ export function assessNeedReadiness(need, { now = new Date() } = {}) {
   for (const item of verified) {
     try { sourceHosts.add(new URL(item.sourceUrl).hostname.toLowerCase()); } catch {}
   }
-  const independentSourceCount = sourceHosts.size;
-  const evidenceCoverage = independentSourceCount >= 3 ? 30
-    : independentSourceCount === 2 ? 22 : independentSourceCount === 1 ? 12 : 0;
+  const distinctSourceHostCount = sourceHosts.size;
+  const evidenceCoverage = distinctSourceHostCount >= 3 ? 30
+    : distinctSourceHostCount === 2 ? 22 : distinctSourceHostCount === 1 ? 12 : 0;
   const observedDates = verified.map(item => item.observedAt ? Date.parse(item.observedAt) : NaN).filter(Number.isFinite);
   const newestObservedAt = observedDates.length ? Math.max(...observedDates) : null;
   const ageDays = newestObservedAt === null ? null : Math.max(0, Math.floor((now.getTime() - newestObservedAt) / 86_400_000));
@@ -332,11 +338,11 @@ export function assessNeedReadiness(need, { now = new Date() } = {}) {
     && cleanText(need.budget.basis).length >= 8;
   const validBeneficiaryEstimate = Number.isSafeInteger(need.beneficiaryEstimate) && need.beneficiaryEstimate > 0;
   const planningTransparency = (validBudget ? 8 : 0) + (validBeneficiaryEstimate ? 7 : 0);
-  const components = { independentEvidence: evidenceCoverage, evidenceFreshness, problemDefinition, deliveryScope, planningTransparency };
+  const components = { verifiedEvidenceBreadth: evidenceCoverage, evidenceFreshness, problemDefinition, deliveryScope, planningTransparency };
   const score = Object.values(components).reduce((sum, value) => sum + value, 0);
   const gaps = [];
-  if (independentSourceCount === 0) gaps.push("independently_verified_evidence_missing");
-  else if (independentSourceCount < 2) gaps.push("independent_source_corroboration_limited");
+  if (distinctSourceHostCount === 0) gaps.push("independently_verified_evidence_missing");
+  else if (distinctSourceHostCount < 2) gaps.push("source_host_diversity_limited");
   if (ageDays === null) gaps.push("evidence_observation_date_missing");
   else if (ageDays > 365) gaps.push("evidence_needs_refresh");
   if (problemLength < 120) gaps.push("problem_statement_needs_specificity");
@@ -345,7 +351,7 @@ export function assessNeedReadiness(need, { now = new Date() } = {}) {
   if (!validBeneficiaryEstimate) gaps.push("beneficiary_estimate_not_documented");
   return {
     ok: true, needId: typeof need.id === "string" ? need.id : null, readinessScore: score, components,
-    evidence: { verifiedReferenceCount: verified.length, independentSourceCount,
+    evidence: { verifiedReferenceCount: verified.length, distinctSourceHostCount,
       newestObservedAt: newestObservedAt === null ? null : new Date(newestObservedAt).toISOString(), ageDays },
     selfReportedUrgency: Number.isInteger(need.urgency) ? clamp(need.urgency, 1, 5) : null,
     gaps,
