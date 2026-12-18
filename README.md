@@ -85,3 +85,8 @@ AGPL-3.0-or-later.
 ### Reverse proxy and rate-limit identity
 
 By default, the service ignores `X-Forwarded-For` and keys its in-process rate limiter to the TCP peer address. If the service is behind a reverse proxy, set `TRUSTED_PROXY_IPS` to a comma-separated allowlist of the proxy's exact IP addresses (IPv4 or IPv6). The resolver walks the forwarded chain from the trusted socket peer toward the client and selects the nearest untrusted hop; it ignores forwarding headers from untrusted peers and rejects malformed or oversized chains. Do not list client-controlled networks as trusted proxies. The rate limiter remains process-local; multi-instance deployments should enforce a shared edge/API-gateway rate limit as well.
+
+
+### Delivery partner capability ranking
+
+The `rankDeliveryPartners` domain function ranks a bounded set of tenant-authorized partner profiles against a candidate need cluster using declared capability, sector, geography, and independently verified evidence. It excludes inactive partners, participating organizations, undisclosed conflicts, and profiles without verified evidence. The versioned score is a discovery aid only: it does not establish legal eligibility, procurement suitability, capacity, availability, endorsement, or participant consent. The function is a domain kernel; a tenant-scoped partner registry, invitations, acceptance, and conflict-of-interest workflow remain separate release work.
