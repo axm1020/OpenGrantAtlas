@@ -178,16 +178,6 @@ GRANT SELECT, INSERT ON iati_activity_snapshots TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT ON iati_funding_transactions TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT, UPDATE ON iati_ingestion_sources TO opengrant_ingestion_admin;
 GRANT SELECT, INSERT, UPDATE ON iati_ingestion_source_state TO opengrant_ingestion_admin;
-),
-  cursor_start integer NOT NULL CHECK (cursor_start >= 0),
-  page_size integer NOT NULL CHECK (page_size BETWEEN 1 AND 1000),
-  http_status integer CHECK (http_status BETWEEN 100 AND 599),
-  duration_ms integer CHECK (duration_ms IS NULL OR duration_ms >= 0),
-  records_returned integer CHECK (records_returned IS NULL OR records_returned >= 0),
-  query_fingerprint text NOT NULL CHECK (query_fingerprint ~ '^[a-f0-9]{64}$'),
-  error_code text
-);
-
 CREATE INDEX iati_ingestion_requests_quota_idx
   ON iati_ingestion_requests(source_id, requested_at DESC);
 
