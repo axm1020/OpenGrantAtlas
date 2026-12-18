@@ -1,0 +1,37 @@
+name: IATI Datastore ingestion
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iati-datastore-ingestion
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    if: ${{ vars.ENABLE_IATI_INGESTION == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_IATI_URL: ${{ secrets.DATABASE_IATI_URL }}
+      IATI_API_SUBSCRIPTION_KEY: ${{ secrets.IATI_API_SUBSCRIPTION_KEY }}
+      IATI_PAGE_SIZE: "100"
+      IATI_MAX_PAGES: "5"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate ingestion configuration
+        run: |
+          test -n "$DATABASE_IATI_URL"
+          test -n "$IATI_API_SUBSCRIPTION_KEY"
+      - name: Ingest IATI activity snapshots
+        run: npm run db:ingest-iati
