@@ -863,8 +863,8 @@ export class PostgresStore {
       const result = await client.query(
         `INSERT INTO partner_profiles
           (organization_id, public_name, legal_name, website_url, sectors, geographies,
-           capabilities, network_visibility, verification_status, evidence, created_by, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending_review',$9::jsonb,$10,$10)
+           capabilities, network_visibility, evidence, created_by, updated_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$10)
          ON CONFLICT (organization_id) DO UPDATE SET
            public_name = EXCLUDED.public_name, legal_name = EXCLUDED.legal_name,
            website_url = EXCLUDED.website_url, sectors = EXCLUDED.sectors,
