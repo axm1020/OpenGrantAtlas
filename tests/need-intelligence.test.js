@@ -346,3 +346,21 @@ test("rejects invalid opportunity-formation bounds and oversized source collecti
   assert.equal(buildOpportunityFormationCandidates(cluster, [], [], { maxCandidates: 0 }).ok, false);
   assert.equal(buildOpportunityFormationCandidates(cluster, Array.from({ length: 1001 }, () => ({})), []).ok, false);
 });
+
+
+test("rejects duplicate or missing stable funder signal identifiers", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const signal = {
+    id: "duplicate", funderId: "funder-1", funderName: "Regional Innovation Fund",
+    priorityTags: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 1
+  };
+  assert.deepEqual(buildOpportunityFormationCandidates(cluster, [signal, signal], []).errors,
+    ["funding_signal_ids_must_be_unique_and_valid"]);
+  const missingId = { ...signal };
+  delete missingId.id;
+  assert.deepEqual(buildOpportunityFormationCandidates(cluster, [missingId], []).errors,
+    ["funding_signal_ids_must_be_unique_and_valid"]);
+});
