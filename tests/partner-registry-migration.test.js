@@ -51,6 +51,7 @@ test("partner verification ledger is curator-only and immutable", async () => {
   const sql = await readFile(resolve("db/migrations/020_partner_registry_and_conflict_disclosures.sql"), "utf8");
   const grants = await readFile(resolve("db/bootstrap/reviewer-role.sql"), "utf8");
   assert.match(sql, /CREATE TABLE partner_profile_verification_events/);
+  assert.match(sql, /profile_snapshot jsonb NOT NULL/);
   assert.match(sql, /partner_profiles_reviewer_read/);
   assert.match(sql, /partner_profiles_reviewer_update/);
   assert.match(sql, /partner_profile_verification_reviewer_insert/);
