@@ -63,7 +63,7 @@ The current implementation has partner ranking, opportunity-formation logic, ten
 Release-critical gaps:
 1. Governed amendments to the source-need and originator set when a candidate changes who it represents.
 2. Independent impact verification, evaluator independence, and stronger outcome methodology/attribution controls.
-3. Scheduled global source ingestion, change detection, taxonomy governance, and funding-flow analytics.
+3. Broader global funding-source coverage, publisher registry synchronization, taxonomy governance, currency-aware aggregation, and funding-flow analytics beyond the implemented IATI Datastore v3 ingestion.
 4. Production identity and key management, threat modeling, independent security review, load/chaos testing, and disaster-recovery exercises.
 5. Tenant export/retention workflows, usage metering, billing, and organization administration before commercial launch.
 
