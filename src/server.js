@@ -5,6 +5,7 @@ import { handleMatchingRequest } from "./api/domains/matching/handlers.js";
 import { handleOpportunitySignals } from "./api/domains/opportunities/handlers.js";
 import { handleComplianceAssessment } from "./api/domains/compliance/handlers.js";
 import { handleNeedEvidenceReview } from "./api/domains/needs/handlers.js";
+import { handlePartnerProfileReview } from "./api/domains/partners/handlers.js";
 import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -126,45 +127,7 @@ const server = http.createServer(async (req, res) => {
         if (!isSourceReviewer(principal.subject, sourceReviewerSubjects)) {
           return send(res, 403, { error: "source_reviewer_access_denied", requestId });
         }
-        if (req.method === "GET" && url.pathname === "/api/partner-review-queue") {
-          const page = await listPartnerProfileReviewQueue(sourceReviewPool, {
-            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
-          });
-          return send(res, 200, { ...page, requestId });
-        }
-        const partnerHistoryMatch = url.pathname.match(new RegExp("^/api/partner-profiles/([0-9a-f-]{36})/verification-history$", "i"));
-        if (req.method === "GET" && partnerHistoryMatch) {
-          const history = await listPartnerProfileVerificationHistory(sourceReviewPool, partnerHistoryMatch[1], {
-            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
-          });
-          return send(res, 200, { ...history, requestId });
-        }
-        const partnerReviewMatch = url.pathname.match(new RegExp("^/api/partner-profiles/([0-9a-f-]{36})/review$", "i"));
-        if (req.method === "POST" && partnerReviewMatch) {
-          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
-            return send(res, 415, { error: "application_json_required", requestId });
-          }
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const body = await readJson(req, 8_192);
-          if (!body || typeof body !== "object" || Array.isArray(body)
-            || !["verified", "rejected", "revoked"].includes(body.decision)
-            || typeof body.note !== "string" || !body.note.trim() || body.note.length > 2000
-            || typeof body.expectedProfileFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(body.expectedProfileFingerprint)) {
-            return send(res, 422, { error: "invalid_partner_profile_review", requestId });
-          }
-          const result = await decidePartnerProfileReview(sourceReviewPool, {
-            organizationId: partnerReviewMatch[1], reviewer: principal.subject,
-            decision: body.decision, note: body.note,
-            expectedProfileFingerprint: body.expectedProfileFingerprint,
-            idempotencyKey, requestId
-          });
-          return send(res, 200, { data: result, requestId });
-        }
+        if (await handlePartnerProfileReview({ req, res, url, requestId, sourceReviewPool, principal, queryInteger, readJson, listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview })) return;
         if (req.method === "GET" && url.pathname === "/api/source-reviews/summary") {
           const summary = await getSourceReviewSummary(sourceReviewPool);
           return send(res, 200, { data: summary, requestId });
