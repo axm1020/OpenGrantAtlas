@@ -142,7 +142,12 @@ BEGIN
           )
         )
   ) THEN
-    RAISE EXCEPTION ''candidate_source_amendment_consent_or_evidence_no_longer_active'' USING ERRCODE = ''55000'';
+    UPDATE funding_program_concept_source_amendments
+       SET status = ''superseded'', updated_at = now()
+     WHERE id = amendment.id;
+    RETURN QUERY SELECT NULL::uuid, target_action, false, ''superseded''::text,
+      false, NULL::uuid, NULL::integer, NULL::text;
+    RETURN;
   END IF;
 
   SELECT latest.action INTO latest_action
