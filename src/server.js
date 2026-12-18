@@ -1,4 +1,5 @@
 import http from "node:http";
+import { queryInteger, send, readJson } from "./api/http.js";
 import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -58,55 +59,11 @@ async function listCatalogue() {
     : store.list();
 }
 
-function queryInteger(value, fallback, min, max) {
-  if (value === null || !/^-?\d+$/.test(value.trim())) return fallback;
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
-}
-
 const mime = { ".html":"text/html; charset=utf-8", ".css":"text/css; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".json":"application/json; charset=utf-8", ".svg":"image/svg+xml" };
 // API traffic has a deliberately separate budget from static assets so a page
 // loading its JS/CSS/images cannot consume the caller's API allowance.
 const apiRateLimiter = createFixedWindowRateLimiter({ windowMs: 60_000, limit: 60, maxBuckets: 10_000 });
 const staticRateLimiter = createFixedWindowRateLimiter({ windowMs: 60_000, limit: 300, maxBuckets: 10_000 });
-function send(res, status, payload, extra = {}) {
-  res.writeHead(status, {
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
-    "cross-origin-resource-policy": "same-origin",
-    "cross-origin-opener-policy": "same-origin",
-    "x-frame-options": "DENY",
-    "permissions-policy": "camera=(), microphone=(), geolocation=()",
-    "origin-agent-cluster": "?1",
-    "content-security-policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'",
-    ...extra
-  });
-  res.end(JSON.stringify(payload));
-}
-async function readJson(req, maxBytes = 32_768) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > maxBytes) {
-      const error = new Error("payload_too_large");
-      error.status = 413;
-      throw error;
-    }
-    chunks.push(chunk);
-  }
-  try {
-    const body = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size));
-    return JSON.parse(body);
-  } catch {
-    const error = new Error("invalid_json");
-    error.status = 400;
-    throw error;
-  }
-}
-
 const server = http.createServer(async (req, res) => {
   const requestId = randomUUID();
   res.setHeader("x-request-id", requestId);
