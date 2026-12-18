@@ -966,7 +966,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Candidate not ready, partner not verified/discoverable, conflict review required, or an active invitation already exists. }
+        '409': { description: "Candidate not ready, partner not verified/discoverable, conflict review required, or an active invitation already exists." }
   /api/partner-invitations:
     get:
       tags: [Partner Invitations]
@@ -1010,7 +1010,7 @@ paths:
         '200': { description: Idempotent replay. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Invitation expired, stale, or no longer respondable. }
+        '409': { description: "Invitation expired, stale, or no longer respondable." }
   /api/partner-invitations/{invitationId}/confirm:
     post:
       tags: [Partner Invitations]
