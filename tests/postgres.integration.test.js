@@ -1557,7 +1557,7 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(candidate.lifecycle_state, "awaiting_consent");
   assert.equal(candidate.approvalSummary.total_originators, 2);
   assert.equal(candidate.approvalSummary.approved_originators, 0);
-  assert.equal(candidate.readyForPartnerOutreach, undefined);
+  assert.equal(candidate.readyForPartnerOutreach, false);
   assert.equal(candidate.snapshot_sha256.length, 64);
 
   const replay = await store.createFundingProgramConcept(
@@ -1596,6 +1596,7 @@ test("opportunity candidates require version-bound approval from every verified 
   const approvedPage = await store.listFundingProgramConcepts("user-one", orgOne);
   const approvedCandidate = approvedPage.data.find(item => item.id === candidate.id);
   assert.equal(approvedCandidate.readyForPartnerOutreach, true);
+  assert.equal(approvedCandidate.lifecycle_state, "approved");
   assert.equal(approvedCandidate.approvalSummary.approved_originators, 2);
 
   const revoked = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
@@ -1607,6 +1608,7 @@ test("opportunity candidates require version-bound approval from every verified 
   const revokedPage = await store.listFundingProgramConcepts("user-one", orgOne);
   const revokedCandidate = revokedPage.data.find(item => item.id === candidate.id);
   assert.equal(revokedCandidate.readyForPartnerOutreach, false);
+  assert.equal(revokedCandidate.lifecycle_state, "awaiting_consent");
   assert.equal(revokedCandidate.approvalSummary.pending_originators, 1);
 
   await assert.rejects(
