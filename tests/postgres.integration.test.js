@@ -1872,7 +1872,8 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(outcome.verification_status, "reported");
   const executionAudit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
   assert.ok(executionAudit.some(event => event.action === "opportunity_partner_scope.agreement_created"));
-  assert.ok(executionAudit.some(event => event.action === "coalition_execution.workspace_created"));
+  const partnerExecutionAudit = await store.listAuditEvents("user-two-admin", orgTwo, { limit: 100 });
+  assert.ok(partnerExecutionAudit.some(event => event.action === "coalition_execution.workspace_created"));
   assert.ok(executionAudit.some(event => event.action === "coalition_execution.milestone_created"));
   assert.ok(executionAudit.some(event => event.action === "coalition_execution.evidence_accepted"));
   assert.ok(!executionAudit.some(event => event.action.includes("disbursed")));
