@@ -413,7 +413,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations|revisions)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations|revisions|scope-proposals)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw|scope-proposals)$/i.test(url.pathname) || /^\/api\/partner-scope-proposals\/[0-9a-f-]{36}\/(?:counter|accept|decline|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
@@ -731,6 +731,55 @@ const server = http.createServer(async (req, res) => {
           }, idempotencyKey, requestId);
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
+        const candidateScopeProposal = url.pathname.match(/^\\/api\\/partner-invitations\\/([0-9a-f-]{36})\\/scope-proposals$/i);
+        if (candidateScopeProposal && req.method === "GET") {
+          const page = await postgresStore.listOpportunityPartnerScopeProposals(
+            principal.subject, organizationId, candidateScopeProposal[1]
+          );
+          return send(res, 200, { ...page, requestId });
+        }
+        if (candidateScopeProposal && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 32_000);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || !body.scopeSnapshot || typeof body.scopeSnapshot !== "object" || Array.isArray(body.scopeSnapshot)
+            || Buffer.byteLength(JSON.stringify(body.scopeSnapshot), "utf8") > 20_000
+            || typeof body.rationale !== "string" || body.rationale.trim().length < 20 || body.rationale.length > 2_000
+            || typeof body.expiresAt !== "string" || !Number.isFinite(Date.parse(body.expiresAt))) {
+            return send(res, 422, { error: "invalid_partner_scope_proposal", requestId });
+          }
+          const data = await postgresStore.createOpportunityPartnerScopeProposal(
+            principal.subject, organizationId, candidateScopeProposal[1], {
+              scopeSnapshot: body.scopeSnapshot, rationale: body.rationale.trim(), expiresAt: body.expiresAt
+            }, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const scopeProposalTransition = url.pathname.match(/^\\/api\\/partner-scope-proposals\\/([0-9a-f-]{36})\\/(counter|accept|decline|withdraw)$/i);
+        if (scopeProposalTransition && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 8_192);
+          const action = ({ counter: "countered", accept: "accepted", decline: "declined", withdraw: "withdrawn" })[scopeProposalTransition[2]];
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.trim().length < 3 || body.reason.length > 1_000))
+            || (action === "accepted" && (!["no_known_conflict", "mitigated"].includes(body.conflictStatus)
+              || (body.conflictStatus === "mitigated" && (typeof body.mitigationPlan !== "string"
+                || body.mitigationPlan.trim().length < 20 || body.mitigationPlan.length > 2_000))))) {
+            return send(res, 422, { error: "invalid_partner_scope_proposal_transition", requestId });
+          }
+          const data = await postgresStore.transitionOpportunityPartnerScopeProposal(
+            principal.subject, organizationId, scopeProposalTransition[1], action, {
+              reason: body.reason,
+              responseSnapshot: action === "accepted"
+                ? { conflictStatus: body.conflictStatus, mitigationPlan: body.mitigationPlan ?? null } : {}
+            }, idempotencyKey, requestId
+          );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
         const candidatePartnerInvitation = url.pathname.match(/^\/api\/opportunity-candidates\/([0-9a-f-]{36})\/partner-invitations$/i);
         if (candidatePartnerInvitation && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
@@ -1033,6 +1082,11 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "OPPORTUNITY_PARTNER_NOT_DISCOVERABLE") return send(res, 409, { error: "partner_not_verified_and_discoverable", requestId });
     if (error.code === "OPPORTUNITY_PARTNER_CONFLICT_REVIEW_REQUIRED") return send(res, 409, { error: "partner_conflict_review_required", requestId });
     if (error.code === "OPPORTUNITY_PARTNER_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "partner_invitation_already_active", requestId });
+    if (error.code === "PARTNER_SCOPE_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "PARTNER_SCOPE_PROPOSAL_NOT_FOUND") return send(res, 404, { error: "partner_scope_proposal_not_found", requestId });
+    if (error.code === "PARTNER_SCOPE_NEGOTIATION_NOT_ACTIVE") return send(res, 409, { error: "partner_scope_negotiation_not_active", requestId });
+    if (error.code === "55000" && /partner_scope_(?:candidate_revision_stale|candidate_source_access_stale|partner_profile_stale|counterproposal_required|response_invalid|counter_invalid|withdrawal_invalid)/.test(error.message ?? "")) return send(res, 409, { error: "partner_scope_preconditions_changed", requestId });
+    if (error.code === "22023" && error.message?.includes("partner_scope_conflict_declaration_required")) return send(res, 422, { error: "partner_conflict_declaration_required", requestId });
     if (error.code === "OPPORTUNITY_PARTNER_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "FUNDING_PROGRAM_CONCEPT_SOURCE_NEEDS_NOT_VERIFIED") return send(res, 409, { error: "candidate_source_needs_not_accessible_and_evidence_verified", requestId });
     if (error.code === "55000" && /partner_invitation_(?:candidate_approval_stale|candidate_source_access_stale|partner_profile_stale)/.test(error.message ?? "")) return send(res, 409, { error: "partner_invitation_preconditions_changed", requestId });
