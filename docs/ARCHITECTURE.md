@@ -59,6 +59,12 @@ Compliance evidence references can be linked from an organization's existing pro
 
 The organization header is only a selector. It is never treated as proof of membership.
 
+## Delivery partner capability ranking
+
+The pure domain function `rankDeliveryPartners` accepts a candidate cluster and a bounded list of partner profiles supplied by a caller that has already enforced tenant authorization. It uses a versioned, deterministic 100-point score: declared capability alignment (40), sector alignment (25), geography alignment (25), and independently verified evidence strength (10). Inactive profiles, organizations already participating in the cluster, profiles without an explicit no-conflict declaration, and profiles without verified HTTPS evidence are excluded with machine-readable reasons.
+
+The ranking output preserves evidence URLs, content hashes, and source types, and explicitly requires human review of legal eligibility, procurement, capacity/availability, conflicts, and participant consent. It does not read the database, discover cross-tenant organizations, send invitations, or establish an endorsement. A tenant-scoped partner registry and invitation lifecycle remain separate release gates.
+
 ## Match provenance and decision integrity
 
 The matcher returns criterion-level reasons and explicit review blockers. Persisted tenant match runs record:
