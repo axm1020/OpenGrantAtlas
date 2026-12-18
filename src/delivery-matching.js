@@ -108,15 +108,15 @@ export function rankNeedDeliveryPartners(need, capacityRecords, {
       || record.shareWithNetwork !== true) continue;
     const timing = capacityTiming(record.windowStart, record.windowEnd, asOf);
     if (!timing) continue;
-    const candidateCapabilities = unique([
-      ...(Array.isArray(record.profileCapabilities) ? record.profileCapabilities : []),
-      record.capability
-    ]);
-    const matchedCapabilities = requestedCapabilities.filter(value => tagMatches(value, candidateCapabilities));
+    const profileCapabilities = unique(Array.isArray(record.profileCapabilities) ? record.profileCapabilities : []);
+    const matchedCapabilities = requestedCapabilities.filter(value => tagMatches(value, [...profileCapabilities, record.capability]));
+    const profileMatchedCapabilities = requestedCapabilities.filter(value => tagMatches(value, profileCapabilities));
     const capacityDeclaredCapabilities = [record.capability].filter(Boolean);
+    const capacityMatchedCapabilities = requestedCapabilities.filter(value => tagMatches(value, capacityDeclaredCapabilities));
     const uncoveredBySharedCapacity = requestedCapabilities.filter(value => !tagMatches(value, capacityDeclaredCapabilities));
-    if (matchedCapabilities.length === 0) continue;
-    const capabilityCoverage = matchedCapabilities.length / requestedCapabilities.length;
+    if (matchedCapabilities.length === 0 || capacityMatchedCapabilities.length === 0) continue;
+    const profileCoverage = profileMatchedCapabilities.length / requestedCapabilities.length;
+    const capacityCoverage = capacityMatchedCapabilities.length / requestedCapabilities.length;
     const geography = geographyFit(
       needGeographies,
       Array.isArray(record.profileGeographies) ? record.profileGeographies : [],
@@ -129,7 +129,7 @@ export function rankNeedDeliveryPartners(need, capacityRecords, {
       Array.isArray(record.profileSectors) ? record.profileSectors : []
     );
     const components = {
-      capabilityCoverage: round(capabilityCoverage * 45),
+      capabilityCoverage: round((profileCoverage * 0.5 + capacityCoverage * 0.5) * 45),
       sectorAlignment: round(sector * 15),
       geographicFit: round(geography * 25),
       capacityTiming: timing.score
@@ -165,6 +165,7 @@ export function rankNeedDeliveryPartners(need, capacityRecords, {
       matchedCapabilities,
       missingCapabilities: requestedCapabilities.filter(value => !matchedCapabilities.includes(value)),
       capacityDeclaredCapabilities,
+      capacityMatchedCapabilities,
       uncoveredBySharedCapacity,
       sectorAlignment: sector === 1 ? "aligned" : sector === 0.5 ? "partial" : "unconfirmed",
       availabilityStatus: timing.status,
