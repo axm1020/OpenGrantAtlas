@@ -95,7 +95,9 @@ $directory_reader$;
 
 GRANT USAGE, CREATE ON SCHEMA public TO opengrant_directory_reader;
 GRANT SELECT ON partner_profiles TO opengrant_directory_reader;
+GRANT opengrant_directory_reader TO CURRENT_USER;
 ALTER VIEW partner_directory_public OWNER TO opengrant_directory_reader;
+REVOKE opengrant_directory_reader FROM CURRENT_USER;
 REVOKE CREATE ON SCHEMA public FROM opengrant_directory_reader;
 
 GRANT SELECT ON partner_profile_verification_events TO opengrant_runtime;
