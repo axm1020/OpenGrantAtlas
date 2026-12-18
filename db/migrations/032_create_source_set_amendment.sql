@@ -42,9 +42,14 @@ BEGIN
 
   SELECT * INTO candidate FROM funding_program_concepts c
    WHERE c.organization_id = target_owner_organization_id AND c.id = target_concept_id;
-  IF NOT FOUND OR candidate.version <> expected_base_version
-     OR candidate.lifecycle_state NOT IN (''awaiting_consent'',''approved'') THEN
+  IF NOT FOUND THEN
+    RAISE EXCEPTION ''candidate_source_amendment_candidate_not_found'' USING ERRCODE = ''P0002'';
+  END IF;
+  IF candidate.version <> expected_base_version THEN
     RAISE EXCEPTION ''candidate_source_amendment_stale_base_version'' USING ERRCODE = ''40001'';
+  END IF;
+  IF candidate.lifecycle_state NOT IN (''awaiting_consent'',''approved'') THEN
+    RAISE EXCEPTION ''candidate_source_amendment_candidate_not_editable'' USING ERRCODE = ''55000'';
   END IF;
   SELECT * INTO current_revision FROM funding_program_concept_revisions r
    WHERE r.organization_id = target_owner_organization_id
