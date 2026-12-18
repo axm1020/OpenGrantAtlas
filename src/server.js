@@ -171,7 +171,7 @@ const server = http.createServer(async (req, res) => {
           });
           return send(res, 200, { ...page, requestId });
         }
-        const partnerHistoryMatch = url.pathname.match(/^\\/api\\/partner-profiles\\/([0-9a-f-]{36})\\/verification-history$/i);
+        const partnerHistoryMatch = url.pathname.match(new RegExp("^/api/partner-profiles/([0-9a-f-]{36})/verification-history$", "i"));
         if (req.method === "GET" && partnerHistoryMatch) {
           const history = await listPartnerProfileVerificationHistory(sourceReviewPool, partnerHistoryMatch[1], {
             limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
@@ -179,7 +179,7 @@ const server = http.createServer(async (req, res) => {
           });
           return send(res, 200, { ...history, requestId });
         }
-        const partnerReviewMatch = url.pathname.match(/^\\/api\\/partner-profiles\\/([0-9a-f-]{36})\\/review$/i);
+        const partnerReviewMatch = url.pathname.match(new RegExp("^/api/partner-profiles/([0-9a-f-]{36})/review$", "i"));
         if (req.method === "POST" && partnerReviewMatch) {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
             return send(res, 415, { error: "application_json_required", requestId });
