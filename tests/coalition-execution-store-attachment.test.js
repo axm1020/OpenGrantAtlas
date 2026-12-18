@@ -9,7 +9,8 @@ test("coalition execution repository attaches the full lifecycle API to the comp
     appendAuditEvent() {},
     canonicalJson: value => JSON.stringify(value),
     createEvaluatorAppointmentSnapshot() { return {}; },
-    createIndependentVerificationRecord() { return {}; }
+    createIndependentVerificationRecord() { return {}; },
+    verifyAuditEvents() { return { valid: true }; }
   });
   for (const method of ["createCoalitionExecutionWorkspaceFromAgreement","listCoalitionExecutionWorkspaces","listCoalitionExecutionMilestones","createCoalitionExecutionMilestone","transitionCoalitionExecutionMilestone","submitCoalitionExecutionEvidence","reviewCoalitionExecutionEvidence","reportCoalitionExecutionOutcome","recordCoalitionExecutionEvaluatorAuthorization","recordCoalitionExecutionIndependentVerification","listCoalitionExecutionIndependentVerifications"]) {
     assert.equal(typeof FakeStore.prototype[method], "function", method);
