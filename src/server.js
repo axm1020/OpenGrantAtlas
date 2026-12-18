@@ -218,7 +218,7 @@ const server = http.createServer(async (req, res) => {
             throw error;
           }
         }
-        const signalHistoryMatch = url.pathname.match(/^\\/api\\/signal-candidates\\/([0-9a-f-]{36})\\/history$/i);
+        const signalHistoryMatch = url.pathname.match(/^\/api\/signal-candidates\/([0-9a-f-]{36})\/history$/i);
         if (req.method === "GET" && signalHistoryMatch) {
           try {
             const history = await listOpportunitySignalReviewHistory(sourceReviewPool, signalHistoryMatch[1], {
