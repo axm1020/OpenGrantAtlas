@@ -352,6 +352,7 @@ DECLARE
   executed_count integer;
   latest_action text;
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(''funding-commitment:'' || NEW.commitment_id::text, 0));
   SELECT count(DISTINCT actor_organization_id)::int INTO executed_count
     FROM opportunity_funding_commitment_events
    WHERE commitment_id = NEW.commitment_id AND action = ''agreement_confirmed'';
@@ -372,7 +373,9 @@ BEGIN
   IF NEW.action = ''accepted'' THEN
     IF latest_action IS NOT NULL OR NEW.actor_organization_id <> engagement.candidate_owner_organization_id
        OR NOT EXISTS (SELECT 1 FROM opportunity_funder_engagement_events e
-         WHERE e.engagement_id = engagement.id AND e.action IN (''interest_declared'',''indicative_terms_issued'')) THEN
+         WHERE e.engagement_id = engagement.id AND e.action IN (''interest_declared'',''indicative_terms_issued''))
+       OR EXISTS (SELECT 1 FROM opportunity_funder_engagement_events e
+         WHERE e.engagement_id = engagement.id AND e.action IN (''interest_withdrawn'',''closed'')) THEN
       RAISE EXCEPTION ''funding_commitment_acceptance_order_invalid'' USING ERRCODE = ''55000'';
     END IF;
   ELSIF NEW.action = ''agreement_confirmed'' THEN
@@ -439,6 +442,7 @@ DECLARE
   engagement opportunity_funder_engagements%ROWTYPE;
   prior_paid integer;
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(''funding-disbursement:'' || NEW.disbursement_id::text, 0));
   SELECT * INTO disbursement FROM opportunity_funding_disbursements WHERE id = NEW.disbursement_id;
   SELECT * INTO commitment FROM opportunity_funding_commitments WHERE id = disbursement.commitment_id;
   SELECT * INTO engagement FROM opportunity_funder_engagements WHERE id = commitment.engagement_id;
@@ -469,7 +473,7 @@ BEGIN
     END IF;
   ELSIF NEW.action = ''cancelled'' THEN
     IF EXISTS (SELECT 1 FROM opportunity_funding_disbursement_events
-      WHERE disbursement_id = NEW.disbursement_id AND action = ''paid'') OR NEW.reason IS NULL THEN
+      WHERE disbursement_id = NEW.disbursement_id AND action IN (''paid'',''cancelled'')) OR NEW.reason IS NULL THEN
       RAISE EXCEPTION ''funding_disbursement_cancellation_precondition_invalid'' USING ERRCODE = ''55000'';
     END IF;
   END IF;
