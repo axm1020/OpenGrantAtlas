@@ -53,6 +53,16 @@ test("ranks exact capability, sector, geography, and active capacity fit transpa
   assert.ok(result.matches[0].limitations.some(item => item.includes("not a reservation")));
 });
 
+test("does not infer sector alignment when the need category is missing", () => {
+  for (const category of ["", "   ", undefined]) {
+    const result = rankNeedDeliveryPartners({ ...need, category }, [capacity()], { asOf });
+    assert.equal(result.matchCount, 1);
+    assert.equal(result.matches[0].scoreComponents.sectorAlignment, 0);
+    assert.equal(result.matches[0].sectorAlignment, "unconfirmed");
+    assert.equal(result.matches[0].matchScore, 73.75);
+  }
+});
+
 test("scores partial capability coverage and upcoming capacity without implying current availability", () => {
   const result = rankNeedDeliveryPartners(need, [capacity({
     profileCapabilities: ["water treatment"],
