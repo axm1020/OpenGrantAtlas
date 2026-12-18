@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: OpenGrant Atlas API
   version: 1.0.0
-  summary: Evidence-first funding discovery, project-fit matching, and governed source review.
+  summary: Evidence-governed exchange for unmet needs, funding signals, and delivery partners.
   description: |
     The API distinguishes project-fit prioritisation from legal eligibility and
     factual verification. A high match score is not an eligibility decision.
