@@ -35,7 +35,7 @@ test("amendment rows are tenant-isolated and only authorized originator admins c
   assert.match(migration, /funding_program_concept_source_amendments_party_read/);
   assert.match(migration, /funding_program_concept_source_amendment_events_party_read/);
   assert.match(migration, /m\.role IN \('owner','admin'\)/);
-  assert.match(migration, /GRANT DELETE ON funding_program_concept_originators TO opengrant_concept_governor/);
+  assert.match(migration, /GRANT INSERT, DELETE ON funding_program_concept_originators TO opengrant_concept_governor/);
   assert.doesNotMatch(migration, /BYPASSRLS/);
 });
 
