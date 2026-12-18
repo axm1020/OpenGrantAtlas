@@ -1,6 +1,7 @@
 import http from "node:http";
 import { queryInteger, send, readJson } from "./api/http.js";
 import { handleCatalogueRead } from "./api/domains/catalogue/handlers.js";
+import { handleMatchingRequest } from "./api/domains/matching/handlers.js";
 import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -334,15 +335,7 @@ const server = http.createServer(async (req, res) => {
         }
         return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, PATCH" });
       }
-      if (req.method === "POST" && url.pathname === "/api/match") {
-        if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
-        const parsed = validateProject(await readJson(req));
-        if (!parsed.ok) return send(res, 422, { error: "validation_failed", details: parsed.errors, requestId });
-        const items = await listCatalogue();
-        const rows = items.map(opportunity => ({ opportunity, match: scoreOpportunity(parsed.value, opportunity) }))
-          .sort((a, b) => b.match.score - a.match.score);
-        return send(res, 200, { data: rows, count: rows.length, requestId });
-      }
+      if (await handleMatchingRequest({ req, res, url, requestId, readJson, validateProject, listCatalogue, scoreOpportunity })) return;
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
