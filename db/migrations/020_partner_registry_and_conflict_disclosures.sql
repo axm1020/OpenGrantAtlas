@@ -1,0 +1,138 @@
+-- Tenant-owned partner identity and immutable conflict disclosures.
+-- Discovery is opt-in; private organization data is never exposed through a global directory.
+
+CREATE TABLE partner_profiles (
+  organization_id uuid PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  public_name text NOT NULL CHECK (length(trim(public_name)) BETWEEN 1 AND 160),
+  legal_name text CHECK (legal_name IS NULL OR length(trim(legal_name)) BETWEEN 1 AND 200),
+  website_url text CHECK (website_url IS NULL OR website_url ~ '^https://'),
+  sectors text[] NOT NULL DEFAULT '{}',
+  geographies text[] NOT NULL DEFAULT '{}',
+  capabilities text[] NOT NULL DEFAULT '{}',
+  network_visibility text NOT NULL DEFAULT 'private'
+    CHECK (network_visibility IN ('private', 'discoverable')),
+  verification_status text NOT NULL DEFAULT 'unverified'
+    CHECK (verification_status IN ('unverified', 'pending_review', 'verified', 'rejected', 'stale')),
+  evidence jsonb NOT NULL DEFAULT '[]'::jsonb
+    CHECK (jsonb_typeof(evidence) = 'array' AND jsonb_array_length(evidence) <= 50),
+  created_by text NOT NULL CHECK (length(trim(created_by)) BETWEEN 1 AND 255),
+  updated_by text NOT NULL CHECK (length(trim(updated_by)) BETWEEN 1 AND 255),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (cardinality(sectors) <= 50),
+  CHECK (cardinality(geographies) <= 100),
+  CHECK (cardinality(capabilities) <= 100),
+  CHECK (array_position(sectors, '') IS NULL),
+  CHECK (array_position(geographies, '') IS NULL),
+  CHECK (array_position(capabilities, '') IS NULL)
+);
+
+CREATE INDEX partner_profiles_discovery_idx
+  ON partner_profiles (verification_status, public_name)
+  WHERE network_visibility = 'discoverable';
+
+ALTER TABLE partner_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE partner_profiles FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY partner_profiles_tenant_read ON partner_profiles
+  FOR SELECT USING (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships m
+       WHERE m.organization_id = partner_profiles.organization_id
+         AND m.principal_id = current_setting('app.principal_id', true)
+    )
+  );
+
+CREATE POLICY partner_profiles_admin_insert ON partner_profiles
+  FOR INSERT WITH CHECK (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND created_by = current_setting('app.principal_id', true)
+    AND updated_by = current_setting('app.principal_id', true)
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships m
+       WHERE m.organization_id = partner_profiles.organization_id
+         AND m.principal_id = current_setting('app.principal_id', true)
+         AND m.role IN ('owner', 'admin')
+    )
+  );
+
+CREATE POLICY partner_profiles_admin_update ON partner_profiles
+  FOR UPDATE USING (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships m
+       WHERE m.organization_id = partner_profiles.organization_id
+         AND m.principal_id = current_setting('app.principal_id', true)
+         AND m.role IN ('owner', 'admin')
+    )
+  ) WITH CHECK (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND updated_by = current_setting('app.principal_id', true)
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships m
+       WHERE m.organization_id = partner_profiles.organization_id
+         AND m.principal_id = current_setting('app.principal_id', true)
+         AND m.role IN ('owner', 'admin')
+    )
+  );
+
+CREATE TABLE partner_conflict_disclosure_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+  counterparty_organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+  conflict_type text NOT NULL CHECK (conflict_type IN (
+    'financial_interest', 'ownership_or_control', 'family_or_personal',
+    'employment_or_governance', 'prior_contract', 'competitive_interest', 'other'
+  )),
+  relationship_description text NOT NULL
+    CHECK (length(trim(relationship_description)) BETWEEN 20 AND 2000),
+  disposition text NOT NULL CHECK (disposition IN ('declared', 'mitigated', 'recused', 'cleared')),
+  valid_until timestamptz,
+  actor_principal_id text NOT NULL CHECK (length(trim(actor_principal_id)) BETWEEN 1 AND 255),
+  idempotency_key uuid NOT NULL UNIQUE,
+  request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^[a-f0-9]{64}$'),
+  request_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (organization_id <> counterparty_organization_id)
+);
+
+CREATE INDEX partner_conflict_disclosure_tenant_idx
+  ON partner_conflict_disclosure_events(organization_id, counterparty_organization_id, created_at DESC, id);
+
+ALTER TABLE partner_conflict_disclosure_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE partner_conflict_disclosure_events FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY partner_conflict_disclosure_tenant_read ON partner_conflict_disclosure_events
+  FOR SELECT USING (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships m
+       WHERE m.organization_id = partner_conflict_disclosure_events.organization_id
+         AND m.principal_id = current_setting('app.principal_id', true)
+         AND m.role IN ('owner', 'admin')
+    )
+  );
+
+CREATE POLICY partner_conflict_disclosure_admin_insert ON partner_conflict_disclosure_events
+  FOR INSERT WITH CHECK (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND actor_principal_id = current_setting('app.principal_id', true)
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships m
+       WHERE m.organization_id = partner_conflict_disclosure_events.organization_id
+         AND m.principal_id = current_setting('app.principal_id', true)
+         AND m.role IN ('owner', 'admin')
+    )
+  );
+
+CREATE FUNCTION reject_partner_conflict_disclosure_mutation() RETURNS trigger
+LANGUAGE plpgsql AS '
+BEGIN
+  RAISE EXCEPTION ''partner_conflict_disclosure_events_are_append_only'' USING ERRCODE = ''55000'';
+END;
+';
+
+CREATE TRIGGER partner_conflict_disclosure_events_immutable
+  BEFORE UPDATE OR DELETE ON partner_conflict_disclosure_events
+  FOR EACH ROW EXECUTE FUNCTION reject_partner_conflict_disclosure_mutation();
