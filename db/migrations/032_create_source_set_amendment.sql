@@ -266,11 +266,13 @@ BEGIN
     INTO current_originator_ids
     FROM unfunded_needs n WHERE n.id = ANY(current_revision.source_need_ids);
   IF derived_originator_ids IS NULL OR cardinality(derived_originator_ids) = 0
-     OR derived_originator_ids IS DISTINCT FROM expected_source_organization_ids
      OR current_originator_ids IS DISTINCT FROM
        (SELECT array_agg(originator_id ORDER BY originator_id)
           FROM unnest(current_revision.source_organization_ids) AS current_originators(originator_id)) THEN
     RAISE EXCEPTION ''candidate_source_amendment_originator_integrity_failure'' USING ERRCODE = ''55000'';
+  END IF;
+  IF derived_originator_ids IS DISTINCT FROM expected_source_organization_ids THEN
+    RAISE EXCEPTION ''candidate_source_amendment_originator_snapshot_race'' USING ERRCODE = ''40001'';
   END IF;
 
   IF EXISTS (
