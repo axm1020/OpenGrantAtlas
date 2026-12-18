@@ -970,6 +970,21 @@ paths:
         '403': { description: The caller is not an owner/admin of a recorded originator organization. }
         '409': { description: "Candidate revision conflict, stale snapshot, source consent/evidence invalid, duplicate decision, or invalid revocation." }
   /api/opportunity-candidates/{candidateId}/source-amendments:
+    get:
+      tags: [Opportunity Candidates]
+      operationId: listOpportunityCandidateSourceAmendments
+      summary: List source-set amendment proposals visible to the authenticated organization
+      description: Candidate-owner members can inspect the full amendment decision ledger. An originating organization owner/admin can inspect proposals that include its source needs and its own decisions. Proposal visibility is tenant-scoped by row-level security.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { description: Visible amendment snapshots and decision history; candidate owners also receive the full approval summary. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
     post:
       tags: [Opportunity Candidates]
       operationId: createOpportunityCandidateSourceAmendment
