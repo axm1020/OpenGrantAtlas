@@ -15,6 +15,9 @@ function fingerprintSecret(value) {
   // Use HMAC with a deployment-provided pepper so a leaked database fingerprint
   // cannot be used as an offline oracle for a low-entropy or reused API key.
   const pepper = requiredEnvironment("IATI_FINGERPRINT_PEPPER");
+  if (Buffer.byteLength(pepper, "utf8") < 32) {
+    throw new Error("IATI_FINGERPRINT_PEPPER_MUST_BE_AT_LEAST_32_BYTES");
+  }
   return createHmac("sha256", pepper).update(value).digest("hex");
 }
 
@@ -246,6 +249,9 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
 export async function runIatiSyncOnce({ client, apiKey, fetchImpl = globalThis.fetch, workerId = randomUUID() } = {}) {
   if (!client || typeof client.query !== "function") throw new TypeError("A PostgreSQL client is required");
   if (typeof apiKey !== "string" || !apiKey.trim()) throw new TypeError("IATI_DATASTORE_API_KEY is required");
+  // Validate all required secrets before claiming a source or creating a run,
+  // so a misconfigured deployment cannot leave a durable run stuck in "running".
+  fingerprintSecret(apiKey);
   const results = [];
   for (let count = 0; count < 25; count += 1) {
     const source = await claimSource(client, workerId);
