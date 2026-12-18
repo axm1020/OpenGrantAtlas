@@ -1387,6 +1387,17 @@ test("partner profiles are private by default, discoverable only after verificat
   });
   assert.equal(verified.verificationStatus, "verified");
   assert.equal(verified.replayed, false);
+  const shareableCapacity = await store.declarePartnerCapacity("user-one", orgOne, {
+    capability: "water treatment",
+    sector: "water",
+    geography: "KE",
+    capacityQuantity: 3,
+    capacityUnit: "field teams",
+    windowStart: new Date(Date.now() - 60_000).toISOString(),
+    windowEnd: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+    shareWithNetwork: true
+  }, "123e4567-e89b-42d3-a456-426614174056");
+  assert.equal(shareableCapacity.share_with_network, true);
   const verifiedReplay = await decidePartnerProfileReview(reviewerPool, {
     organizationId: orgOne, reviewer: "curator-subject-1", decision: "verified",
     note: "Reviewed the official evidence and confirmed the declared capability scope.",
