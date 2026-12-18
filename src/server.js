@@ -21,6 +21,7 @@ import { createFixedWindowRateLimiter } from "./rate-limit.js";
 import { validateNeedSubmission } from "./need-intelligence.js";
 import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "./need-evidence-review.js";
 import { listOpportunitySignalReviewQueue, decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewHistory } from "./signal-review.js";
+import { listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview } from "./partner-review.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const publicRoot = await realpath(resolve(root, "public"));
@@ -148,7 +149,7 @@ const server = http.createServer(async (req, res) => {
         }
         return send(res, 200, { status: "ready", storage: storageDriver, requestId });
       }
-      if (url.pathname === "/api/source-reviews" || url.pathname.startsWith("/api/source-reviews/") || url.pathname === "/api/signal-review-queue" || url.pathname.startsWith("/api/signal-candidates/")) {
+      if (url.pathname === "/api/source-reviews" || url.pathname.startsWith("/api/source-reviews/") || url.pathname === "/api/signal-review-queue" || url.pathname.startsWith("/api/signal-candidates/") || url.pathname === "/api/partner-review-queue" || url.pathname.startsWith("/api/partner-profiles/")) {
         if (!postgresStore || !sourceReviewPool || !verifyAccessToken) {
           return send(res, 503, { error: "source_review_storage_not_configured", requestId });
         }
@@ -162,6 +163,45 @@ const server = http.createServer(async (req, res) => {
         }
         if (!isSourceReviewer(principal.subject, sourceReviewerSubjects)) {
           return send(res, 403, { error: "source_reviewer_access_denied", requestId });
+        }
+        if (req.method === "GET" && url.pathname === "/api/partner-review-queue") {
+          const page = await listPartnerProfileReviewQueue(sourceReviewPool, {
+            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+          });
+          return send(res, 200, { ...page, requestId });
+        }
+        const partnerHistoryMatch = url.pathname.match(/^\\/api\\/partner-profiles\\/([0-9a-f-]{36})\\/verification-history$/i);
+        if (req.method === "GET" && partnerHistoryMatch) {
+          const history = await listPartnerProfileVerificationHistory(sourceReviewPool, partnerHistoryMatch[1], {
+            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+          });
+          return send(res, 200, { ...history, requestId });
+        }
+        const partnerReviewMatch = url.pathname.match(/^\\/api\\/partner-profiles\\/([0-9a-f-]{36})\\/review$/i);
+        if (req.method === "POST" && partnerReviewMatch) {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
+            return send(res, 415, { error: "application_json_required", requestId });
+          }
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const body = await readJson(req, 8_192);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || !["verified", "rejected", "revoked"].includes(body.decision)
+            || typeof body.note !== "string" || !body.note.trim() || body.note.length > 2000
+            || typeof body.expectedProfileFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(body.expectedProfileFingerprint)) {
+            return send(res, 422, { error: "invalid_partner_profile_review", requestId });
+          }
+          const result = await decidePartnerProfileReview(sourceReviewPool, {
+            organizationId: partnerReviewMatch[1], reviewer: principal.subject,
+            decision: body.decision, note: body.note,
+            expectedProfileFingerprint: body.expectedProfileFingerprint,
+            idempotencyKey, requestId
+          });
+          return send(res, 200, { data: result, requestId });
         }
         if (req.method === "GET" && url.pathname === "/api/source-reviews/summary") {
           const summary = await getSourceReviewSummary(sourceReviewPool);
@@ -789,6 +829,10 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
+    if (error.code === "PARTNER_PROFILE_NOT_FOUND") return send(res, 404, { error: "partner_profile_not_found", requestId });
+    if (error.code === "PARTNER_PROFILE_SNAPSHOT_CHANGED") return send(res, 409, { error: "partner_profile_snapshot_changed", requestId });
+    if (error.code === "PARTNER_PROFILE_EVIDENCE_REQUIRED") return send(res, 409, { error: "partner_profile_evidence_required", requestId });
+    if (error.code === "PARTNER_PROFILE_REVIEW_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_CONSORTIUM_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "consortium_consent_not_active", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "consortium_invitation_already_active", requestId });
