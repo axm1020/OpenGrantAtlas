@@ -1,11 +1,11 @@
 // Shared HTTP primitives used by the API bootstrap and domain handlers.
-function queryInteger(value, fallback, min, max) {
+export function queryInteger(value, fallback, min, max) {
   if (value === null || !/^-?\d+$/.test(value.trim())) return fallback;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 }
 
-function send(res, status, payload, extra = {}) {
+export function send(res, status, payload, extra = {}) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
@@ -21,7 +21,7 @@ function send(res, status, payload, extra = {}) {
   });
   res.end(JSON.stringify(payload));
 }
-async function readJson(req, maxBytes = 32_768) {
+export async function readJson(req, maxBytes = 32_768) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
