@@ -66,7 +66,7 @@ export function extractSourceCandidates(source) {
     "يناير", "فبراير", "مارس", "أبريل", "ابريل", "مايو", "يونيو", "يوليو", "أغسطس", "اغسطس", "سبتمبر", "أكتوبر", "اكتوبر", "نوفمبر", "ديسمبر"
   ].join("|");
   const datePattern = new RegExp(
-    `(?<![\\\\p{L}\\\\p{N}])(?:\\\\d{4}-\\\\d{1,2}-\\\\d{1,2}|(?:${months})\\\\s+\\\\d{1,2},?\\\\s+\\\\d{4}|\\\\d{1,2}\\\\s+(?:${months})\\\\s+\\\\d{4})(?![\\\\p{L}\\\\p{N}])`,
+    `(?<![\\p{L}\\p{N}])(?:\\d{4}-\\d{1,2}-\\d{1,2}|(?:${months})\\s+\\d{1,2},?\\s+\\d{4}|\\d{1,2}\\s+(?:${months})\\s+\\d{4})(?![\\p{L}\\p{N}])`,
     "giu"
   );
   const deadlineContext = /deadline|due date|submit by|submission|applications? close|closing date|apply by|proposal deadline|call closes|son başvuru|son tarih|başvuru tarihi|kapanış tarihi|başvurular.{0,30}(?:sona er|kapan)|آخر موعد|الموعد النهائي|تاريخ الإغلاق|ينتهي التقديم|التقديم حتى|إغلاق التقديم/i;
@@ -80,7 +80,7 @@ export function extractSourceCandidates(source) {
 
   const currencyCodes = "EUR|USD|GBP|CHF|CAD|AUD|TRY|SAR|AED|QAR|KWD|BHD|OMR|JPY|INR|CNY|SGD|NZD|ZAR|BRL|MXN|KRW|IDR|MYR|THB|PHP|EGP|PKR|BDT";
   const amountPattern = new RegExp(
-    `(?:€|\\\\$|£|₺|﷼|¥|₹|\\b(?:${currencyCodes})\\b)\\\\s?\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?(?:\\\\s?(?:${currencyCodes}))?|\\b\\\\d[\\\\d,.]*(?:\\\\s?(?:million|billion|k|m|bn|مليون|مليار))?\\\\s?(?:${currencyCodes})\\b`,
+    `(?:€|\\$|£|₺|﷼|¥|₹|\\b(?:${currencyCodes})\\b)\\s?\\d[\\d,.]*(?:\\s?(?:million|billion|k|m|bn|مليون|مليار))?(?:\\s?(?:${currencyCodes}))?|\\b\\d[\\d,.]*(?:\\s?(?:million|billion|k|m|bn|مليون|مليار))?\\s?(?:${currencyCodes})\\b`,
     "giu"
   );
   const fundingContext = /grant|funding|award|budget|financial support|up to|maximum amount|fund size|hibe|fon|finansman|bütçe|destek|azami|en fazla|منحة|تمويل|مبلغ|ميزانية|دعم مالي|حتى|قيمة التمويل/i;
