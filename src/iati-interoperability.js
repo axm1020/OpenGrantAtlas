@@ -5,6 +5,7 @@ const MAX_TEXT = 2_000;
 
 function text(value, max = MAX_TEXT) {
   if (typeof value === "string") return value.trim().slice(0, max);
+  if (value && typeof value === "object" && typeof value[0]?.text === "string") return value[0].text.trim().slice(0, max);
   if (value && typeof value === "object" && typeof value[0]?.narrative === "string") {
     return value[0].narrative.trim().slice(0, max);
   }
@@ -16,7 +17,7 @@ function text(value, max = MAX_TEXT) {
 
 function code(value) {
   if (typeof value === "string" || typeof value === "number") return String(value).trim();
-  return value && typeof value === "object" ? String(value.code ?? value[0]?.code ?? "").trim() : "";
+  return value && typeof value === "object" ? String(value.code ?? value[0]?.code ?? value["@code"] ?? "").trim() : "";
 }
 
 function date(value) {
