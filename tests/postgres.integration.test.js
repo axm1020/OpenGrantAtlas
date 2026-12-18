@@ -1273,7 +1273,7 @@ test("partner profiles are private by default, discoverable only after verificat
   });
   assert.equal(discovered.data.length, 1);
   assert.equal(discovered.data[0].organization_id, orgOne);
-  assert.equal((await store.getPartnerProfile("user-two", orgTwo)), null);
+  assert.equal((await store.getPartnerProfile("user-two-admin", orgTwo)), null);
   const privateProfile = await store.getPartnerProfile("user-one", orgOne);
   assert.equal(privateProfile.public_name, "Verified Water Systems");
 });
