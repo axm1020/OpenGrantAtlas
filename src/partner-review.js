@@ -63,7 +63,7 @@ export async function listPartnerProfileVerificationHistory(pool, organizationId
   const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
   const result = await pool.query(
     `SELECT id, organization_id, reviewer_principal_id, decision,
-            profile_fingerprint, note, request_id, created_at
+            profile_fingerprint, profile_snapshot, note, request_id, created_at
        FROM partner_profile_verification_events
       WHERE organization_id = $1
       ORDER BY created_at DESC, id DESC
@@ -153,12 +153,12 @@ export async function decidePartnerProfileReview(pool, {
     );
     const inserted = await client.query(
       `INSERT INTO partner_profile_verification_events
-        (organization_id, reviewer_principal_id, decision, profile_fingerprint,
+        (organization_id, reviewer_principal_id, decision, profile_fingerprint, profile_snapshot,
          note, idempotency_key, request_fingerprint, request_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9)
        RETURNING id, organization_id, reviewer_principal_id, decision,
-                 profile_fingerprint, note, request_id, created_at`,
-      [organizationId, reviewer, decision, currentFingerprint, note.trim(),
+                 profile_fingerprint, profile_snapshot, note, request_id, created_at`,
+      [organizationId, reviewer, decision, currentFingerprint, JSON.stringify(profile), note.trim(),
         idempotencyKey, requestFingerprint, requestId]
     );
     await client.query("COMMIT");
