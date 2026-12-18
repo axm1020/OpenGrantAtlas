@@ -122,9 +122,13 @@ export function normalizeIatiActivity(input) {
     reportingOrganization: reportingOrg,
     activityStatusCode: status,
     startDate: date(list(input['activity-date'] ?? input.activity_date)
-      .find(item => ["1", "2", "start-planned", "start-actual"].includes(code(item['@type'] ?? item.type)))),
+      .find(item => ["2", "start-actual"].includes(code(item['@type'] ?? item.type)))
+      ?? list(input['activity-date'] ?? input.activity_date)
+        .find(item => ["1", "start-planned"].includes(code(item['@type'] ?? item.type)))),
     endDate: date(list(input['activity-date'] ?? input.activity_date)
-      .find(item => ["3", "4", "end-planned", "end-actual"].includes(code(item['@type'] ?? item.type)))),
+      .find(item => ["4", "end-actual"].includes(code(item['@type'] ?? item.type)))
+      ?? list(input['activity-date'] ?? input.activity_date)
+        .find(item => ["3", "end-planned"].includes(code(item['@type'] ?? item.type)))),
     recipientCountries: recipients,
     sectors,
     transactions
