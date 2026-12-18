@@ -89,6 +89,7 @@ CREATE POLICY opportunity_partner_invitations_owner_insert
       SELECT 1 FROM partner_directory_public p
        WHERE p.organization_id = partner_organization_id
          AND p.verification_status = 'verified'
+         AND p.updated_at = partner_profile_updated_at
     )
   );
 
@@ -137,7 +138,7 @@ BEGIN
       RAISE EXCEPTION ''partner_invitation_initial_state_invalid'' USING ERRCODE = ''55000'';
     END IF;
   ELSIF NEW.action IN (''accepted'', ''declined'') THEN
-    IF current_org <> invitation.partner_organization_id OR latest_action <> ''sent''
+    IF current_org <> invitation.partner_organization_id OR latest_action IS DISTINCT FROM ''sent''
        OR invitation.expires_at <= now() THEN
       RAISE EXCEPTION ''partner_invitation_not_respondable'' USING ERRCODE = ''55000'';
     END IF;
@@ -159,7 +160,7 @@ BEGIN
         FROM funding_program_concepts
        WHERE organization_id = invitation.candidate_owner_organization_id
          AND id = invitation.candidate_id;
-      IF candidate_state <> ''approved'' OR candidate_version <> invitation.candidate_version THEN
+      IF candidate_state IS DISTINCT FROM ''approved'' OR candidate_version IS DISTINCT FROM invitation.candidate_version THEN
         RAISE EXCEPTION ''partner_invitation_candidate_approval_stale'' USING ERRCODE = ''55000'';
       END IF;
       previous_org := current_setting(''app.organization_id'', true);
@@ -178,12 +179,12 @@ BEGIN
       END IF;
     END IF;
   ELSIF NEW.action = ''confirmed'' THEN
-    IF current_org <> invitation.candidate_owner_organization_id OR latest_action <> ''accepted''
+    IF current_org <> invitation.candidate_owner_organization_id OR latest_action IS DISTINCT FROM ''accepted''
        OR invitation.expires_at <= now() THEN
       RAISE EXCEPTION ''partner_invitation_not_confirmable'' USING ERRCODE = ''55000'';
     END IF;
   ELSIF NEW.action = ''withdrawn'' THEN
-    IF current_org <> invitation.candidate_owner_organization_id OR latest_action NOT IN (''sent'', ''accepted'') THEN
+    IF current_org <> invitation.candidate_owner_organization_id OR latest_action IS NULL OR latest_action NOT IN (''sent'', ''accepted'') THEN
       RAISE EXCEPTION ''partner_invitation_not_withdrawable'' USING ERRCODE = ''55000'';
     END IF;
   END IF;
