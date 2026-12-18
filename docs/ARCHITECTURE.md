@@ -151,3 +151,11 @@ The reviewer database role can read partner profiles and update only `verificati
 ## Partner capacity and availability boundaries
 
 Partner capacity is declared as an append-only, tenant-private event with a capability, sector, geography, quantity/unit, and bounded time window. Owners/admins can withdraw a declaration only by appending a reasoned event. The database rejects invalid windows, cross-tenant actor context, mismatched withdrawal snapshots, and repeated withdrawal. Capacity is not inferred from partner profiles and does not imply a booking, reservation, or commitment. A `shareWithNetwork` flag records explicit intent only; it does not expose capacity externally. Cross-tenant capacity discovery and engagement acceptance remain separate release gates requiring consent-aware projection and explicit bilateral acceptance.
+
+## Persisted opportunity candidates
+
+`POST /api/opportunity-candidates` creates a tenant-owned candidate from 2–30 accessible, submitted needs with independently verified evidence. It stores an immutable first revision and records every source-owning organization. `GET /api/opportunity-candidates` returns revision provenance, per-originator approval coverage, and a computed outreach-readiness gate.
+
+Each source-owning organization approves or revokes the exact revision through `POST /api/opportunity-candidates/{candidateId}/approvals`, authenticated in that organization's tenant context. Only owners/admins may decide. Decisions are append-only and idempotent. The approval hash binds the decision to the exact candidate snapshot; a changed revision will require a new version and new approvals. The current implementation persists revision 1; revision editing/supersession remains a separate roadmap item.
+
+Readiness is computed from both unanimous active originator approvals and live source access. Revoked/expired consent or missing verified evidence blocks readiness. No partner invitation or outreach is emitted by this workflow.
