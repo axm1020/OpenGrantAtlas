@@ -1276,6 +1276,8 @@ export class PostgresStore {
         throw error;
       }
       const asOf = new Date();
+      const beneficiaryEstimate = storedNeed.beneficiary_estimate === null
+        ? null : Number(storedNeed.beneficiary_estimate);
       const need = {
         id: storedNeed.id,
         organizationId: storedNeed.organization_id,
@@ -1285,7 +1287,7 @@ export class PostgresStore {
         geographies: storedNeed.geographies,
         requestedCapabilities: storedNeed.requested_capabilities,
         urgency: storedNeed.urgency,
-        beneficiaryEstimate: storedNeed.beneficiary_estimate,
+        beneficiaryEstimate: Number.isSafeInteger(beneficiaryEstimate) ? beneficiaryEstimate : null,
         budget: storedNeed.budget_currency ? {
           currency: storedNeed.budget_currency,
           minimum: Number(storedNeed.budget_min),
