@@ -931,6 +931,21 @@ export class PostgresStore {
     const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
     const declarationId = randomUUID();
     return this.withTenant(principalId, organizationId, "administer", async client => {
+      if (input.shareWithNetwork) {
+        const verifiedProfile = await client.query(
+          `SELECT 1 FROM partner_profiles
+            WHERE organization_id = $1 AND network_visibility = 'discoverable'
+              AND verification_status = 'verified'
+              AND $2 = ANY(capabilities) AND $3 = ANY(sectors)
+              AND ($4 = ANY(geographies) OR 'GLOBAL' = ANY(geographies))`,
+          [organizationId, input.capability, input.sector, input.geography]
+        );
+        if (!verifiedProfile.rows[0]) {
+          const error = new Error("partner_capacity_network_sharing_requires_verified_profile");
+          error.code = "PARTNER_CAPACITY_NETWORK_SHARING_REQUIRES_VERIFIED_PROFILE";
+          throw error;
+        }
+      }
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
         `partner-capacity:${organizationId}:${idempotencyKey}`
       ]);
