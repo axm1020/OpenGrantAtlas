@@ -588,8 +588,6 @@ CREATE POLICY coalition_evidence_review_party_insert ON coalition_execution_evid
   AND EXISTS (SELECT 1 FROM coalition_execution_evidence e WHERE e.id = evidence_id
     AND e.workspace_id = workspace_id AND e.submitted_by_organization_id <> reviewer_organization_id
     AND e.content_sha256 = coalition_execution_evidence_review_events.content_sha256)
-  AND NOT EXISTS (SELECT 1 FROM coalition_execution_evidence_review_events prior
-    WHERE prior.evidence_id = coalition_execution_evidence_review_events.evidence_id)
 );
 CREATE POLICY coalition_outcome_party_read ON coalition_execution_outcomes FOR SELECT USING (
   EXISTS (SELECT 1 FROM coalition_execution_workspaces w WHERE w.id = workspace_id
