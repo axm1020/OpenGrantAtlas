@@ -6,6 +6,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_ingestion_worker') THEN
     CREATE ROLE opengrant_ingestion_worker NOLOGIN BYPASSRLS;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_ingestion_admin') THEN
+    CREATE ROLE opengrant_ingestion_admin NOLOGIN BYPASSRLS;
+  END IF;
 END
 $$;
 
@@ -160,4 +163,5 @@ GRANT SELECT, INSERT, UPDATE ON iati_ingestion_runs TO opengrant_ingestion_worke
 GRANT SELECT, INSERT ON iati_ingestion_requests TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT ON iati_activity_snapshots TO opengrant_ingestion_worker;
 GRANT SELECT, INSERT ON iati_funding_transactions TO opengrant_ingestion_worker;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO opengrant_ingestion_worker;
+GRANT SELECT, INSERT, UPDATE ON iati_ingestion_sources TO opengrant_ingestion_admin;
+GRANT SELECT, INSERT, UPDATE ON iati_ingestion_source_state TO opengrant_ingestion_admin;
