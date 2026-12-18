@@ -269,7 +269,7 @@ BEGIN
   SELECT * INTO approvals FROM get_funding_program_concept_approval_summary(
     NEW.candidate_owner_organization_id, NEW.candidate_id, NEW.candidate_version
   );
-  IF NOT FOUND OR candidate.lifecycle_state <> 'approved'
+  IF candidate.id IS NULL OR revision.id IS NULL OR candidate.lifecycle_state <> 'approved'
      OR candidate.version <> NEW.candidate_version
      OR revision.snapshot_sha256 <> NEW.candidate_snapshot_sha256
      OR approvals.total_originators < 1
@@ -320,6 +320,29 @@ CREATE TRIGGER opportunity_funder_engagement_event_guard
   BEFORE INSERT ON opportunity_funder_engagement_events
   FOR EACH ROW EXECUTE FUNCTION guard_opportunity_funder_engagement_event();
 
+CREATE FUNCTION guard_opportunity_funding_commitment_insert() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
+DECLARE
+  engagement opportunity_funder_engagements%ROWTYPE;
+  latest_action text;
+BEGIN
+  SELECT * INTO engagement FROM opportunity_funder_engagements WHERE id = NEW.engagement_id;
+  SELECT action INTO latest_action FROM opportunity_funder_engagement_events
+   WHERE engagement_id = NEW.engagement_id ORDER BY created_at DESC, id DESC LIMIT 1;
+  IF engagement.id IS NULL OR NEW.proposed_by_organization_id <> engagement.funder_organization_id
+     OR latest_action IS NULL OR latest_action IN (''interest_withdrawn'',''closed'')
+     OR NOT EXISTS (SELECT 1 FROM organization_memberships m
+       WHERE m.organization_id = NEW.proposed_by_organization_id
+         AND m.principal_id = NEW.created_by AND m.role IN (''owner'',''admin'')) THEN
+    RAISE EXCEPTION ''funding_commitment_funder_proposal_required'' USING ERRCODE = ''55000'';
+  END IF;
+  RETURN NEW;
+END;
+';
+CREATE TRIGGER opportunity_funding_commitment_insert_guard
+  BEFORE INSERT ON opportunity_funding_commitments
+  FOR EACH ROW EXECUTE FUNCTION guard_opportunity_funding_commitment_insert();
+
 CREATE FUNCTION guard_opportunity_funding_commitment_event() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
 DECLARE
@@ -327,6 +350,7 @@ DECLARE
   engagement opportunity_funder_engagements%ROWTYPE;
   accepted_count integer;
   executed_count integer;
+  latest_action text;
 BEGIN
   SELECT * INTO commitment FROM opportunity_funding_commitments WHERE id = NEW.commitment_id;
   SELECT * INTO engagement FROM opportunity_funder_engagements WHERE id = commitment.engagement_id;
@@ -337,8 +361,13 @@ BEGIN
          AND m.role IN (''owner'',''admin'')) THEN
     RAISE EXCEPTION ''funding_commitment_party_authorization_required'' USING ERRCODE = ''42501'';
   END IF;
+  SELECT action INTO latest_action FROM opportunity_funding_commitment_events
+   WHERE commitment_id = NEW.commitment_id ORDER BY created_at DESC, id DESC LIMIT 1;
+  IF latest_action = ''cancelled'' THEN
+    RAISE EXCEPTION ''funding_commitment_already_cancelled'' USING ERRCODE = ''55000'';
+  END IF;
   IF NEW.action = ''accepted'' THEN
-    IF NEW.actor_organization_id <> engagement.candidate_owner_organization_id
+    IF latest_action IS NOT NULL OR NEW.actor_organization_id <> engagement.candidate_owner_organization_id
        OR NOT EXISTS (SELECT 1 FROM opportunity_funder_engagement_events e
          WHERE e.engagement_id = engagement.id AND e.action IN (''interest_declared'',''indicative_terms_issued'')) THEN
       RAISE EXCEPTION ''funding_commitment_acceptance_order_invalid'' USING ERRCODE = ''55000'';
@@ -349,7 +378,7 @@ BEGIN
     SELECT count(DISTINCT actor_organization_id)::int INTO executed_count
       FROM opportunity_funding_commitment_events
       WHERE commitment_id = NEW.commitment_id AND action = ''agreement_confirmed'';
-    IF accepted_count < 1 OR NEW.agreement_url IS NULL OR NEW.agreement_sha256 IS NULL
+    IF accepted_count <> 1 OR executed_count >= 2 OR NEW.agreement_url IS NULL OR NEW.agreement_sha256 IS NULL
        OR (executed_count > 0 AND NOT EXISTS (
          SELECT 1 FROM opportunity_funding_commitment_events prior
           WHERE prior.commitment_id = NEW.commitment_id AND prior.action = ''agreement_confirmed''
@@ -359,7 +388,7 @@ BEGIN
       RAISE EXCEPTION ''funding_agreement_requires_matching_dual_party_confirmation'' USING ERRCODE = ''55000'';
     END IF;
   ELSIF NEW.action = ''cancelled'' THEN
-    IF NEW.reason IS NULL THEN
+    IF NEW.reason IS NULL OR executed_count > 0 THEN
       RAISE EXCEPTION ''funding_commitment_cancellation_reason_required'' USING ERRCODE = ''22023'';
     END IF;
   END IF;
@@ -386,7 +415,7 @@ BEGIN
    WHERE commitment_id = NEW.commitment_id AND action = ''agreement_confirmed'';
   SELECT coalesce(sum(amount),0) INTO scheduled_total
     FROM opportunity_funding_disbursements WHERE commitment_id = NEW.commitment_id;
-  IF NOT FOUND OR NEW.created_by_organization_id <> engagement.funder_organization_id
+  IF commitment.id IS NULL OR engagement.id IS NULL OR NEW.created_by_organization_id <> engagement.funder_organization_id
      OR NEW.currency <> commitment.currency
      OR agreement_confirmations <> 2
      OR scheduled_total + NEW.amount > commitment.amount THEN
@@ -431,7 +460,8 @@ BEGIN
     SELECT count(*)::int INTO prior_paid FROM opportunity_funding_disbursement_events
       WHERE disbursement_id = NEW.disbursement_id AND action = ''paid'';
     IF prior_paid <> 1 OR NEW.actor_organization_id <> engagement.funder_organization_id
-       OR NEW.reason IS NULL THEN
+       OR NEW.reason IS NULL OR EXISTS (SELECT 1 FROM opportunity_funding_disbursement_events
+         WHERE disbursement_id = NEW.disbursement_id AND action = ''reversed'') THEN
       RAISE EXCEPTION ''funding_disbursement_reversal_precondition_invalid'' USING ERRCODE = ''55000'';
     END IF;
   ELSIF NEW.action = ''cancelled'' THEN
