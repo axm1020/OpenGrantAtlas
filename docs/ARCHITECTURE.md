@@ -159,3 +159,12 @@ Partner capacity is declared as an append-only, tenant-private event with a capa
 Each source-owning organization approves or revokes the exact revision through `POST /api/opportunity-candidates/{candidateId}/approvals`, authenticated in that organization's tenant context. Only owners/admins may decide. Decisions are append-only and idempotent. The approval hash binds the decision to the exact candidate snapshot; a changed revision will require a new version and new approvals. The current implementation persists revision 1; revision editing/supersession remains a separate roadmap item.
 
 Readiness is computed from both unanimous active originator approvals and live source access. Revoked/expired consent or missing verified evidence blocks readiness. No partner invitation or outreach is emitted by this workflow.
+
+## Candidate-bound partner engagement
+
+- `POST /api/opportunity-candidates/{candidateId}/partner-invitations` creates a candidate-revision-bound invitation only after unanimous originator approval and live source-consent/evidence validation. The recipient must have a verified, discoverable partner profile.
+- `GET /api/partner-invitations` returns the authenticated organization's sent or received invitations.
+- `POST /api/partner-invitations/{invitationId}/respond` lets the invited partner accept or decline. Acceptance includes a conflict declaration; mitigated conflicts require a mitigation plan.
+- `POST /api/partner-invitations/{invitationId}/confirm` records the candidate owner's second-side confirmation. `/withdraw` records an append-only withdrawal before confirmation.
+- Invitations bind immutable scope, due diligence, candidate revision hash, and partner profile timestamp. Acceptance revalidates candidate approval, source evidence/consent, and partner verification to reject stale invitations.
+- No email or external contact is sent; the invitation appears in the recipient organization's authenticated inbox. Scope negotiation and counter-proposals remain separate work.
