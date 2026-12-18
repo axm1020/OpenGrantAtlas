@@ -323,20 +323,6 @@ test("audit verifier distinguishes a valid checked prefix from a complete chain"
   assert.equal(result.checked, 0);
   assert.equal(result.total, 4);
 });
-/);
-  assert.match(sql, /source_url text NOT NULL CHECK \(source_url ~ '\^https:\/\/'\)/);
-  assert.match(sql, /FOREIGN KEY \(opportunity_id, candidate_id, source_snapshot_id\)/);
-  assert.match(sql, /opportunity_signal_candidate_snapshot_guard/);
-  assert.match(sql, /opportunity_signal_verified_insert_guard/);
-  const maintenance = await readFile(resolve("db/bootstrap/maintenance-role.sql"), "utf8");
-  assert.match(maintenance, /GRANT INSERT ON opportunity_signal_candidates TO opengrant_maintenance/);
-  const reviewer = await readFile(resolve("db/bootstrap/reviewer-role.sql"), "utf8");
-  assert.match(reviewer, /GRANT SELECT, INSERT ON opportunity_signal_review_events TO opengrant_reviewer/);
-  const runtime = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
-  assert.match(runtime, /GRANT SELECT ON opportunity_signals TO opengrant_runtime/);
-  assert.doesNotMatch(runtime, /GRANT SELECT ON opportunity_signal_candidates/);
-});
-
 test("database migration enforces tenant membership in row policies", async () => {
   const sql = await readFile(resolve("db/migrations/002_tenant_policy_hardening.sql"), "utf8");
   assert.match(sql, /projects_member_read[\s\S]*membership\.principal_id = current_setting\('app\.principal_id', true\)/);
