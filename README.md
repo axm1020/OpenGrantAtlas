@@ -1,8 +1,8 @@
-# OpenGrant Atlas
+# OpenGrantAtlas — The Unfunded Opportunity Exchange
 
-Evidence-first funding intelligence for open-source and public-interest technology.
+An evidence-governed exchange for unmet needs, funders, delivery partners, and new coalitions.
 
-OpenGrant Atlas helps teams discover funding programmes, assess project fit, retain evidence, and monitor opportunity information. It deliberately separates **project-fit scoring** from **legal eligibility**: the platform does not claim that a project is eligible merely because a score is high.
+OpenGrantAtlas discovers underfunded problems before they become conventional projects, then helps organizations form reviewable opportunity candidates around verified funding signals and evidenced delivery capabilities. It connects needs, funders, implementers, researchers, and partners through explicit consent and accountable human review. It is not a grant-writing assistant or an automated eligibility predictor.
 
 ## Current platform baseline
 
