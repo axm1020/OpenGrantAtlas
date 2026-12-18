@@ -13,6 +13,17 @@ Use two separate PostgreSQL login roles:
 
 The worker role can claim jobs, write run/request logs, and insert immutable snapshots and transaction facts. The administration role can configure sources and reset their checkpoints. Neither role is the web application's tenant runtime role.
 
+Provision the two dedicated login roles after applying migration 027. Run the bootstrap script as a database administrator, supplying existing login-role names:
+
+```bash
+psql "$DATABASE_ADMIN_URL" \
+  -v worker_login='opengrant_iati_worker_login' \
+  -v admin_login='opengrant_iati_admin_login' \
+  -f db/bootstrap/iati-ingestion-roles.sql
+```
+
+The script grants each login only its corresponding `NOLOGIN` capability role. Keep the worker and administrator credentials separate; do not grant either capability role to `opengrant_runtime`. Verify membership and `INHERIT` on each login role before starting either process.
+
 ## Register a source
 
 Register a source with an IATI Datastore query that has a clear publisher or thematic scope. Do not begin with an unbounded global query on an Exploratory subscription.
