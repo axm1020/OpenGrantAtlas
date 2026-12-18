@@ -109,7 +109,8 @@ Do not market a roadmap item as shipped until code, automated tests, operational
 - [x] Expose authenticated profile read/update and bounded partner discovery APIs with OpenAPI contract.
 - [x] Persist tenant-private append-only conflict-of-interest disclosures with idempotency, audit events, and least-privilege database grants.
 - [x] Implement allowlisted curator verification/rejection/revocation with stale-snapshot protection, idempotency, reviewer notes, and immutable evidence snapshots.
-- [ ] Add partner invitation workflow that binds a specific candidate opportunity, scope, due diligence, and partner consent.
+- [x] Add candidate- and revision-bound partner invitations with immutable scope/due-diligence snapshots, verified partner profile binding, explicit partner conflict attestation, partner acceptance, owner confirmation, decline, withdrawal, expiry enforcement, idempotency, audit events, and tenant isolation.
+- [ ] Add structured negotiation rounds, counter-proposals, due-diligence evidence exchange, and explicit amendment/re-approval of invitation scope.
 - [x] Add tenant-private, append-only capacity declarations with bounded windows, explicit network-sharing intent, idempotency, and withdrawal history.
 - [ ] Expose capacity to other organizations only through a separately consented, verified, privacy-reviewed discovery projection.
 - [ ] Add conflict-aware partner recommendations and explicit capacity reservation/consumption after bilateral engagement acceptance.
