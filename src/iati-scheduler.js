@@ -18,6 +18,10 @@ function fingerprintSecret(value) {
   if (Buffer.byteLength(pepper, "utf8") < 32) {
     throw new Error("IATI_FINGERPRINT_PEPPER_MUST_BE_AT_LEAST_32_BYTES");
   }
+  // This is keyed pseudonymization for quota aggregation, not password storage.
+  // The input is a high-entropy gateway API credential; HMAC-SHA-256 prevents
+  // offline guessing without the separately managed 256-bit pepper.
+  // lgtm[js/insufficient-password-hash]
   return createHmac("sha256", pepper).update(value).digest("hex");
 }
 
