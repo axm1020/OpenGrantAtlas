@@ -81,3 +81,27 @@ test("partner capacity migration enforces append-only tenant-private declaration
   assert.match(sql, /window_end <= window_start \+ interval '366 days'/);
   assert.match(grants, /GRANT SELECT, INSERT ON partner_capacity_events TO opengrant_runtime/);
 });
+
+test("opportunity candidate revisions and originator approvals are immutable and version-bound", async () => {
+  const sql = await readFile(resolve("db/migrations/022_candidate_originator_approvals.sql"), "utf8");
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE funding_program_concept_revisions/);
+  assert.match(sql, /snapshot_sha256 text NOT NULL CHECK/);
+  assert.match(sql, /CREATE TABLE funding_program_concept_originators/);
+  assert.match(sql, /CREATE TABLE funding_program_concept_approval_events/);
+  assert.match(sql, /candidate_approval_immutable/);
+  assert.match(sql, /funding_program_concept_revision_immutable/);
+  assert.match(sql, /record_funding_program_concept_approval/);
+  assert.match(sql, /get_funding_program_concept_approval_summary/);
+  assert.match(sql, /originator_admin_approval_required/);
+  assert.match(sql, /organization_is_not_a_candidate_originator/);
+  assert.match(sql, /candidate_revision_snapshot_mismatch/);
+  assert.match(sql, /BYPASSRLS/);
+  assert.match(sql, /REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor/);
+  assert.match(sql, /ALTER TABLE funding_program_concept_approval_events FORCE ROW LEVEL SECURITY/);
+  assert.match(grants, /GRANT SELECT, INSERT ON funding_program_concept_revisions TO opengrant_runtime/);
+  assert.match(grants, /GRANT SELECT, INSERT ON funding_program_concept_originators TO opengrant_runtime/);
+  assert.match(grants, /GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime/);
+  assert.doesNotMatch(grants, /GRANT UPDATE[^;]*funding_program_concept_approval_events/);
+  assert.doesNotMatch(grants, /GRANT DELETE[^;]*funding_program_concept_approval_events/);
+});
