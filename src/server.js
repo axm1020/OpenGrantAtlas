@@ -2,6 +2,7 @@ import http from "node:http";
 import { queryInteger, send, readJson } from "./api/http.js";
 import { handleCatalogueRead } from "./api/domains/catalogue/handlers.js";
 import { handleMatchingRequest } from "./api/domains/matching/handlers.js";
+import { handleOpportunitySignals } from "./api/domains/opportunities/handlers.js";
 import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
@@ -288,12 +289,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
       }
       if (await handleCatalogueRead({ req, res, url, requestId, storageDriver, postgresStore, store, queryOpportunities })) return;
-      const opportunitySignalsMatch = url.pathname.match(/^\/api\/opportunities\/([^/]+)\/signals$/);
-       if (req.method === "GET" && opportunitySignalsMatch) {
-         if (!postgresStore) return send(res, 503, { error: "signal_storage_not_configured", requestId });
-         const signals = await listOpportunitySignals(postgresStore.pool, decodeURIComponent(opportunitySignalsMatch[1]));
-         return send(res, 200, { ...signals, requestId });
-       }
+      if (await handleOpportunitySignals({ req, res, url, requestId, postgresStore, listOpportunitySignals })) return;
       if (req.method === "POST" && url.pathname === "/api/compliance/assess") {
         if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) {
           return send(res, 415, { error: "application_json_required", requestId });
