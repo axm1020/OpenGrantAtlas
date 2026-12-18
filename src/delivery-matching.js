@@ -43,7 +43,7 @@ function geographyFit(needGeographies, partnerGeographies, capacityGeography) {
   const capacity = clean(capacityGeography).toUpperCase();
   if (!capacity || (!requested.size && !profile.size)) return 0;
   if (capacity === "GLOBAL" || profile.has("GLOBAL")) return 0.75;
-  if (requested.has("GLOBAL")) return profile.has(capacity) || capacity ? 0.75 : 0;
+  if (requested.has("GLOBAL")) return 0.75;
   return requested.has(capacity) && (profile.size === 0 || profile.has(capacity)) ? 1 : 0;
 }
 
