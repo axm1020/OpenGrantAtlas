@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { normalizeIatiActivity } from "./iati-interoperability.js";
 import { fetchIatiDatastorePage } from "./iati-datastore-client.js";
@@ -11,22 +11,13 @@ function hash(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function fingerprintSecret(value) {
-  // Use HMAC with a deployment-provided pepper so a leaked database fingerprint
-  // cannot be used as an offline oracle for a low-entropy or reused API key.
-  const pepper = requiredEnvironment("IATI_FINGERPRINT_PEPPER");
-  if (Buffer.byteLength(pepper, "utf8") < 32) {
-    throw new Error("IATI_FINGERPRINT_PEPPER_MUST_BE_AT_LEAST_32_BYTES");
+function requiredGatewayKeyId() {
+  const value = requiredEnvironment("IATI_GATEWAY_KEY_ID");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(value)) {
+    throw new Error("IATI_GATEWAY_KEY_ID_INVALID");
   }
-  // This is keyed pseudonymization for quota aggregation, not password storage.
-  // The input is a high-entropy gateway API credential; HMAC-SHA-256 prevents
-  // offline guessing without the separately managed 256-bit pepper.
-  // CodeQL classifies all password-like inputs as password storage, but this
-  // value is a keyed quota pseudonym and is never used for authentication.
-  // codeql[js/insufficient-password-hash]
-  return createHmac("sha256", pepper).update(value).digest("hex");
+  return value;
 }
-
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -81,10 +72,10 @@ async function claimSource(client, workerId) {
   }
 }
 
-async function createRequest(client, source, runId, cursorStart, gatewayKeyFingerprint) {
+async function createRequest(client, source, runId, cursorStart, gatewayKeyId) {
   const result = await client.query(
-    "INSERT INTO iati_ingestion_requests (source_id, run_id, requested_at, gateway_key_fingerprint, cursor_start, page_size, query_fingerprint) VALUES ($1,$2,now(),$3,$4,$5,$6) RETURNING id",
-    [source.id, runId, gatewayKeyFingerprint, cursorStart, source.page_size, hash(source.query_text)]
+    "INSERT INTO iati_ingestion_requests (source_id, run_id, requested_at, gateway_key_id, cursor_start, page_size, query_fingerprint) VALUES ($1,$2,now(),$3,$4,$5,$6) RETURNING id",
+    [source.id, runId, gatewayKeyId, cursorStart, source.page_size, hash(source.query_text)]
   );
   return result.rows[0].id;
 }
@@ -131,7 +122,7 @@ async function persistActivity(client, source, runId, rawActivity, capturedAt) {
   return { inserted: inserted.rowCount === 1, transactionsInserted };
 }
 
-async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () => Date.now() } = {}) {
+async function runClaimedSource(client, source, { apiKey, gatewayKeyId, fetchImpl, now = () => Date.now() } = {}) {
   let cursor = source.cursor_start;
   let pages = 0;
   let seen = 0;
@@ -140,21 +131,21 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
   let transactionsInserted = 0;
   let complete = false;
   let deferredByQuota = false;
-  const gatewayKeyFingerprint = fingerprintSecret(apiKey);
+  const gatewayKeyId = requiredGatewayKeyId();
   const globalDailyLimit = parseInteger(process.env.IATI_DAILY_REQUEST_LIMIT, 500, 1, 1_000_000);
   const globalMinIntervalMs = parseInteger(process.env.IATI_MIN_REQUEST_INTERVAL_MS, 1000, 200, 3600000);
   try {
     while (pages < source.max_pages_per_run) {
       const lease = await client.query("UPDATE iati_ingestion_source_state SET lease_expires_at = now() + ($3 * interval '1 second'), updated_at = now() WHERE source_id = $1 AND lease_owner = $2 AND lease_expires_at > now() RETURNING source_id", [source.id, source.workerId, WORKER_LEASE_SECONDS]);
       if (!lease.rowCount) throw Object.assign(new Error("iati_source_lease_lost"), { code: "IATI_SOURCE_LEASE_LOST" });
-      await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", ["iati-datastore-key:" + gatewayKeyFingerprint]);
+      await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", ["iati-datastore-key:" + gatewayKeyId]);
       let page;
       let shouldDefer = false;
       try {
         const [globalQuota, sourceQuota] = await Promise.all([
           client.query(
-            "SELECT count(*)::int AS calls, max(requested_at) AS last_request, min(requested_at) AS oldest_request FROM iati_ingestion_requests WHERE gateway_key_fingerprint = $1 AND requested_at >= now() - interval '1 day'",
-            [gatewayKeyFingerprint]
+            "SELECT count(*)::int AS calls, max(requested_at) AS last_request, min(requested_at) AS oldest_request FROM iati_ingestion_requests WHERE gateway_key_id = $1 AND requested_at >= now() - interval '1 day'",
+            [gatewayKeyId]
           ),
           client.query(
             "SELECT count(*)::int AS calls, min(requested_at) AS oldest_request FROM iati_ingestion_requests WHERE source_id = $1 AND requested_at >= now() - interval '1 day'",
@@ -187,7 +178,7 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
             [source.id, source.workerId, WORKER_LEASE_SECONDS]
           );
           if (!renewedLease.rowCount) throw Object.assign(new Error("iati_source_lease_lost"), { code: "IATI_SOURCE_LEASE_LOST" });
-          const requestId = await createRequest(client, source, source.runId, cursor, gatewayKeyFingerprint);
+          const requestId = await createRequest(client, source, source.runId, cursor, gatewayKeyId);
           try {
             page = await fetchIatiDatastorePage({
               apiKey, query: source.query_text, start: cursor, rows: source.page_size,
@@ -200,7 +191,7 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
           }
         }
       } finally {
-        await client.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", ["iati-datastore-key:" + gatewayKeyFingerprint]);
+        await client.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", ["iati-datastore-key:" + gatewayKeyId]);
       }
       if (shouldDefer) {
         deferredByQuota = true;
@@ -257,12 +248,12 @@ export async function runIatiSyncOnce({ client, apiKey, fetchImpl = globalThis.f
   if (typeof apiKey !== "string" || !apiKey.trim()) throw new TypeError("IATI_DATASTORE_API_KEY is required");
   // Validate all required secrets before claiming a source or creating a run,
   // so a misconfigured deployment cannot leave a durable run stuck in "running".
-  fingerprintSecret(apiKey);
+  const gatewayKeyId = requiredGatewayKeyId();
   const results = [];
   for (let count = 0; count < 25; count += 1) {
     const source = await claimSource(client, workerId);
     if (!source) break;
-    results.push(await runClaimedSource(client, source, { apiKey, fetchImpl }));
+    results.push(await runClaimedSource(client, source, { apiKey, gatewayKeyId, fetchImpl }));
   }
   return results;
 }
