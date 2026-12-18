@@ -166,6 +166,11 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
               + minimumIntervalSeconds * 1000 - now();
             if (waitMs > 0) await sleep(waitMs);
           }
+          const renewedLease = await client.query(
+            "UPDATE iati_ingestion_source_state SET lease_expires_at = now() + ($3 * interval '1 second'), updated_at = now() WHERE source_id = $1 AND lease_owner = $2 RETURNING source_id",
+            [source.id, source.workerId, WORKER_LEASE_SECONDS]
+          );
+          if (!renewedLease.rowCount) throw Object.assign(new Error("iati_source_lease_lost"), { code: "IATI_SOURCE_LEASE_LOST" });
           const requestId = await createRequest(client, source, source.runId, cursor, gatewayKeyFingerprint);
           try {
             page = await fetchIatiDatastorePage({
