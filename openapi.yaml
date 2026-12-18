@@ -929,11 +929,13 @@ paths:
         '200': { description: Idempotent replay of the original revision result. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: Caller is not an owner, admin, or editor of the candidate-owning organization. }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Stale expected version, inactive source consent/evidence, non-editable lifecycle, or idempotency-key reuse. }
+        '409':
+          description: Stale expected version, inactive source consent/evidence, non-editable lifecycle, or idempotency-key reuse.
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
-        '422': { description: Candidate revision input is invalid or exceeds the snapshot size limit. }
+        '422':
+          description: Candidate revision input is invalid or exceeds the snapshot size limit.
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/opportunity-candidates/{candidateId}/approvals:
     post:
