@@ -1489,3 +1489,135 @@ test("public partner directory uses a dedicated non-login read-only RLS projecti
   );
   assert.equal(viewOwner.rows[0].owner, "opengrant_directory_reader");
 });
+
+
+test("opportunity candidates require version-bound approval from every verified source organization", { skip: !enabled }, async () => {
+  async function createVerifiedNeed(principalId, organizationId, suffix, base) {
+    const submission = validateNeedSubmission({
+      title: `Verified need ${suffix} for resilient water access`,
+      problemStatement: `Communities require a documented and independently verified water resilience intervention for ${suffix}.`,
+      category: "water",
+      geographies: ["KE"],
+      requestedCapabilities: ["water treatment", "community delivery"],
+      urgency: 4,
+      beneficiaryEstimate: 1200,
+      budget: null,
+      sharingScope: "private",
+      evidence: [{
+        sourceUrl: `https://evidence.example.org/need-${suffix.toLowerCase()}`,
+        contentHash: createHash("sha256").update(`candidate-source-${suffix}`).digest("hex"),
+        sourceType: "official"
+      }]
+    });
+    assert.equal(submission.ok, true);
+    const created = await store.createUnfundedNeed(
+      principalId, organizationId, submission.value,
+      `123e4567-e89b-42d3-a456-4266141746${base}`
+    );
+    await decideNeedEvidence(reviewerPool, {
+      evidenceId: created.evidence[0].id,
+      reviewer: "curator-one",
+      decision: "verified",
+      note: "Official originating evidence independently checked for this integration scenario.",
+      idempotencyKey: `123e4567-e89b-42d3-a456-4266141747${base}`
+    });
+    return created;
+  }
+
+  const ownNeed = await createVerifiedNeed("user-one", orgOne, "Originator One", "01");
+  const partnerNeed = await createVerifiedNeed("user-two-admin", orgTwo, "Originator Two", "02");
+
+  const consent = await store.grantNeedSharingConsent("user-two-admin", orgTwo, partnerNeed.id, {
+    sharingScope: "consortium",
+    purpose: "Allow the named lead organization to review this verified need for joint opportunity formation.",
+    expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+    audienceOrganizationIds: [orgOne]
+  }, "123e4567-e89b-42d3-a456-426614174703");
+  const invitation = await store.inviteNeedConsortiumPartner(
+    "user-two-admin", orgTwo, partnerNeed.id, consent.id, orgOne,
+    "123e4567-e89b-42d3-a456-426614174704"
+  );
+  await store.respondToNeedConsortiumInvitation(
+    "user-one", orgOne, invitation.invitation_id, "accepted",
+    "123e4567-e89b-42d3-a456-426614174705"
+  );
+
+  const candidateInput = {
+    title: "Community water resilience delivery coalition",
+    concept: {
+      problem: "Verified rural water access gaps require a coordinated infrastructure and local delivery response.",
+      proposedOutcome: "Improve reliable access to safe water across participating communities.",
+      deliveryApproach: ["local infrastructure", "community operations", "independent outcome verification"]
+    },
+    sourceNeedIds: [ownNeed.id, partnerNeed.id]
+  };
+  const candidate = await store.createFundingProgramConcept(
+    "user-one", orgOne, candidateInput, "123e4567-e89b-42d3-a456-426614174706"
+  );
+  assert.equal(candidate.lifecycle_state, "awaiting_consent");
+  assert.equal(candidate.approvalSummary.total_originators, 2);
+  assert.equal(candidate.approvalSummary.approved_originators, 0);
+  assert.equal(candidate.readyForPartnerOutreach, undefined);
+  assert.equal(candidate.snapshot_sha256.length, 64);
+
+  const replay = await store.createFundingProgramConcept(
+    "user-one", orgOne, candidateInput, "123e4567-e89b-42d3-a456-426614174706"
+  );
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.id, candidate.id);
+
+  await assert.rejects(
+    () => store.recordFundingProgramConceptApproval("user-three", orgThree, {
+      candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+      version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+    }, "123e4567-e89b-42d3-a456-426614174707"),
+    error => error.code === "42501"
+  );
+  await assert.rejects(
+    () => store.recordFundingProgramConceptApproval("user-one", orgOne, {
+      candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+      version: 1, snapshotSha256: "a".repeat(64), action: "approved"
+    }, "123e4567-e89b-42d3-a456-426614174708"),
+    error => error.code === "55000"
+  );
+
+  const firstApproval = await store.recordFundingProgramConceptApproval("user-one", orgOne, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174709");
+  assert.equal(firstApproval.all_originators_approved, false);
+
+  const secondApproval = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174710");
+  assert.equal(secondApproval.all_originators_approved, true);
+
+  const approvedPage = await store.listFundingProgramConcepts("user-one", orgOne);
+  const approvedCandidate = approvedPage.data.find(item => item.id === candidate.id);
+  assert.equal(approvedCandidate.readyForPartnerOutreach, true);
+  assert.equal(approvedCandidate.approvalSummary.approved_originators, 2);
+
+  const revoked = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "revoked"
+  }, "123e4567-e89b-42d3-a456-426614174711");
+  assert.equal(revoked.all_originators_approved, false);
+
+  const revokedPage = await store.listFundingProgramConcepts("user-one", orgOne);
+  const revokedCandidate = revokedPage.data.find(item => item.id === candidate.id);
+  assert.equal(revokedCandidate.readyForPartnerOutreach, false);
+  assert.equal(revokedCandidate.approvalSummary.pending_originators, 1);
+
+  await assert.rejects(
+    () => runtime.query("UPDATE funding_program_concept_approval_events SET action = 'approved'"),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("DELETE FROM funding_program_concept_revisions"),
+    /permission denied/
+  );
+  const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
+  assert.ok(audit.some(event => event.action === "opportunity_candidate.created"));
+  assert.ok(audit.some(event => event.action === "opportunity_candidate.originator_approved"));
+});
