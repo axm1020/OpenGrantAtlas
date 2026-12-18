@@ -46,6 +46,7 @@ test("normalizes IATI activity identity, reporting organization, geography, sect
   assert.equal(result.activity.standard, "IATI");
   assert.equal(result.activity.identifier, "GB-GOV-1-ABC-123");
   assert.equal(result.activity.title, "Rural water resilience programme");
+  assert.equal(result.activity.reportingOrganization.name, "Example Development Agency");
   assert.equal(result.activity.reportingOrganization.identifier, "GB-GOV-1");
   assert.equal(result.activity.startDate, "2026-01-01");
   assert.equal(result.activity.endDate, "2028-12-31");
