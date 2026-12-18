@@ -373,13 +373,96 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
         const organizationId = req.headers["x-organization-id"];
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
+        if (url.pathname === "/api/partner-profile" && req.method === "GET") {
+          const data = await postgresStore.getPartnerProfile(principal.subject, organizationId);
+          return send(res, 200, { data, requestId });
+        }
+        if (url.pathname === "/api/partner-profile" && req.method === "PUT") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const body = await readJson(req, 16_384);
+          const validList = (value, maxItems, maxLength) => Array.isArray(value)
+            && value.length <= maxItems && value.every(item => typeof item === "string"
+              && item.trim().length > 0 && item.length <= maxLength)
+            && new Set(value.map(item => item.trim().toLowerCase())).size === value.length;
+          const evidence = body?.evidence;
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.publicName !== "string" || !body.publicName.trim() || body.publicName.length > 160
+            || (body.legalName !== undefined && body.legalName !== null && (typeof body.legalName !== "string" || body.legalName.trim().length < 1 || body.legalName.length > 200))
+            || (body.websiteUrl !== undefined && body.websiteUrl !== null && (typeof body.websiteUrl !== "string" || body.websiteUrl.length > 2048 || !/^https:\/\//i.test(body.websiteUrl)))
+            || !validList(body.sectors, 50, 80) || !validList(body.geographies, 100, 80)
+            || !validList(body.capabilities, 100, 100)
+            || !["private", "discoverable"].includes(body.networkVisibility)
+            || !Array.isArray(evidence) || evidence.length > 50
+            || evidence.some(item => !item || typeof item !== "object" || Array.isArray(item)
+              || typeof item.title !== "string" || item.title.trim().length < 1 || item.title.length > 160
+              || typeof item.sourceUrl !== "string" || item.sourceUrl.length > 2048 || !/^https:\/\//i.test(item.sourceUrl)
+              || typeof item.contentHash !== "string" || !/^[a-f0-9]{64}$/i.test(item.contentHash)
+              || !["official", "research", "first_party"].includes(item.sourceType))) {
+            return send(res, 422, { error: "invalid_partner_profile", requestId });
+          }
+          const data = await postgresStore.upsertPartnerProfile(principal.subject, organizationId, {
+            publicName: body.publicName.trim(), legalName: body.legalName?.trim() || null,
+            websiteUrl: body.websiteUrl?.trim() || null, sectors: body.sectors.map(v => v.trim()),
+            geographies: body.geographies.map(v => v.trim().toUpperCase()),
+            capabilities: body.capabilities.map(v => v.trim()),
+            networkVisibility: body.networkVisibility, evidence
+          }, requestId);
+          return send(res, 200, { data, requestId });
+        }
+        if (url.pathname === "/api/partners/discoverable" && req.method === "GET") {
+          const boundedFilter = (key, max) => {
+            const value = url.searchParams.get(key) || "";
+            return value.length <= max ? value.trim() : null;
+          };
+          const sector = boundedFilter("sector", 80);
+          const geography = boundedFilter("geography", 80);
+          const capability = boundedFilter("capability", 100);
+          if (sector === null || geography === null || capability === null) return send(res, 400, { error: "invalid_partner_filter", requestId });
+          const data = await postgresStore.listDiscoverablePartnerProfiles(principal.subject, organizationId, {
+            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000),
+            sector, geography: geography.toUpperCase(), capability
+          });
+          return send(res, 200, { ...data, requestId });
+        }
+        if (url.pathname === "/api/partner-conflicts" && req.method === "GET") {
+          const counterpartyOrganizationId = url.searchParams.get("counterpartyOrganizationId") || null;
+          const data = await postgresStore.listPartnerConflictDisclosures(principal.subject, organizationId, {
+            counterpartyOrganizationId,
+            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+          });
+          return send(res, 200, { data, requestId });
+        }
+        if (url.pathname === "/api/partner-conflicts" && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          }
+          const body = await readJson(req, 8_192);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.counterpartyOrganizationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.counterpartyOrganizationId)
+            || !["financial_interest", "ownership_or_control", "family_or_personal", "employment_or_governance", "prior_contract", "competitive_interest", "other"].includes(body.conflictType)
+            || typeof body.relationshipDescription !== "string" || body.relationshipDescription.trim().length < 20 || body.relationshipDescription.length > 2000
+            || !["declared", "mitigated", "recused", "cleared"].includes(body.disposition)
+            || (body.validUntil !== undefined && body.validUntil !== null && (typeof body.validUntil !== "string" || !Number.isFinite(Date.parse(body.validUntil))))) {
+            return send(res, 422, { error: "invalid_partner_conflict_disclosure", requestId });
+          }
+          const data = await postgresStore.createPartnerConflictDisclosure(principal.subject, organizationId, {
+            counterpartyOrganizationId: body.counterpartyOrganizationId,
+            conflictType: body.conflictType, relationshipDescription: body.relationshipDescription.trim(),
+            disposition: body.disposition, validUntil: body.validUntil || null
+          }, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
         if (url.pathname === "/api/network/insights" && req.method === "GET") {
           const data = await postgresStore.listPublicNetworkInsights(principal.subject, organizationId);
           return send(res, 200, { ...data, requestId });
@@ -706,6 +789,7 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
     if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
     if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
+    if (error.code === "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_CONSORTIUM_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "consortium_consent_not_active", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "consortium_invitation_already_active", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_NOT_FOUND") return send(res, 404, { error: "consortium_invitation_not_found", requestId });
