@@ -53,3 +53,11 @@ GRANT UPDATE (title, concept, source_need_ids, lifecycle_state, version, updated
   ON funding_program_concepts TO opengrant_runtime;
 
 GRANT SELECT ON opportunity_signals TO opengrant_runtime;
+
+-- Partner trust records are private to each tenant; disclosure history is append-only.
+GRANT SELECT ON partner_profiles TO opengrant_runtime;
+GRANT INSERT ON partner_profiles TO opengrant_runtime;
+GRANT UPDATE (public_name, legal_name, website_url, sectors, geographies,
+  capabilities, network_visibility, verification_status, evidence, updated_by, updated_at)
+  ON partner_profiles TO opengrant_runtime;
+GRANT SELECT, INSERT ON partner_conflict_disclosure_events TO opengrant_runtime;
