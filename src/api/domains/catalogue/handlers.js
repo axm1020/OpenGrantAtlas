@@ -15,10 +15,12 @@ export async function handleCatalogueRead({ req, res, url, requestId, storageDri
         limit: queryInteger(url.searchParams.get("limit"), 25, 1, 100),
         offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
       });
-      return send(res, 200, { ...page, requestId });
+      send(res, 200, { ...page, requestId });
+      return true;
     }
     const items = await store.list();
-    return send(res, 200, { ...queryOpportunities(items, url.searchParams), requestId });
+    send(res, 200, { ...queryOpportunities(items, url.searchParams), requestId });
+    return true;
   }
 
   if (req.method === "GET" && url.pathname.startsWith("/api/opportunities/")) {
@@ -26,9 +28,9 @@ export async function handleCatalogueRead({ req, res, url, requestId, storageDri
     const item = storageDriver === "postgres"
       ? await postgresStore.getOpportunity(id)
       : await store.get(id);
-    return item
-      ? send(res, 200, { data: item, requestId })
-      : send(res, 404, { error: "not_found", requestId });
+    if (item) send(res, 200, { data: item, requestId });
+    else send(res, 404, { error: "not_found", requestId });
+    return true;
   }
 
   return false;
