@@ -10,7 +10,7 @@ const context = {
   validateProject: body => body?.valid ? { ok: true, value: { name: body.name, evidence: body.evidence ?? [] } } : { ok: false, errors: ["project_name_required"] },
   scoreOpportunity: (project, opportunity) => ({ score: opportunity.score, project: project.name })
 };
-function response() { return { status: 0, body: null, writeHead(s) { this.status = s; }, end(b) { this.body = JSON.parse(b); } }); }
+function response() { return { status: 0, body: null, writeHead(s) { this.status = s; }, end(b) { this.body = JSON.parse(b); } }; }
 
 test("project listing is tenant-scoped and paginated", async () => {
   let args; const res = response();
