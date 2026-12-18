@@ -105,3 +105,29 @@ test("opportunity candidate revisions and originator approvals are immutable and
   assert.doesNotMatch(grants, /GRANT UPDATE[^;]*funding_program_concept_approval_events/);
   assert.doesNotMatch(grants, /GRANT DELETE[^;]*funding_program_concept_approval_events/);
 });
+
+test("candidate originator approval migration uses a narrowly privileged RLS governor", async () => {
+  const sql = await readFile(resolve("db/migrations/022_candidate_originator_approvals.sql"), "utf8");
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(sql, /ALTER TABLE funding_program_concepts[\s\S]*ADD COLUMN idempotency_key uuid/);
+  assert.match(sql, /CREATE TABLE funding_program_concept_revisions/);
+  assert.match(sql, /CREATE TABLE funding_program_concept_originators/);
+  assert.match(sql, /CREATE TABLE funding_program_concept_approval_events/);
+  assert.match(sql, /funding_program_concept_approval_immutable/);
+  assert.match(sql, /funding_program_concept_revision_immutable/);
+  assert.match(sql, /record_funding_program_concept_approval/);
+  assert.match(sql, /get_funding_program_concept_approval_summary/);
+  assert.match(sql, /originator_admin_approval_required/);
+  assert.match(sql, /organization_is_not_a_candidate_originator/);
+  assert.match(sql, /candidate_revision_snapshot_mismatch/);
+  assert.match(sql, /BYPASSRLS/);
+  assert.match(sql, /GRANT UPDATE \(lifecycle_state, updated_at\) ON funding_program_concepts TO opengrant_concept_governor/);
+  assert.match(sql, /REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor/);
+  assert.match(sql, /ALTER TABLE funding_program_concept_approval_events FORCE ROW LEVEL SECURITY/);
+  assert.match(grants, /GRANT SELECT, INSERT ON funding_program_concept_revisions TO opengrant_runtime/);
+  assert.match(grants, /GRANT SELECT, INSERT ON funding_program_concept_originators TO opengrant_runtime/);
+  assert.match(grants, /GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime/);
+  assert.match(grants, /REVOKE UPDATE \(title, concept, source_need_ids, lifecycle_state, version, updated_at\)[\s\S]*FROM opengrant_runtime/);
+  assert.doesNotMatch(grants, /GRANT UPDATE[^;]*funding_program_concept_approval_events/);
+  assert.doesNotMatch(grants, /GRANT DELETE[^;]*funding_program_concept_approval_events/);
+});
