@@ -1611,6 +1611,64 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(approvedCandidate.approvalSummary.approved_originators, 2);
   assert.equal(approvedCandidate.approvalSummary.source_access_valid, true);
 
+  const funderEngagement = await store.createFunderEngagement("user-three", orgThree, {
+    candidateOwnerOrganizationId: orgOne, candidateId: candidate.id,
+    candidateVersion: candidate.version, candidateSnapshotSha256: candidate.snapshot_sha256
+  }, "123e4567-e89b-42d3-a456-426614174780");
+  assert.equal(funderEngagement.latest_action, "interest_declared");
+  const originatorEngagements = await store.listFunderEngagements("user-one", orgOne);
+  assert.ok(originatorEngagements.data.some(item => item.id === funderEngagement.id));
+  const indicativeTerms = await store.transitionFunderEngagement(
+    "user-three", orgThree, funderEngagement.id, "indicative_terms_issued",
+    { note: "Indicative support subject to due diligence and executed agreement." },
+    "123e4567-e89b-42d3-a456-426614174781"
+  );
+  assert.equal(indicativeTerms.latest_action, "indicative_terms_issued");
+  const fundingCommitment = await store.createFundingCommitment("user-three", orgThree, {
+    engagementId: funderEngagement.id, amount: 100000, currency: "EUR",
+    termsSnapshot: { purpose: "Community water resilience delivery", restrictions: ["Approved project scope only"] },
+    commitmentReference: "FUND-2027-001"
+  }, "123e4567-e89b-42d3-a456-426614174782");
+  assert.equal(fundingCommitment.latest_action, "proposed");
+  const acceptedCommitment = await store.transitionFundingCommitment(
+    "user-one", orgOne, fundingCommitment.id, "accepted", {},
+    "123e4567-e89b-42d3-a456-426614174783"
+  );
+  assert.equal(acceptedCommitment.latest_action, "accepted");
+  const agreementHash = createHash("sha256").update("executed-funding-agreement").digest("hex");
+  await store.transitionFundingCommitment("user-one", orgOne, fundingCommitment.id, "agreement_confirmed", {
+    agreementReference: "AGR-2027-001",
+    agreementUrl: "https://agreements.example.org/AGR-2027-001.pdf",
+    agreementSha256: agreementHash
+  }, "123e4567-e89b-42d3-a456-426614174784");
+  const executedCommitment = await store.transitionFundingCommitment("user-three", orgThree, fundingCommitment.id, "agreement_confirmed", {
+    agreementReference: "AGR-2027-001",
+    agreementUrl: "https://agreements.example.org/AGR-2027-001.pdf",
+    agreementSha256: agreementHash
+  }, "123e4567-e89b-42d3-a456-426614174785");
+  assert.equal(executedCommitment.agreement_confirmations, 2);
+  const disbursement = await store.createFundingDisbursement("user-three", orgThree, {
+    commitmentId: fundingCommitment.id, installmentNumber: 1, amount: 40000,
+    currency: "EUR", scheduledDate: "2027-07-15"
+  }, "123e4567-e89b-42d3-a456-426614174786");
+  assert.equal(disbursement.latest_action, "scheduled");
+  const paidDisbursement = await store.transitionFundingDisbursement("user-three", orgThree, disbursement.id, "paid", {
+    paidAt: "2027-07-15T12:00:00.000Z",
+    transferReference: "BANK-TRANSFER-2027-001",
+    evidenceUrl: "https://evidence.example.org/transfers/BANK-TRANSFER-2027-001.pdf",
+    evidenceSha256: createHash("sha256").update("transfer-proof").digest("hex")
+  }, "123e4567-e89b-42d3-a456-426614174787");
+  assert.equal(paidDisbursement.latest_action, "paid");
+  const originatorDisbursements = await store.listFundingDisbursements("user-one", orgOne, fundingCommitment.id);
+  assert.equal(originatorDisbursements.data[0].latest_action, "paid");
+  await assert.rejects(
+    () => store.createFundingDisbursement("user-three", orgThree, {
+      commitmentId: fundingCommitment.id, installmentNumber: 2, amount: 70000,
+      currency: "EUR", scheduledDate: "2027-08-15"
+    }, "123e4567-e89b-42d3-a456-426614174788"),
+    error => error.code === "55000" && error.message.includes("funding_disbursement_requires_executed_commitment_and_available_balance")
+  );
+
   const partnerProfile = await store.upsertPartnerProfile("user-two-admin", orgTwo, {
     publicName: "Originator Two Delivery Cooperative",
     legalName: "Originator Two Delivery Cooperative Ltd",
