@@ -446,7 +446,7 @@ test("need readiness rewards independently corroborated and fresh evidence witho
   const assessed = assessNeedReadiness(wellDocumented, { now });
   assert.equal(assessed.ok, true);
   assert.equal(assessed.readinessScore, 100);
-  assert.equal(assessed.evidence.independentSourceCount, 3);
+  assert.equal(assessed.evidence.distinctSourceHostCount, 3);
   assert.equal(assessed.selfReportedUrgency, 2);
   assert.ok(assessed.notEvidenceOf.includes("funding_availability"));
 });
