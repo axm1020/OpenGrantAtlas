@@ -46,3 +46,16 @@ test("runtime role receives no mutation privileges on conflict disclosure histor
   assert.doesNotMatch(grants, /GRANT UPDATE[^;]*partner_conflict_disclosure_events/);
   assert.doesNotMatch(grants, /GRANT DELETE[^;]*partner_conflict_disclosure_events/);
 });
+
+test("partner verification ledger is curator-only and immutable", async () => {
+  const sql = await readFile(resolve("db/migrations/020_partner_registry_and_conflict_disclosures.sql"), "utf8");
+  const grants = await readFile(resolve("db/bootstrap/reviewer-role.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE partner_profile_verification_events/);
+  assert.match(sql, /partner_profiles_reviewer_read/);
+  assert.match(sql, /partner_profiles_reviewer_update/);
+  assert.match(sql, /partner_profile_verification_reviewer_insert/);
+  assert.match(sql, /partner_profile_verification_events_are_append_only/);
+  assert.match(grants, /GRANT UPDATE \(verification_status, updated_at\) ON partner_profiles TO opengrant_reviewer/);
+  assert.match(grants, /GRANT SELECT, INSERT ON partner_profile_verification_events TO opengrant_reviewer/);
+  assert.doesNotMatch(grants, /GRANT UPDATE[^;]*partner_profile_verification_events/);
+});
