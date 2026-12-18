@@ -81,5 +81,7 @@ BEGIN
 END
 $directory_reader$;
 
+GRANT USAGE, CREATE ON SCHEMA public TO opengrant_directory_reader;
 GRANT SELECT ON partner_profiles TO opengrant_directory_reader;
 ALTER VIEW partner_directory_public OWNER TO opengrant_directory_reader;
+REVOKE CREATE ON SCHEMA public FROM opengrant_directory_reader;
