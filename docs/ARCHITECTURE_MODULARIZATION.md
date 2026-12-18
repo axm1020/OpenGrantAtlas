@@ -1,0 +1,75 @@
+# Modularization Plan
+
+## Objective
+
+Reduce the maintenance cost of the API and PostgreSQL persistence layers without changing public API contracts, authorization behavior, database semantics, audit history, or runtime configuration.
+
+## Non-negotiable compatibility rules
+
+- Keep `src/server.js` as the current executable entry point until all routes have been extracted and verified.
+- Preserve every HTTP method, path, status code, response envelope, validation rule, and idempotency requirement.
+- Preserve tenant context setup, role checks, PostgreSQL row-level security behavior, transaction boundaries, lock ordering, and audit append semantics.
+- Keep `src/postgres-store.js` as a compatibility facade while repository methods are extracted. Existing imports and tests must continue to work.
+- Do not move SQL across transaction boundaries or split a multi-step transaction between repositories.
+- No schema or migration changes are part of mechanical extraction commits.
+
+## Target layout
+
+```text
+src/
+  api/
+    index.js                 # eventual bootstrap and middleware composition
+    http.js                  # shared HTTP primitives
+    middleware/              # request identity, rate limits, errors
+    domains/
+      catalogue/
+      needs/
+      partners/
+      opportunities/
+      funders/
+      execution/
+      compliance/
+      audit/
+  store/
+    index.js                 # compatibility facade
+    db.js                    # pool and transaction primitives
+    shared/
+      audit-chain.js
+      tenant-context.js
+    domains/
+      catalogue/
+      needs/
+      partners/
+      opportunities/
+      funders/
+      execution/
+      compliance/
+      audit/
+  server.js                  # compatibility entry point during migration
+```
+
+## Incremental extraction sequence
+
+1. Extract pure HTTP helpers and pure persistence utilities; add direct tests and keep old import paths compatible.
+2. Extract read-only catalogue handlers and repositories first; compare response contracts and query behavior.
+3. Extract need and partner domains while preserving tenant-scoped transaction wrappers and idempotency.
+4. Extract candidate formation, funder lifecycle, coalition execution, compliance, and audit one domain at a time.
+5. Convert `server.js` into a small bootstrap only after all route modules are independently tested.
+6. Convert `postgres-store.js` into a facade only after every public method delegates to an extracted repository and compatibility tests pass.
+
+## Current extraction slice
+
+- `src/api/http.js` owns query integer parsing, JSON response writing, and bounded JSON request parsing.
+- `src/store/shared/audit-chain.js` owns canonical JSON serialization and audit-chain verification.
+- `src/server.js` imports the HTTP helpers from the new module.
+- `src/postgres-store.js` imports canonical serialization and re-exports `verifyAuditEvents` from its historical path.
+- No routes, SQL queries, transaction scopes, schemas, or API contracts have been changed in this slice.
+
+## Exit gates for every extraction
+
+- Node syntax checks on Node 22 and 24.
+- Full unit and integration suite, including PostgreSQL integration tests.
+- OpenAPI validation and API contract regression tests.
+- CodeQL.
+- Exact PR-head SHA verification before merge.
+- No production deployment as part of refactoring.
