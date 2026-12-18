@@ -286,7 +286,7 @@ test("builds reviewable opportunity-formation candidates from verified funder an
     id: "signal-1", funderId: "funder-1", funderName: "Regional Innovation Fund",
     priorityTags: ["water treatment", "rural health"], sectors: ["health"], geographies: ["KE"],
     sourceType: "official", sourceUrl: "https://funder.example.org/programme",
-    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 5
+    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 0
   }];
   const partners = [{
     id: "partner-1", organizationId: "org-3", name: "Water Systems Delivery",
