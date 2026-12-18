@@ -45,6 +45,8 @@ SELECT p.organization_id,
    AND p.network_visibility = 'discoverable'
    AND p.verification_status = 'verified';
 
+GRANT opengrant_concept_governor TO CURRENT_USER;
 GRANT CREATE ON SCHEMA public TO opengrant_concept_governor;
 ALTER VIEW partner_capacity_directory_public OWNER TO opengrant_concept_governor;
+REVOKE opengrant_concept_governor FROM CURRENT_USER;
 REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor;
