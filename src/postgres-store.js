@@ -3017,7 +3017,7 @@ export class PostgresStore {
     assertUuid(idempotencyKey, "idempotency key");
     if (!input || typeof input.title !== "string" || input.title.trim().length < 5 || input.title.length > 240
       || typeof input.description !== "string" || input.description.trim().length < 20 || input.description.length > 3000
-      || typeof input.sourceUrl !== "string" || !/^https:\\/\\//i.test(input.sourceUrl)
+      || typeof input.sourceUrl !== "string" || !/^https:\/\//i.test(input.sourceUrl)
       || typeof input.contentSha256 !== "string" || !/^[a-f0-9]{64}$/.test(input.contentSha256)
       || !["deliverable", "verification", "financial_report", "beneficiary_feedback", "outcome_measure", "other"].includes(input.evidenceType)
       || (input.metricSnapshot !== undefined && (!input.metricSnapshot || typeof input.metricSnapshot !== "object" || Array.isArray(input.metricSnapshot)))) {
