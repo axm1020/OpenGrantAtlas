@@ -2480,7 +2480,8 @@ export class PostgresStore {
            JOIN partner_directory_public p ON p.organization_id = i.partner_organization_id
           WHERE i.id = $1
             AND (i.candidate_owner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-              OR i.partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)`,
+              OR i.partner_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+              OR current_setting('app.organization_id', true) IS NULL)`,
         [proposal.invitation_id]
       );
       const state = candidateState.rows[0];
