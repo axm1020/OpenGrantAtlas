@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { normalizeIatiActivity } from "./iati-interoperability.js";
 import { fetchIatiDatastorePage } from "./iati-datastore-client.js";
@@ -9,6 +9,13 @@ const REQUEST_TIMEOUT_MS = 20_000;
 
 function hash(value) {
   return createHash("sha256").update(value).digest("hex");
+}
+
+function fingerprintSecret(value) {
+  // Use HMAC with a deployment-provided pepper so a leaked database fingerprint
+  // cannot be used as an offline oracle for a low-entropy or reused API key.
+  const pepper = requiredEnvironment("IATI_FINGERPRINT_PEPPER");
+  return createHmac("sha256", pepper).update(value).digest("hex");
 }
 
 function sleep(ms) {
@@ -124,7 +131,7 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
   let transactionsInserted = 0;
   let complete = false;
   let deferredByQuota = false;
-  const gatewayKeyFingerprint = hash(apiKey);
+  const gatewayKeyFingerprint = fingerprintSecret(apiKey);
   const globalDailyLimit = parseInteger(process.env.IATI_DAILY_REQUEST_LIMIT, 500, 1, 1_000_000);
   const globalMinIntervalMs = parseInteger(process.env.IATI_MIN_REQUEST_INTERVAL_MS, 1000, 200, 3600000);
   try {
