@@ -2643,23 +2643,52 @@ export class PostgresStore {
         error.code = "COALITION_AGREEMENT_SCOPE_NOT_ACCEPTED";
         throw error;
       }
-      const invitation = await this.getOpportunityPartnerInvitation(client, input.invitationId);
-      if (!invitation || invitation.latest_action !== "confirmed" || new Date(invitation.expires_at).getTime() <= Date.now()) {
+      const [invitation, proposalContext] = await Promise.all([
+        this.getOpportunityPartnerInvitation(client, input.invitationId),
+        client.query(
+          `SELECT i.candidate_owner_organization_id, i.partner_organization_id,
+                  i.candidate_id, i.candidate_version, i.candidate_snapshot_sha256,
+                  i.partner_profile_updated_at, i.expires_at, latest.action AS latest_invitation_action
+             FROM opportunity_partner_invitations i
+             LEFT JOIN LATERAL (
+               SELECT action FROM opportunity_partner_invitation_events
+                WHERE invitation_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1
+             ) latest ON true
+            WHERE i.id = $1`,
+          [input.invitationId]
+        )
+      ]);
+      const context = proposalContext.rows[0];
+      if (!context || !invitation || invitation.latest_action !== "confirmed"
+        || context.latest_invitation_action !== "confirmed"
+        || new Date(context.expires_at).getTime() <= Date.now()) {
         const error = new Error("partner_invitation_not_found_or_expired");
         error.code = "OPPORTUNITY_PARTNER_INVITATION_NOT_FOUND";
         throw error;
       }
-      const candidateState = await client.query(
-        `SELECT c.version, c.lifecycle_state, r.snapshot_sha256,
-                approval.total_originators, approval.approved_originators,
-                approval.source_access_valid
-           FROM funding_program_concepts c
-           JOIN funding_program_concept_revisions r
-             ON r.organization_id = c.organization_id AND r.concept_id = c.id AND r.version = c.version
-           CROSS JOIN LATERAL get_funding_program_concept_approval_summary(c.organization_id,c.id,c.version) approval
-          WHERE c.organization_id = $1 AND c.id = $2`,
-        [organizationId, invitation.candidate_id]
-      );
+      const previousOrg = await client.query("SELECT current_setting('app.organization_id', true) AS value");
+      const previousActor = await client.query("SELECT current_setting('app.principal_id', true) AS value");
+      let candidateState;
+      try {
+        await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
+          context.candidate_owner_organization_id, principalId
+        ]);
+        candidateState = await client.query(
+          `SELECT c.version, c.lifecycle_state, r.snapshot_sha256,
+                  approval.total_originators, approval.approved_originators,
+                  approval.source_access_valid
+             FROM funding_program_concepts c
+             JOIN funding_program_concept_revisions r
+               ON r.organization_id = c.organization_id AND r.concept_id = c.id AND r.version = c.version
+             CROSS JOIN LATERAL get_funding_program_concept_approval_summary(c.organization_id,c.id,c.version) approval
+            WHERE c.organization_id = $1 AND c.id = $2`,
+          [context.candidate_owner_organization_id, context.candidate_id]
+        );
+      } finally {
+        await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
+          previousOrg.rows[0]?.value ?? "", previousActor.rows[0]?.value ?? ""
+        ]);
+      }
       const state = candidateState.rows[0];
       if (!state || state.lifecycle_state !== "approved" || state.version !== invitation.candidate_version
         || state.snapshot_sha256 !== invitation.candidate_snapshot_sha256
@@ -2678,8 +2707,8 @@ export class PostgresStore {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14)
          RETURNING *`,
         [agreementId, input.invitationId, input.proposalId, organizationId,
-          invitation.partner_organization_id, invitation.candidate_id,
-          invitation.candidate_version, invitation.candidate_snapshot_sha256,
+          context.partner_organization_id, context.candidate_id,
+          context.candidate_version, context.candidate_snapshot_sha256,
           JSON.stringify(proposal.rows[0].scope_snapshot), proposal.rows[0].proposal_version,
           principalId, idempotencyKey, fingerprint, requestId]
       );
@@ -2688,7 +2717,7 @@ export class PostgresStore {
         resourceType: "opportunity_partner_scope_agreement", resourceId: agreementId, requestId,
         payload: { invitationId: input.invitationId, proposalId: input.proposalId,
           partnerOrganizationId: invitation.partner_organization_id,
-          candidateId: invitation.candidate_id, candidateVersion: invitation.candidate_version }
+          candidateId: context.candidate_id, candidateVersion: context.candidate_version }
       });
       return { ...(await this.getOpportunityPartnerScopeAgreement(client, agreementId)), created: true };
     });
