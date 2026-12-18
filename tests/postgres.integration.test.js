@@ -1279,7 +1279,7 @@ test("partner capacity declarations are time-bounded, tenant-private, idempotent
   assert.equal(finalDeclaration.action, "withdrawn");
   assert.equal(finalDeclaration.currently_available, false);
   assert.equal(finalPage.history.filter(row => row.declaration_id === created.declaration_id).length, 2);
-  assert.equal((await store.listPartnerCapacity("user-two", orgTwo)).data.length, 0);
+  assert.equal((await store.listPartnerCapacity("user-two-admin", orgTwo)).data.length, 0);
   await assert.rejects(
     () => runtime.query("UPDATE partner_capacity_events SET action = 'withdrawn' WHERE declaration_id = $1", [created.declaration_id]),
     /permission denied/
