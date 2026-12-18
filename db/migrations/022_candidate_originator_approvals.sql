@@ -147,7 +147,8 @@ $concept_governor$;
 GRANT USAGE, CREATE ON SCHEMA public TO opengrant_concept_governor;
 GRANT SELECT ON organization_memberships, funding_program_concepts,
   funding_program_concept_revisions, funding_program_concept_originators,
-  funding_program_concept_approval_events TO opengrant_concept_governor;
+  funding_program_concept_approval_events, unfunded_needs, need_evidence,
+  need_sharing_consent_current, need_consortium_invitation_current TO opengrant_concept_governor;
 GRANT INSERT ON funding_program_concept_approval_events TO opengrant_concept_governor;
 GRANT UPDATE (lifecycle_state, updated_at) ON funding_program_concepts TO opengrant_concept_governor;
 
@@ -168,6 +169,7 @@ DECLARE
   current_approval_action text;
   prior_event funding_program_concept_approval_events%ROWTYPE;
   candidate funding_program_concepts%ROWTYPE;
+  revision funding_program_concept_revisions%ROWTYPE;
   inserted_event funding_program_concept_approval_events%ROWTYPE;
   total_originators integer;
   approved_originators integer;
@@ -223,11 +225,50 @@ BEGIN
      OR candidate.version <> target_version THEN
     RAISE EXCEPTION ''candidate_revision_not_approvable'' USING ERRCODE = ''55000'';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM funding_program_concept_revisions r
-    WHERE r.organization_id = target_owner_organization_id
-      AND r.concept_id = target_concept_id AND r.version = target_version
-      AND r.snapshot_sha256 = target_snapshot_sha256) THEN
+  SELECT * INTO revision FROM funding_program_concept_revisions r
+   WHERE r.organization_id = target_owner_organization_id
+     AND r.concept_id = target_concept_id AND r.version = target_version
+     AND r.snapshot_sha256 = target_snapshot_sha256;
+  IF NOT FOUND THEN
     RAISE EXCEPTION ''candidate_revision_snapshot_mismatch'' USING ERRCODE = ''55000'';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+      FROM unnest(revision.source_need_ids) source_need_id
+      LEFT JOIN unfunded_needs n ON n.id = source_need_id
+     WHERE n.id IS NULL OR n.status <> ''submitted''
+        OR NOT EXISTS (
+          SELECT 1 FROM need_evidence e
+           WHERE e.organization_id = n.organization_id AND e.need_id = n.id
+             AND e.review_status = ''verified''
+        )
+        OR (
+          n.organization_id <> target_owner_organization_id
+          AND NOT EXISTS (
+            SELECT 1 FROM need_sharing_consent_current consent
+             WHERE consent.source_organization_id = n.organization_id
+               AND consent.need_id = n.id AND consent.action = ''granted''
+               AND consent.expires_at > now()
+               AND (
+                 consent.sharing_scope = ''public''
+                 OR (
+                   consent.sharing_scope = ''consortium''
+                   AND target_owner_organization_id = ANY(consent.audience_organization_ids)
+                   AND EXISTS (
+                     SELECT 1 FROM need_consortium_invitation_current invitation
+                      WHERE invitation.source_organization_id = n.organization_id
+                        AND invitation.need_id = n.id
+                        AND invitation.consent_event_id = consent.consent_event_id
+                        AND invitation.recipient_organization_id = target_owner_organization_id
+                        AND invitation.action = ''accepted''
+                        AND invitation.invitation_expires_at > now()
+                   )
+                 )
+               )
+          )
+        )
+  ) THEN
+    RAISE EXCEPTION ''candidate_source_consent_or_evidence_no_longer_active'' USING ERRCODE = ''55000'';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM funding_program_concept_originators o
     WHERE o.candidate_owner_organization_id = target_owner_organization_id
@@ -287,35 +328,97 @@ CREATE FUNCTION get_funding_program_concept_approval_summary(
   target_owner_organization_id uuid,
   target_concept_id uuid,
   target_version integer
-) RETURNS TABLE(total_originators integer, approved_originators integer, pending_originators integer, approvals jsonb)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
+) RETURNS TABLE(
+  total_originators integer,
+  approved_originators integer,
+  pending_originators integer,
+  source_access_valid boolean,
+  approvals jsonb
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
+DECLARE
+  current_org uuid;
+  current_actor text;
+BEGIN
+  current_org := nullif(current_setting(''app.organization_id'', true), '''')::uuid;
+  current_actor := current_setting(''app.principal_id'', true);
+  IF current_org IS DISTINCT FROM target_owner_organization_id
+     OR NOT EXISTS (SELECT 1 FROM organization_memberships m
+       WHERE m.organization_id = target_owner_organization_id
+         AND m.principal_id = current_actor) THEN
+    RAISE EXCEPTION ''candidate_owner_access_required'' USING ERRCODE = ''42501'';
+  END IF;
+
+  RETURN QUERY
   WITH originators AS (
     SELECT originator_organization_id
       FROM funding_program_concept_originators
      WHERE candidate_owner_organization_id = target_owner_organization_id
        AND concept_id = target_concept_id
   ), latest AS (
-    SELECT DISTINCT ON (organization_id) organization_id, action, actor_principal_id, created_at
+    SELECT DISTINCT ON (organization_id) organization_id, action, created_at
       FROM funding_program_concept_approval_events
      WHERE candidate_owner_organization_id = target_owner_organization_id
        AND concept_id = target_concept_id AND version = target_version
      ORDER BY organization_id, created_at DESC, id DESC
   ), state AS (
-    SELECT o.originator_organization_id,
-           l.action, l.actor_principal_id, l.created_at
+    SELECT o.originator_organization_id, l.action, l.created_at
       FROM originators o LEFT JOIN latest l
         ON l.organization_id = o.originator_organization_id
+  ), source_access AS (
+    SELECT NOT EXISTS (
+      SELECT 1
+        FROM funding_program_concept_revisions r
+        CROSS JOIN LATERAL unnest(r.source_need_ids) source_need_id
+        LEFT JOIN unfunded_needs n ON n.id = source_need_id
+       WHERE r.organization_id = target_owner_organization_id
+         AND r.concept_id = target_concept_id AND r.version = target_version
+         AND (
+           n.id IS NULL OR n.status <> ''submitted''
+           OR NOT EXISTS (
+             SELECT 1 FROM need_evidence e
+              WHERE e.organization_id = n.organization_id AND e.need_id = n.id
+                AND e.review_status = ''verified''
+           )
+           OR (
+             n.organization_id <> target_owner_organization_id
+             AND NOT EXISTS (
+               SELECT 1 FROM need_sharing_consent_current consent
+                WHERE consent.source_organization_id = n.organization_id
+                  AND consent.need_id = n.id AND consent.action = ''granted''
+                  AND consent.expires_at > now()
+                  AND (
+                    consent.sharing_scope = ''public''
+                    OR (
+                      consent.sharing_scope = ''consortium''
+                      AND target_owner_organization_id = ANY(consent.audience_organization_ids)
+                      AND EXISTS (
+                        SELECT 1 FROM need_consortium_invitation_current invitation
+                         WHERE invitation.source_organization_id = n.organization_id
+                           AND invitation.need_id = n.id
+                           AND invitation.consent_event_id = consent.consent_event_id
+                           AND invitation.recipient_organization_id = target_owner_organization_id
+                           AND invitation.action = ''accepted''
+                           AND invitation.invitation_expires_at > now()
+                      )
+                    )
+                  )
+             )
+           )
+         )
+    ) AS valid
   )
   SELECT count(*)::int,
-         count(*) FILTER (WHERE action = ''approved'')::int,
-         count(*) FILTER (WHERE action IS DISTINCT FROM ''approved'')::int,
+         count(*) FILTER (WHERE state.action = ''approved'')::int,
+         count(*) FILTER (WHERE state.action IS DISTINCT FROM ''approved'')::int,
+         (SELECT valid FROM source_access),
          COALESCE(jsonb_agg(jsonb_build_object(
-           ''organizationId'', originator_organization_id,
-           ''status'', CASE WHEN action = ''approved'' THEN ''approved'' ELSE ''pending'' END,
-           ''actorPrincipalId'', actor_principal_id,
-           ''decidedAt'', created_at
-         ) ORDER BY originator_organization_id), ''[]''::jsonb)
+           ''organizationId'', state.originator_organization_id,
+           ''status'', CASE WHEN state.action = ''approved'' THEN ''approved'' ELSE ''pending'' END,
+           ''decidedAt'', state.created_at
+         ) ORDER BY state.originator_organization_id), ''[]''::jsonb)
     FROM state;
+END;
 ';
 
 REVOKE ALL ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid) FROM PUBLIC;
