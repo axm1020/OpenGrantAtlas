@@ -885,7 +885,11 @@ const server = http.createServer(async (req, res) => {
           const idempotencyKey = req.headers["idempotency-key"];
           if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
           const body = await readJson(req, 4_096);
-          if (!body || typeof body !== "object" || !Array.isArray(["accepted", "rejected"]) ) return send(res, 422, { error: "invalid_coalition_evidence_review", requestId });
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || !["accepted", "rejected"].includes(body.decision)
+            || typeof body.reason !== "string" || body.reason.trim().length < 10 || body.reason.length > 2_000) {
+            return send(res, 422, { error: "invalid_coalition_evidence_review", requestId });
+          }
           const data = await postgresStore.reviewCoalitionExecutionEvidence(
             principal.subject, organizationId, evidenceReview[1], body.decision, body.reason, idempotencyKey, requestId
           );
