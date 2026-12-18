@@ -1340,7 +1340,7 @@ paths:
       tags: [Needs, Partners]
       operationId: matchNeedDeliveryPartners
       summary: Rank verified partner capacity against an organization's submitted need
-      description: Returns an explainable delivery-fit shortlist using explicitly network-shared capacity declarations from verified, discoverable partner profiles. The deterministic delivery-fit-v1 score weights requested-capability coverage (45), sector alignment (15), geographic fit (25), and capacity timing (15). Only active or near-term shared capacity is considered. A match is not a reservation, contract, procurement decision, or endorsement.
+      description: Returns an explainable delivery-fit shortlist using explicitly network-shared capacity declarations from verified, discoverable partner profiles. The deterministic delivery-fit-v1 score weights capability coverage (45; split equally between verified profile capabilities and explicitly declared capacity), sector alignment (15), geographic fit (25), and capacity timing (15). Only active or near-term shared capacity is considered. A match is not a reservation, contract, procurement decision, or endorsement.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/OrganizationId'
