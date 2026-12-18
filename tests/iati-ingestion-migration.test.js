@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 test("scheduled IATI ingestion uses durable quota controls and immutable publisher evidence", async () => {
   const sql = await readFile(resolve("db/migrations/027_scheduled_iati_ingestion.sql"), "utf8");
   const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  const ingestionRoles = await readFile(resolve("db/bootstrap/iati-ingestion-roles.sql"), "utf8");
   const tables = [
     "iati_ingestion_sources",
     "iati_ingestion_source_state",
@@ -40,4 +41,7 @@ test("scheduled IATI ingestion uses durable quota controls and immutable publish
   assert.match(sql, /GRANT SELECT, INSERT ON iati_funding_transactions TO opengrant_ingestion_worker/);
   assert.match(grants, /GRANT SELECT ON iati_activity_snapshots, iati_funding_transactions TO opengrant_runtime/);
   assert.doesNotMatch(grants, /GRANT (?:INSERT|UPDATE|DELETE)[^;]*iati_(?:activity_snapshots|funding_transactions)/);
+  assert.match(ingestionRoles, /GRANT opengrant_ingestion_worker TO :"worker_login"/);
+  assert.match(ingestionRoles, /GRANT opengrant_ingestion_admin TO :"admin_login"/);
+  assert.doesNotMatch(ingestionRoles, /GRANT opengrant_ingestion_(?:worker|admin) TO opengrant_runtime/);
 });
