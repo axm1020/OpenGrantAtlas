@@ -544,6 +544,13 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   assert.equal(nlnet.sourceUrl, "https://nlnet.nl/propose/");
   const snapshots = await runtime.query("SELECT count(*)::int AS count FROM opportunity_snapshots");
   assert.equal(snapshots.rows[0].count, 3);
+  const targetOpportunity = await admin.query(
+    "SELECT id FROM opportunities WHERE external_id = $1",
+    ["nlnet-open-call-2027-01"]
+  );
+  assert.ok(targetOpportunity.rows[0]);
+  await admin.query("UPDATE opportunities SET next_review_at = now() + interval '30 days'");
+  await admin.query("UPDATE opportunities SET next_review_at = now() WHERE id = $1", [targetOpportunity.rows[0].id]);
   const monitor = await verifyDueSources(monitorPool, {
     limit: 1,
     fetcher: async sourceUrl => ({
@@ -587,13 +594,7 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
   assert.equal(firstSignalDecision.decision, "verified");
   assert.ok(firstSignalDecision.signalId);
   const firstVerifiedSignals = await listOpportunitySignals(runtime, "nlnet-open-call-2027-01");
-  const adminSignalDebug = await admin.query("SELECT opportunity_id, field, is_current FROM opportunity_signals");
-  const runtimeRoleDebug = await runtime.query("SELECT current_user, session_user, pg_has_role(current_user, 'opengrant_runtime', 'member') AS current_member, pg_has_role(session_user, 'opengrant_runtime', 'member') AS session_member");
-  assert.equal(firstVerifiedSignals.data.length, 1, JSON.stringify({
-    adminSignals: adminSignalDebug.rows,
-    runtimeRole: runtimeRoleDebug.rows,
-    runtimeResult: firstVerifiedSignals.data
-  }));
+  assert.equal(firstVerifiedSignals.data.length, 1, JSON.stringify(firstVerifiedSignals.data));
   assert.equal(firstVerifiedSignals.data[0].normalized_value.date, "2027-06-30");
   const filteredCatalogue = await store.listOpportunities({
     verification: "unverified",
