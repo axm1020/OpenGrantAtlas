@@ -557,6 +557,7 @@ REVOKE ALL ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, 
 ALTER FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer)
   OWNER TO opengrant_concept_governor;
 REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor;
+REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor;
 GRANT EXECUTE ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid)
   TO opengrant_runtime;
 GRANT EXECUTE ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer)
@@ -916,7 +917,7 @@ GRANT opengrant_concept_governor TO CURRENT_USER;
 ALTER FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid)
   OWNER TO opengrant_concept_governor;
 REVOKE opengrant_concept_governor FROM CURRENT_USER;
-REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor;
+GRANT UPDATE (lifecycle_state, updated_at) ON funding_program_concepts TO opengrant_concept_governor;
 
 CREATE FUNCTION get_funding_program_concept_approval_summary(
   target_owner_organization_id uuid,
