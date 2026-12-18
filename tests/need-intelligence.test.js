@@ -4,7 +4,9 @@ import {
   validateNeedSubmission,
   clusterUnfundedNeeds,
   rankFundingSignals,
-  createFundingProgramConcept
+  createFundingProgramConcept,
+  assessNeedReadiness,
+  rankUnfundedNeeds
 } from "../src/need-intelligence.js";
 
 const hash = "a".repeat(64);
@@ -425,4 +427,49 @@ test("counts an organization only once in partner ranking", async () => {
   assert.equal(result.ranked.length, 1);
   assert.equal(result.excluded.length, 1);
   assert.equal(result.excluded[0].reason, "duplicate_organization_profile");
+});
+
+test("need readiness rewards independently corroborated and fresh evidence without treating urgency as proof", () => {
+  const now = new Date("2026-12-18T00:00:00.000Z");
+  const wellDocumented = need("ready-1", "org-1", {
+    title: "Reliable clean water systems for rural clinics",
+    problemStatement: "Rural clinics across underserved districts lack reliable clean water treatment and storage. This creates preventable infection risks, interrupts essential care, and increases the burden on patients and frontline health workers. The submitting organization has mapped affected facilities and documented current service interruptions.",
+    requestedCapabilities: ["water treatment", "rural health", "solar pumping"],
+    budget: { currency: "USD", minimum: 100000, maximum: 150000, basis: "Engineering, equipment, installation and first-year maintenance estimate." },
+    beneficiaryEstimate: 12000, urgency: 2,
+    evidence: [
+      { ...evidence[0], sourceUrl: "https://ministry.example.org/report", observedAt: "2026-11-20T00:00:00.000Z" },
+      { ...evidence[0], sourceUrl: "https://research.example.org/study", observedAt: "2026-10-20T00:00:00.000Z" },
+      { ...evidence[0], sourceUrl: "https://clinic-network.example.org/data", observedAt: "2026-09-20T00:00:00.000Z" }
+    ]
+  });
+  const assessed = assessNeedReadiness(wellDocumented, { now });
+  assert.equal(assessed.ok, true);
+  assert.equal(assessed.readinessScore, 100);
+  assert.equal(assessed.evidence.independentSourceCount, 3);
+  assert.equal(assessed.selfReportedUrgency, 2);
+  assert.ok(assessed.notEvidenceOf.includes("funding_availability"));
+});
+
+test("need readiness treats missing dates and unknown budgets as documentary gaps", () => {
+  const now = new Date("2026-12-18T00:00:00.000Z");
+  const result = assessNeedReadiness(need("partial-1", "org-1", { evidence: [{ ...evidence[0], observedAt: null }], budget: null, beneficiaryEstimate: null }), { now });
+  assert.equal(result.ok, true);
+  assert.equal(result.evidence.ageDays, null);
+  assert.equal(result.components.evidenceFreshness, 0);
+  assert.ok(result.gaps.includes("evidence_observation_date_missing"));
+  assert.ok(result.gaps.includes("budget_basis_not_documented"));
+  assert.ok(result.gaps.includes("beneficiary_estimate_not_documented"));
+});
+
+test("need ranking is stable, bounded, and excludes malformed records", () => {
+  const now = new Date("2026-12-18T00:00:00.000Z");
+  const input = [need("need-b", "org-2", { urgency: 5 }), need("need-a", "org-1", { urgency: 5 }), { id: "bad", organizationId: "org-3", evidence: "invalid" }];
+  const first = rankUnfundedNeeds(input, { now, limit: 10 });
+  const second = rankUnfundedNeeds([...input].reverse(), { now, limit: 10 });
+  assert.equal(first.ok, true);
+  assert.deepEqual(first.ranked.map(x => x.needId), second.ranked.map(x => x.needId));
+  assert.deepEqual(first.ranked.map(x => x.needId), ["need-a", "need-b"]);
+  assert.equal(first.excluded.length, 1);
+  assert.equal(rankUnfundedNeeds(input, { now, limit: 0 }).ok, false);
 });
