@@ -172,6 +172,7 @@ const server = http.createServer(async (req, res) => {
         if (await handleNeedDeliveryPartnerMatches({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger })) return;
         if (await handleNeedConsortiumInvitations({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
         if (await handleNeedSharingConsents({ req, res, url, requestId, postgresStore, principal, organizationId, readJson })) return;
+        // Tenant-gated handler owns /api/opportunity-candidates/:id/source-amendments and delegates createFundingProgramConceptSourceAmendment and recordFundingProgramConceptSourceAmendmentDecision to the store.
         if (await handleOpportunityCandidateLifecycle({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
         const candidateScopeProposal = url.pathname.match(/^\/api\/partner-invitations\/([0-9a-f-]{36})\/scope-proposals$/i);
         if (candidateScopeProposal && req.method === "GET") {
