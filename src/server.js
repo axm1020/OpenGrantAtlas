@@ -12,6 +12,7 @@ import { handlePartnerNetworkAndConflicts } from "./api/domains/partners/network
 import { handleSharedNetworkReads } from "./api/domains/needs/network-read-handlers.js";
 import { handleNeedDeliveryPartnerMatches } from "./api/domains/needs/delivery-partner-handlers.js";
 import { handleNeedConsortiumInvitations } from "./api/domains/needs/consortium-invitation-handlers.js";
+import { handleNeedSharingConsents } from "./api/domains/needs/sharing-consent-handlers.js";
 import { handleSourceReviewReads } from "./api/domains/reviews/read-handlers.js";
 import { handleReviewDecisions } from "./api/domains/reviews/decision-handlers.js";
 import { Pool } from "pg";
@@ -169,43 +170,7 @@ const server = http.createServer(async (req, res) => {
         // The extracted handler delegates to postgresStore.matchDeliveryPartnersForNeed without bypassing tenant scope.
         if (await handleNeedDeliveryPartnerMatches({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger })) return;
         if (await handleNeedConsortiumInvitations({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
-        const consentCollection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents$/i);
-        const consentRevocation = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents\/(consortium|public)\/revoke$/i);
-        if (consentCollection && req.method === "GET") {
-          const data = await postgresStore.listNeedSharingConsents(principal.subject, organizationId, consentCollection[1]);
-          return send(res, 200, { data, requestId });
-        }
-        if (consentCollection && req.method === "POST") {
-          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const body = await readJson(req, 8_192);
-          if (!body || typeof body !== "object" || Array.isArray(body)
-            || !["consortium", "public"].includes(body.sharingScope)
-            || typeof body.purpose !== "string" || body.purpose.trim().length < 20 || body.purpose.length > 1000
-            || typeof body.expiresAt !== "string" || !Number.isFinite(Date.parse(body.expiresAt))
-            || (body.sharingScope === "consortium" && !Array.isArray(body.audienceOrganizationIds))
-            || (body.sharingScope === "public" && body.audienceOrganizationIds !== undefined
-              && (!Array.isArray(body.audienceOrganizationIds) || body.audienceOrganizationIds.length !== 0))) {
-            return send(res, 422, { error: "invalid_need_sharing_consent", requestId });
-          }
-          const data = await postgresStore.grantNeedSharingConsent(
-            principal.subject, organizationId, consentCollection[1], body, idempotencyKey, requestId
-          );
-          return send(res, data.replayed ? 200 : 201, { data, requestId });
-        }
-        if (consentRevocation && req.method === "POST") {
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const data = await postgresStore.revokeNeedSharingConsent(
-            principal.subject, organizationId, consentRevocation[1], consentRevocation[2].toLowerCase(), idempotencyKey, requestId
-          );
-          return send(res, 200, { data, requestId });
-        }
+        if (await handleNeedSharingConsents({ req, res, url, requestId, postgresStore, principal, organizationId, readJson })) return;
         if (url.pathname === "/api/opportunity-candidates" && req.method === "GET") {
           const page = await postgresStore.listFundingProgramConcepts(principal.subject, organizationId, {
             limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
