@@ -151,6 +151,7 @@ export async function fetchIatiDatastorePage({
   }
   const error = new Error("iati_datastore_request_failed");
   error.code = lastError?.code || "IATI_NETWORK_ERROR";
+  error.statusCode = lastError?.statusCode;
   error.cause = lastError;
   throw error;
 }
