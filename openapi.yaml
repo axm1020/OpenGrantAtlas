@@ -19,6 +19,7 @@ tags:
   - name: Tenant
   - name: Audit
   - name: Curator
+  - name: Partners
 paths:
   /api/health:
     get:
