@@ -2063,8 +2063,37 @@ export class PostgresStore {
         error.code = "OPPORTUNITY_PARTNER_CONFLICT_REVIEW_REQUIRED";
         throw error;
       }
+      const ownerConflictReview = input.dueDiligenceSnapshot.conflictReview;
+      if (!["no_known_conflict", "mitigated"].includes(ownerConflictReview)
+        || (ownerConflictReview === "mitigated"
+          && (typeof input.dueDiligenceSnapshot.mitigationPlan !== "string"
+            || input.dueDiligenceSnapshot.mitigationPlan.trim().length < 20
+            || input.dueDiligenceSnapshot.mitigationPlan.length > 2_000))) {
+        throw new TypeError("Originator due diligence must include a conflict declaration and mitigation plan when applicable");
+      }
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `opportunity-candidate-partner:${input.candidateId}:${input.partnerOrganizationId}`
+      ]);
+      const activeInvitation = await client.query(
+        `SELECT i.id FROM opportunity_partner_invitations i
+          JOIN LATERAL (
+            SELECT action FROM opportunity_partner_invitation_events
+             WHERE invitation_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1
+          ) latest ON true
+         WHERE i.candidate_owner_organization_id = $1 AND i.candidate_id = $2
+           AND i.partner_organization_id = $3
+           AND (latest.action = 'accepted'
+             OR (latest.action = 'sent' AND i.expires_at > now()))
+         LIMIT 1`,
+        [organizationId, input.candidateId, input.partnerOrganizationId]
+      );
+      if (activeInvitation.rows[0]) {
+        const error = new Error("opportunity_partner_invitation_already_active");
+        error.code = "OPPORTUNITY_PARTNER_INVITATION_ALREADY_ACTIVE";
+        throw error;
+      }
       const profileFingerprint = createHash("sha256").update(canonicalJson(profile.rows[0])).digest("hex");
-      await client.query(
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
         `INSERT INTO opportunity_partner_invitations
           (id, candidate_owner_organization_id, candidate_id, candidate_version,
            candidate_snapshot_sha256, partner_organization_id, partner_profile_fingerprint, partner_profile_updated_at,
@@ -2096,7 +2125,12 @@ export class PostgresStore {
 
   async getOpportunityPartnerInvitation(client, invitationId, replayed = false) {
     const result = await client.query(
-      `SELECT i.*, latest.action AS latest_action, latest.created_at AS latest_event_at,
+      `SELECT i.id, i.candidate_owner_organization_id, i.candidate_id,
+              i.candidate_version, i.candidate_snapshot_sha256,
+              i.partner_organization_id, i.partner_profile_fingerprint,
+              i.scope_snapshot, i.due_diligence_snapshot, i.invitation_message,
+              i.expires_at, i.created_at, latest.action AS latest_action,
+              latest.response_snapshot, latest.created_at AS latest_event_at,
               CASE WHEN latest.action = 'sent' AND i.expires_at <= now() THEN 'expired'
                    WHEN latest.action = 'sent' THEN 'awaiting_partner_response'
                    WHEN latest.action = 'accepted' THEN 'awaiting_owner_confirmation'
