@@ -2037,7 +2037,7 @@ export class PostgresStore {
       if (input.partnerOrganizationId === organizationId) throw new TypeError("A partner invitation must target another organization");
       const profile = await client.query(
         `SELECT organization_id, public_name, website_url, sectors, geographies,
-                capabilities, verification_status, updated_at
+                capabilities, verification_status, updated_at::text AS profile_updated_at
            FROM partner_directory_public WHERE organization_id = $1 AND verification_status = 'verified'`,
         [input.partnerOrganizationId]
       );
@@ -2100,7 +2100,7 @@ export class PostgresStore {
            invited_by, idempotency_key, request_fingerprint, request_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12,$13,$14,$15,$16)`,
         [invitationId, organizationId, input.candidateId, row.version, row.snapshot_sha256,
-          input.partnerOrganizationId, profileFingerprint, profile.rows[0].updated_at,
+          input.partnerOrganizationId, profileFingerprint, profile.rows[0].profile_updated_at,
           JSON.stringify(input.scopeSnapshot), JSON.stringify(input.dueDiligenceSnapshot),
           payload.message, payload.expiresAt, principalId, idempotencyKey, fingerprint, requestId]
       );
