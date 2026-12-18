@@ -97,7 +97,8 @@ test("signal verification records an immutable review event and replaces the cur
   assert.ok(eventIndex >= 0 && candidateUpdateIndex > eventIndex && projectionInsertIndex > candidateUpdateIndex);
   assert.equal(calls[eventIndex].params[4], "verified");
   assert.equal(calls[eventIndex].params[5], JSON.stringify({ date: "2027-06-30" }));
-  assert.ok(calls.some(call => call.sql.includes("opportunity-source-refresh:123e4567-e89b-42d3-a456-426614174010")));
+  assert.ok(calls.some(call => call.sql.includes("pg_advisory_xact_lock")
+    && call.params.includes("opportunity-source-refresh:123e4567-e89b-42d3-a456-426614174010")));
   assert.ok(calls.some(call => call.sql.includes("set_config('app.opportunity_signal_review_request_id'") && call.sql.includes("app.opportunity_signal_review_fingerprint")));
 });
 
