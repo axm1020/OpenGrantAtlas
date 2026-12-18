@@ -1586,6 +1586,15 @@ test("opportunity candidates require version-bound approval from every verified 
     version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
   }, "123e4567-e89b-42d3-a456-426614174709");
   assert.equal(firstApproval.all_originators_approved, false);
+  const firstApprovalReplay = await store.recordFundingProgramConceptApproval("user-one", orgOne, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174709");
+  assert.equal(firstApprovalReplay.replayed, true);
+  const originatorScopedEvents = await store.withTenant("user-one", orgOne, "read", client =>
+    client.query("SELECT organization_id FROM funding_program_concept_approval_events WHERE concept_id = $1", [candidate.id])
+  );
+  assert.deepEqual(originatorScopedEvents.rows.map(row => row.organization_id), [orgOne]);
 
   const secondApproval = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
     candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
