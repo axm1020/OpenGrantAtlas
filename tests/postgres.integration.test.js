@@ -1557,6 +1557,7 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(candidate.lifecycle_state, "awaiting_consent");
   assert.equal(candidate.approvalSummary.total_originators, 2);
   assert.equal(candidate.approvalSummary.approved_originators, 0);
+  assert.equal(candidate.approvalSummary.source_access_valid, true);
   assert.equal(candidate.readyForPartnerOutreach, false);
   assert.equal(candidate.snapshot_sha256.length, 64);
 
@@ -1607,6 +1608,35 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(approvedCandidate.readyForPartnerOutreach, true);
   assert.equal(approvedCandidate.lifecycle_state, "approved");
   assert.equal(approvedCandidate.approvalSummary.approved_originators, 2);
+  assert.equal(approvedCandidate.approvalSummary.source_access_valid, true);
+
+  await store.revokeNeedSharingConsent(
+    "user-two-admin", orgTwo, partnerNeed.id, "consortium",
+    "123e4567-e89b-42d3-a456-426614174712"
+  );
+  const consentRevokedPage = await store.listFundingProgramConcepts("user-one", orgOne);
+  const consentRevokedCandidate = consentRevokedPage.data.find(item => item.id === candidate.id);
+  assert.equal(consentRevokedCandidate.readyForPartnerOutreach, false);
+  assert.equal(consentRevokedCandidate.approvalSummary.source_access_valid, false);
+
+  const renewedConsent = await store.grantNeedSharingConsent("user-two-admin", orgTwo, partnerNeed.id, {
+    sharingScope: "consortium",
+    purpose: "Renew access for the approved opportunity candidate and its source evidence.",
+    expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+    audienceOrganizationIds: [orgOne]
+  }, "123e4567-e89b-42d3-a456-426614174713");
+  const renewedInvitation = await store.inviteNeedConsortiumPartner(
+    "user-two-admin", orgTwo, partnerNeed.id, renewedConsent.id, orgOne,
+    "123e4567-e89b-42d3-a456-426614174714"
+  );
+  await store.respondToNeedConsortiumInvitation(
+    "user-one", orgOne, renewedInvitation.invitation_id, "accepted",
+    "123e4567-e89b-42d3-a456-426614174715"
+  );
+  const consentRestoredPage = await store.listFundingProgramConcepts("user-one", orgOne);
+  const consentRestoredCandidate = consentRestoredPage.data.find(item => item.id === candidate.id);
+  assert.equal(consentRestoredCandidate.readyForPartnerOutreach, true);
+  assert.equal(consentRestoredCandidate.approvalSummary.source_access_valid, true);
 
   const revoked = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
     candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
