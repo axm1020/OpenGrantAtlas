@@ -389,3 +389,40 @@ test("opportunity candidate identifiers are stable across input ordering", async
   assert.match(first.candidateId, /^[a-f0-9]{64}$/);
   assert.equal(first.candidateId, second.candidateId);
 });
+
+
+test("rejects invalid partner taxonomy and geography rather than scoring malformed profiles", async () => {
+  const { rankDeliveryPartners } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const base = {
+    name: "Malformed Partner", operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    evidence: [{ sourceUrl: "https://partner.example.org/profile", contentHash: hash, sourceType: "official", reviewStatus: "verified" }]
+  };
+  const result = rankDeliveryPartners(cluster, [
+    { ...base, id: "bad-sector", organizationId: "org-3", sectors: ["unknown-sector"] },
+    { ...base, id: "bad-country", organizationId: "org-4", geographies: ["NOT_A_COUNTRY"] },
+    { ...base, id: "bad-capability", organizationId: "org-5", capabilities: ["x".repeat(65)] }
+  ]);
+  assert.equal(result.ranked.length, 0);
+  assert.equal(result.excluded.length, 3);
+  assert.ok(result.excluded.every(item => item.reason === "invalid_partner_profile"));
+});
+
+test("counts an organization only once in partner ranking", async () => {
+  const { rankDeliveryPartners } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const base = {
+    organizationId: "org-3", name: "Partner Duplicate",
+    operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    evidence: [{ sourceUrl: "https://partner.example.org/profile", contentHash: hash, sourceType: "official", reviewStatus: "verified" }]
+  };
+  const result = rankDeliveryPartners(cluster, [
+    { ...base, id: "profile-a" },
+    { ...base, id: "profile-b", name: "Partner Duplicate Alternate" }
+  ]);
+  assert.equal(result.ranked.length, 1);
+  assert.equal(result.excluded.length, 1);
+  assert.equal(result.excluded[0].reason, "duplicate_organization_profile");
+});
