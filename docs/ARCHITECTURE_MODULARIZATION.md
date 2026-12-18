@@ -91,4 +91,5 @@ src/
 - Exact PR-head SHA verification before merge.
 - No production deployment as part of refactoring.
 
+- `src/api/domains/funders/engagement-handlers.js` owns tenant-authenticated funder engagement listing, creation, and due-diligence/terms lifecycle transitions. Candidate access, eligibility, state transitions, and audit persistence remain in the PostgreSQL store.
 - `src/api/domains/funders/funding-lifecycle-handlers.js` owns tenant-authenticated funding commitment listing/creation/transitions and installment disbursement listing/creation/transitions. Funding conditions, balance/state invariants, transactional accounting, and append-only financial audit records remain in the PostgreSQL store.
