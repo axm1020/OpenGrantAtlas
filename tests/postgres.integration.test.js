@@ -1658,6 +1658,20 @@ test("opportunity candidates require version-bound approval from every verified 
   );
   const partnerInbox = await store.listOpportunityPartnerInvitations("user-two-admin", orgTwo);
   assert.equal(partnerInbox.data.some(item => item.id === partnerInvitation.id), true);
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-one", orgOne, partnerInvitation.id, "confirmed", {},
+      "123e4567-e89b-42d3-a456-426614174728"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_not_confirmable")
+  );
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, partnerInvitation.id, "accepted",
+      { responseSnapshot: {} }, "123e4567-e89b-42d3-a456-426614174729"
+    ),
+    error => error instanceof TypeError
+  );
   const partnerAcceptance = await store.transitionOpportunityPartnerInvitation(
     "user-two-admin", orgTwo, partnerInvitation.id, "accepted",
     { responseSnapshot: { conflictStatus: "no_known_conflict" } },
