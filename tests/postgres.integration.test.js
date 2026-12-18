@@ -557,6 +557,7 @@ test("PostgreSQL catalogue import persists provenance and serves normalized publ
     })
   });
   assert.equal(monitor.checked, 1);
+  assert.equal(monitor.results[0].reachable, true, JSON.stringify(monitor.results[0]));
   const monitored = await admin.query(
     "SELECT source_health_status, verification_status, last_source_http_status FROM opportunities WHERE id = $1",
     [monitor.results[0].id]
