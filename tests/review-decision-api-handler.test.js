@@ -14,7 +14,7 @@ function setup({ method = "POST", path, headers = {}, body = {}, decideOpportuni
     end(payload) { this.payload = JSON.parse(payload); } };
   const req = { method, headers: { "content-type": "application/json", ...headers } };
   return { req, res, url: new URL(path, "http://localhost"), requestId, sourceReviewPool: pool,
-    principal, readJson: async limit => { assert.equal(limit, 8192); return body; },
+    principal, readJson: async (_req, limit) => { assert.equal(limit, 8192); return body; },
     decideOpportunitySignal: decideOpportunitySignal ?? (async () => ({ accepted: true })),
     decideSourceReview: decideSourceReview ?? (async () => ({ accepted: true })) };
 }
