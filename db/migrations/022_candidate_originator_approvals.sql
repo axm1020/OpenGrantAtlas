@@ -955,10 +955,3 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
 REVOKE ALL ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer) FROM PUBLIC;
 ALTER FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer)
   OWNER TO opengrant_concept_governor;
-GRANT EXECUTE ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid)
-  TO opengrant_runtime;
-GRANT EXECUTE ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer)
-  TO opengrant_runtime;
-GRANT SELECT, INSERT ON funding_program_concept_revisions TO opengrant_runtime;
-GRANT SELECT, INSERT ON funding_program_concept_originators TO opengrant_runtime;
-GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime;
