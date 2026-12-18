@@ -1,4 +1,4 @@
-import { normalizeDateFilter } from "../../query.js";
+import { normalizeDateFilter } from "../../../query.js";
 
 function mapOpportunity(row) {
   if (!row) return null;
