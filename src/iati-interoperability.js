@@ -22,8 +22,9 @@ function code(value) {
 }
 
 function date(value) {
-  const raw = typeof value === "string" ? value : value?.['@iso-date'] ?? value?.['iso-date'] ?? "";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const item = Array.isArray(value) ? value[0] : value;
+  const raw = typeof item === "string" ? item : item?.["@iso-date"] ?? item?.["iso-date"] ?? "";
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return null;
   const parsed = new Date(`${raw}T00:00:00.000Z`);
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw ? null : raw;
 }
@@ -91,8 +92,10 @@ export function normalizeIatiActivity(input) {
     const type = code(item['transaction-type'] ?? item.transaction_type);
     const transactionDate = date(item['transaction-date'] ?? item.transaction_date);
     const value = item.value ?? item['value-amount'] ?? item.amount;
-    const currency = text(value?.['@currency'] ?? item.currency, 3).toUpperCase();
+    const valueItem = Array.isArray(value) ? value[0] : value;
+    const currency = text(valueItem?.['@currency'] ?? item.currency ?? input['@default-currency'] ?? input.default_currency, 3).toUpperCase();
     const rawAmount = amount(value);
+    const valueDate = date(valueItem?.['@value-date'] ?? valueItem?.value_date) ?? transactionDate;
     const provider = normalizeOrganization(item['provider-org'] ?? item.provider_org);
     const receiver = normalizeOrganization(item['receiver-org'] ?? item.receiver_org);
     const stage = ({ "2": "commitment", "3": "disbursement", "4": "expenditure" })[type] ?? null;
