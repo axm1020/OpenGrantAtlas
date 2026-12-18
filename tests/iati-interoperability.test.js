@@ -5,16 +5,16 @@ import { normalizeIatiActivity } from "../src/iati-interoperability.js";
 const activity = {
   "@version": "2.03",
   "iati-identifier": "GB-GOV-1-ABC-123",
-  "reporting-org": [{ ref: "GB-GOV-1", narrative: [{ text: "Example Development Agency" }] }],
-  title: [{ narrative: "Rural water resilience programme" }],
-  description: [{ narrative: "Support for water infrastructure and local delivery capacity." }],
+  "reporting-org": { "@ref": "GB-GOV-1", narrative: [{ text: "Example Development Agency" }] },
+  title: { narrative: [{ text: "Rural water resilience programme" }] },
+  description: { narrative: [{ text: "Support for water infrastructure and local delivery capacity." }] },
   "activity-status": { code: "2" },
   "activity-date": [
     { "@type": "1", "@iso-date": "2026-01-01" },
     { "@type": "3", "@iso-date": "2028-12-31" }
   ],
   "recipient-country": [{ "@code": "KE", "@percentage": "100" }],
-  sector: [{ "@code": "140", "@vocabulary": "1", "@percentage": "100", narrative: "Water supply and sanitation" }],
+  sector: [{ "@code": "140", "@vocabulary": "1", "@percentage": "100", narrative: [{ text: "Water supply and sanitation" }] }],
   transaction: [
     {
       "transaction-type": { code: "2" },
@@ -77,7 +77,7 @@ test("rejects invalid records and excludes incomplete or unsupported transaction
 test("produces deterministic provenance hashes and changes them when source data changes", () => {
   const first = normalizeIatiActivity(activity);
   const second = normalizeIatiActivity(structuredClone(activity));
-  const changed = normalizeIatiActivity({ ...activity, title: [{ narrative: "Updated activity title" }] });
+  const changed = normalizeIatiActivity({ ...activity, title: { narrative: [{ text: "Updated activity title" }] } });
   assert.equal(first.provenance.contentHash, second.provenance.contentHash);
   assert.notEqual(first.provenance.contentHash, changed.provenance.contentHash);
 });
