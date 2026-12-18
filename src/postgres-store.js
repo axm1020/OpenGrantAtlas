@@ -3022,6 +3022,21 @@ export class PostgresStore {
     }
     const fingerprint = createHash("sha256").update(canonicalJson({ evidenceId, decision, note: note.trim() })).digest("hex");
     return this.withTenant(principalId, organizationId, "administer", async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `coalition-evidence:${evidenceId}`
+      ]);
+      const prior = await client.query(
+        "SELECT id, request_fingerprint FROM coalition_execution_evidence_review_events WHERE idempotency_key = $1",
+        [idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("coalition_evidence_review_idempotency_key_reused");
+          error.code = "COALITION_EXECUTION_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        return { ...prior.rows[0], replayed: true };
+      }
       const evidence = await client.query(
         "SELECT * FROM coalition_execution_evidence WHERE id = $1",
         [evidenceId]
