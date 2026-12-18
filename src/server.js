@@ -1085,6 +1085,10 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "PARTNER_SCOPE_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "PARTNER_SCOPE_PROPOSAL_NOT_FOUND") return send(res, 404, { error: "partner_scope_proposal_not_found", requestId });
     if (error.code === "PARTNER_SCOPE_NEGOTIATION_NOT_ACTIVE") return send(res, 409, { error: "partner_scope_negotiation_not_active", requestId });
+    if (error.code === "PARTNER_SCOPE_PRECONDITION_CONFLICT" && /partner_scope_counterproposal_required/.test(error.message ?? "")) return send(res, 409, { error: "partner_scope_counterproposal_required", requestId });
+    if (error.code === "PARTNER_SCOPE_PRECONDITION_CONFLICT" && /partner_scope_candidate_or_partner_snapshot_stale/.test(error.message ?? "")) return send(res, 409, { error: "partner_scope_candidate_or_partner_snapshot_stale", requestId });
+    if (error.code === "PARTNER_SCOPE_PRECONDITION_CONFLICT" && /partner_scope_candidate_source_access_stale/.test(error.message ?? "")) return send(res, 409, { error: "partner_scope_candidate_source_access_stale", requestId });
+
     if (error.code === "PARTNER_SCOPE_PROPOSAL_NOT_FOUND") return send(res, 404, { error: "partner_scope_proposal_not_found", requestId });
     if (error.code === "55000" && error.message?.includes("partner_scope_counter_invalid")) return send(res, 409, { error: "partner_scope_counter_not_allowed", requestId });
     if (error.code === "55000" && error.message?.includes("partner_scope_submission_invalid")) return send(res, 409, { error: "partner_scope_submission_not_allowed", requestId });
