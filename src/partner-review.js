@@ -131,6 +131,14 @@ export async function decidePartnerProfileReview(pool, {
       throw error;
     }
     const currentFingerprint = partnerProfileFingerprint(profile);
+    const allowedState = decision === "revoked"
+      ? profile.verification_status === "verified"
+      : profile.verification_status === "pending_review";
+    if (!allowedState) {
+      const error = new Error("partner_profile_review_state_conflict");
+      error.code = "PARTNER_PROFILE_REVIEW_STATE_CONFLICT";
+      throw error;
+    }
     if (currentFingerprint !== expectedProfileFingerprint) {
       const error = new Error("partner_profile_changed_since_review_opened");
       error.code = "PARTNER_PROFILE_SNAPSHOT_CHANGED";
@@ -139,8 +147,10 @@ export async function decidePartnerProfileReview(pool, {
     if (decision === "verified") {
       if (!Array.isArray(profile.evidence) || profile.evidence.length === 0 ||
           profile.evidence.some(item => !item || typeof item !== "object" ||
+            typeof item.title !== "string" || !item.title.trim() ||
             typeof item.sourceUrl !== "string" || !item.sourceUrl.startsWith("https://") ||
-            typeof item.contentHash !== "string" || !SHA256.test(item.contentHash))) {
+            typeof item.contentHash !== "string" || !SHA256.test(item.contentHash) ||
+            !["official", "research", "first_party"].includes(item.sourceType))) {
         const error = new Error("partner_profile_requires_verifiable_evidence");
         error.code = "PARTNER_PROFILE_EVIDENCE_REQUIRED";
         throw error;
