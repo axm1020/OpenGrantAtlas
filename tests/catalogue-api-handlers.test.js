@@ -32,7 +32,7 @@ test("catalogue API handler forwards bounded PostgreSQL pagination and filters",
   assert.equal(received.offset, 0);
   assert.equal(received.status, "open");
   assert.equal(received.sort, "deadline_desc");
-  assert.equal(context.res.status, 200);
+  assert.equal(context.res.statusCode, 200);
 });
 
 test("catalogue API handler returns a record or the established 404 envelope", async () => {
