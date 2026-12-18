@@ -50,3 +50,9 @@ test("catalogue API handler ignores unrelated routes", async () => {
   assert.equal(await handleCatalogueRead(context), false);
   assert.equal(context.res.statusCode, null);
 });
+
+test("catalogue API handler leaves opportunity signal routes to their dedicated handler", async () => {
+  const context = base({ url: new URL("http://localhost/api/opportunities/need-1/signals") });
+  assert.equal(await handleCatalogueRead(context), false);
+  assert.equal(context.res.statusCode, null);
+});
