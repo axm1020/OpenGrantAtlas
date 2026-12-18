@@ -2491,18 +2491,24 @@ export class PostgresStore {
         error.code = "PARTNER_SCOPE_PRECONDITION_CONFLICT";
         throw error;
       }
-      const previousOrg = await client.query("SELECT current_setting('app.organization_id', true) AS value");
-      const previousActor = await client.query("SELECT current_setting('app.principal_id', true) AS value");
-      await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
-        state.candidate_owner_organization_id, state.invited_by
+      const [previousOrg, previousActor] = await Promise.all([
+        client.query("SELECT current_setting('app.organization_id', true) AS value"),
+        client.query("SELECT current_setting('app.principal_id', true) AS value")
       ]);
-      const approval = await client.query(
-        "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
-        [state.candidate_owner_organization_id, state.candidate_id, state.candidate_version]
-      );
-      await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
-        previousOrg.rows[0]?.value ?? "", previousActor.rows[0]?.value ?? ""
-      ]);
+      let approval;
+      try {
+        await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
+          state.candidate_owner_organization_id, state.invited_by
+        ]);
+        approval = await client.query(
+          "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
+          [state.candidate_owner_organization_id, state.candidate_id, state.candidate_version]
+        );
+      } finally {
+        await client.query("SELECT set_config('app.organization_id',$1,true), set_config('app.principal_id',$2,true)", [
+          previousOrg.rows[0]?.value ?? "", previousActor.rows[0]?.value ?? ""
+        ]);
+      }
       if (!approval.rows[0] || approval.rows[0].total_originators < 1
         || approval.rows[0].total_originators !== approval.rows[0].approved_originators
         || approval.rows[0].source_access_valid !== true) {
