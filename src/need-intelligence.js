@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 const NEED_CATEGORIES = Object.freeze([
   "agriculture", "climate", "digital_inclusion", "education", "energy",
   "governance", "health", "housing", "humanitarian", "mobility",
