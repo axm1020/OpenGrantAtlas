@@ -66,6 +66,10 @@ Catalogue create/update/publish endpoints remain disabled. The curator API chang
 
 The versioned HTTP interface is described in [`openapi.yaml`](openapi.yaml) using OpenAPI 3.1. It covers public catalogue and matching routes, PostgreSQL/OIDC tenant routes, audit verification, and the OIDC allowlisted curator workflow. Keep this contract synchronized with `src/server.js`; configuration-dependent routes are documented as such and do not imply that external services are provisioned.
 
+## Exchange lifecycle and release gates
+
+See [docs/EXCHANGE_LIFECYCLE_RELEASE_GATES.md](docs/EXCHANGE_LIFECYCLE_RELEASE_GATES.md) for the versioned candidate, partner negotiation, due-diligence, funder, delivery, outcomes, security, and production release contracts. This document distinguishes implemented capabilities from unimplemented gates and does not imply production deployment.
+
 ## Architecture and roadmap
 
 See [docs/DATABASE.md](docs/DATABASE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/OPERATIONS.md](docs/OPERATIONS.md) for the production operations runbook, [ROADMAP.md](ROADMAP.md), [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), and [SECURITY.md](SECURITY.md).
