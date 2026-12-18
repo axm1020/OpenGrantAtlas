@@ -437,7 +437,14 @@ export function rankDeliveryPartners(cluster, partners) {
       || !Array.isArray(partner.geographies)
       || partner.capabilities.length > MAX_TAGS || partner.sectors.length > MAX_TAGS
       || partner.geographies.length > MAX_GEOGRAPHIES || partner.id.length > 128
-      || partner.organizationId.length > 128 || cleanText(partner.name).length > 180) {
+      || partner.organizationId.length > 128 || cleanText(partner.name).length > 180
+      || partner.capabilities.some(value => typeof value !== "string" || cleanText(value).length === 0 || cleanText(value).length > 64)
+      || partner.sectors.some(value => !canonicalCategory(value))
+      || partner.geographies.some(value => {
+        const geography = cleanText(value).toUpperCase();
+        return geography !== "GLOBAL" && !ISO_COUNTRY.test(geography);
+      })
+      || partner.id.trim() !== partner.id || partner.organizationId.trim() !== partner.organizationId) {
       excluded.push({ partnerId: isRecord(partner) && typeof partner.id === "string" ? partner.id : null, reason: "invalid_partner_profile" });
       continue;
     }
