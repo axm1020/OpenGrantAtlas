@@ -722,7 +722,9 @@ const server = http.createServer(async (req, res) => {
             || !body.dueDiligenceSnapshot || typeof body.dueDiligenceSnapshot !== "object" || Array.isArray(body.dueDiligenceSnapshot)
             || Buffer.byteLength(JSON.stringify(body.dueDiligenceSnapshot), "utf8") > 30_000
             || typeof body.message !== "string" || body.message.trim().length < 20 || body.message.length > 2_000
-            || typeof body.expiresAt !== "string" || !Number.isFinite(Date.parse(body.expiresAt))) return send(res, 422, { error: "invalid_opportunity_partner_invitation", requestId });
+            || typeof body.expiresAt !== "string" || !Number.isFinite(Date.parse(body.expiresAt))
+            || !["no_known_conflict", "mitigated"].includes(body.dueDiligenceSnapshot.conflictReview)
+            || (body.dueDiligenceSnapshot.conflictReview === "mitigated" && (typeof body.dueDiligenceSnapshot.mitigationPlan !== "string" || body.dueDiligenceSnapshot.mitigationPlan.trim().length < 20 || body.dueDiligenceSnapshot.mitigationPlan.length > 2_000))) return send(res, 422, { error: "invalid_opportunity_partner_invitation", requestId });
           const data = await postgresStore.createOpportunityPartnerInvitation(principal.subject, organizationId, {
             candidateId: candidatePartnerInvitation[1], partnerOrganizationId: body.partnerOrganizationId,
             scopeSnapshot: body.scopeSnapshot, dueDiligenceSnapshot: body.dueDiligenceSnapshot,
@@ -1000,7 +1002,13 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "NEED_CONSORTIUM_INVITATION_EXPIRED") return send(res, 409, { error: "consortium_invitation_expired", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "FUNDING_PROGRAM_CONCEPT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "OPPORTUNITY_CANDIDATE_NOT_READY_FOR_PARTNER_OUTREACH") return send(res, 409, { error: "candidate_not_ready_for_partner_outreach", requestId });
+    if (error.code === "OPPORTUNITY_PARTNER_NOT_DISCOVERABLE") return send(res, 409, { error: "partner_not_verified_and_discoverable", requestId });
+    if (error.code === "OPPORTUNITY_PARTNER_CONFLICT_REVIEW_REQUIRED") return send(res, 409, { error: "partner_conflict_review_required", requestId });
+    if (error.code === "OPPORTUNITY_PARTNER_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "partner_invitation_already_active", requestId });
+    if (error.code === "OPPORTUNITY_PARTNER_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "FUNDING_PROGRAM_CONCEPT_SOURCE_NEEDS_NOT_VERIFIED") return send(res, 409, { error: "candidate_source_needs_not_accessible_and_evidence_verified", requestId });
+    if (error.code === "55000" && /partner_invitation_(?:candidate_approval_stale|candidate_source_access_stale|partner_profile_stale)/.test(error.message ?? "")) return send(res, 409, { error: "partner_invitation_preconditions_changed", requestId });
     if (error.code === "55000" && error.message?.includes("candidate_source_consent_or_evidence_no_longer_active")) return send(res, 409, { error: "candidate_source_consent_or_verified_evidence_not_active", requestId });
     if (error.code === "23505" && error.message?.includes("candidate_approval_idempotency_key_reused")) return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_NOT_FOUND") return send(res, 404, { error: "need_not_found", requestId });
