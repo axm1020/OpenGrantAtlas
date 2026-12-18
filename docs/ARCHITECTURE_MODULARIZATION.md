@@ -90,3 +90,5 @@ src/
 - CodeQL.
 - Exact PR-head SHA verification before merge.
 - No production deployment as part of refactoring.
+
+- `src/api/domains/funding/commitment-handlers.js` owns tenant-authenticated funding commitment listing/creation/transitions and disbursement listing/creation/transitions. Funding eligibility, agreement conditions, balance controls, payment evidence, transactionality and immutable financial audit remain in the PostgreSQL store.
