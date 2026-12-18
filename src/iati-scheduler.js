@@ -257,8 +257,12 @@ async function addSource(client, args) {
     const source = await client.query(
       "INSERT INTO iati_ingestion_sources (source_key, publisher_name, query_text, page_size, max_pages_per_run, interval_seconds, min_request_interval_seconds, weekly_request_limit, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (source_key) DO UPDATE SET publisher_name = EXCLUDED.publisher_name, query_text = EXCLUDED.query_text, page_size = EXCLUDED.page_size, max_pages_per_run = EXCLUDED.max_pages_per_run, interval_seconds = EXCLUDED.interval_seconds, min_request_interval_seconds = EXCLUDED.min_request_interval_seconds, weekly_request_limit = EXCLUDED.weekly_request_limit, active = EXCLUDED.active, updated_at = now() RETURNING id, source_key, active",
       [sourceKey, publisherName, queryText, pageSize, maxPages, interval, minInterval, weeklyLimit, active]);
+    const state = await client.query("SELECT lease_expires_at FROM iati_ingestion_source_state WHERE source_id = $1 FOR UPDATE", [source.rows[0].id]);
+    if (state.rows[0]?.lease_expires_at && new Date(state.rows[0].lease_expires_at).getTime() > Date.now()) {
+      throw new Error("IATI_SOURCE_HAS_ACTIVE_INGESTION_LEASE");
+    }
     await client.query(
-      "INSERT INTO iati_ingestion_source_state (source_id) VALUES ($1) ON CONFLICT (source_id) DO NOTHING",
+      "INSERT INTO iati_ingestion_source_state (source_id) VALUES ($1) ON CONFLICT (source_id) DO UPDATE SET cursor_start = 0, next_run_at = now(), lease_owner = NULL, lease_expires_at = NULL, last_error_code = NULL, updated_at = now()",
       [source.rows[0].id]);
     await client.query("COMMIT");
     return source.rows[0];
@@ -270,7 +274,9 @@ async function addSource(client, args) {
 
 async function main() {
   const command = process.argv[2] || "run-once";
-  const databaseUrl = requiredEnvironment("IATI_INGESTION_DATABASE_URL");
+  const databaseUrl = command === "add-source"
+    ? requiredEnvironment("IATI_INGESTION_ADMIN_DATABASE_URL")
+    : requiredEnvironment("IATI_INGESTION_DATABASE_URL");
   const pool = new Pool({ connectionString: databaseUrl, max: 2 });
   try {
     const client = await pool.connect();
