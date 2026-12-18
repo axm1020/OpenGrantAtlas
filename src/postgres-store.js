@@ -3090,6 +3090,21 @@ export class PostgresStore {
         }
         return { ...prior.rows[0], replayed: true };
       }
+      const outcomeContext = await client.query(
+        `SELECT e.workspace_id, e.submitted_by_organization_id, r.decision
+           FROM coalition_execution_evidence e
+           JOIN coalition_execution_evidence_review_events r ON r.evidence_id = e.id
+          WHERE e.id = $1
+          ORDER BY r.created_at DESC, r.id DESC LIMIT 1`,
+        [evidenceId]
+      );
+      if (!outcomeContext.rows[0] || outcomeContext.rows[0].workspace_id !== workspaceId
+        || outcomeContext.rows[0].submitted_by_organization_id !== organizationId
+        || outcomeContext.rows[0].decision !== "accepted") {
+        const error = new Error("coalition_outcome_requires_accepted_evidence");
+        error.code = "COALITION_EXECUTION_EVIDENCE_NOT_ACCEPTED";
+        throw error;
+      }
       const result = await client.query(
         `INSERT INTO coalition_execution_outcomes
           (workspace_id, evidence_id, reported_by_organization_id, metric_code, metric_name,
