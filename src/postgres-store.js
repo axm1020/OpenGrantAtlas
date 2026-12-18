@@ -2067,14 +2067,14 @@ export class PostgresStore {
       await client.query(
         `INSERT INTO opportunity_partner_invitations
           (id, candidate_owner_organization_id, candidate_id, candidate_version,
-           candidate_snapshot_sha256, partner_organization_id, partner_profile_fingerprint,
+           candidate_snapshot_sha256, partner_organization_id, partner_profile_fingerprint, partner_profile_updated_at,
            scope_snapshot, due_diligence_snapshot, invitation_message, expires_at,
            invited_by, idempotency_key, request_fingerprint, request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,$15)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12,$13,$14,$15,$16)`,
         [invitationId, organizationId, input.candidateId, row.version, row.snapshot_sha256,
-          input.partnerOrganizationId, profileFingerprint, JSON.stringify(input.scopeSnapshot),
-          JSON.stringify(input.dueDiligenceSnapshot), payload.message, payload.expiresAt,
-          principalId, idempotencyKey, fingerprint, requestId]
+          input.partnerOrganizationId, profileFingerprint, profile.rows[0].updated_at,
+          JSON.stringify(input.scopeSnapshot), JSON.stringify(input.dueDiligenceSnapshot),
+          payload.message, payload.expiresAt, principalId, idempotencyKey, fingerprint, requestId]
       );
       await client.query(
         `INSERT INTO opportunity_partner_invitation_events
