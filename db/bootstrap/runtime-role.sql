@@ -65,3 +65,21 @@ GRANT UPDATE (public_name, legal_name, website_url, sectors, geographies,
 GRANT SELECT, INSERT ON partner_conflict_disclosure_events TO opengrant_runtime;
 
 GRANT SELECT ON partner_directory_public TO opengrant_runtime;
+
+-- The public directory view is owned by a dedicated NOLOGIN read-only role.
+-- BYPASSRLS is confined to this role so its security-barrier view can project
+-- explicitly discoverable, verified rows while the base table stays tenant-private.
+DO $directory_reader$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_directory_reader') THEN
+    CREATE ROLE opengrant_directory_reader
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+  ELSE
+    ALTER ROLE opengrant_directory_reader
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+  END IF;
+END
+$directory_reader$;
+
+GRANT SELECT ON partner_profiles TO opengrant_directory_reader;
+ALTER VIEW partner_directory_public OWNER TO opengrant_directory_reader;
