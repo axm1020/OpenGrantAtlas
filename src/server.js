@@ -709,7 +709,7 @@ const server = http.createServer(async (req, res) => {
           }, idempotencyKey, requestId);
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const candidatePartnerInvitation = url.pathname.match(/^\\/api\\/opportunity-candidates\\/([0-9a-f-]{36})\\/partner-invitations$/i);
+        const candidatePartnerInvitation = url.pathname.match(/^\/api\/opportunity-candidates\/([0-9a-f-]{36})\/partner-invitations$/i);
         if (candidatePartnerInvitation && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
@@ -739,7 +739,7 @@ const server = http.createServer(async (req, res) => {
           });
           return send(res, 200, { ...page, requestId });
         }
-        const partnerInvitationTransition = url.pathname.match(/^\\/api\\/partner-invitations\\/([0-9a-f-]{36})\\/(respond|confirm|withdraw)$/i);
+        const partnerInvitationTransition = url.pathname.match(/^\/api\/partner-invitations\/([0-9a-f-]{36})\/(respond|confirm|withdraw)$/i);
         if (partnerInvitationTransition && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
