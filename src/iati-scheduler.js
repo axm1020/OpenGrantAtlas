@@ -48,36 +48,7 @@ async function claimSource(client, workerId) {
       await client.query("COMMIT");
       return null;
     }
-    const quota = await client.query(
-      "SELECT count(*)::int AS calls, max(requested_at) AS last_request, min(requested_at) AS oldest_request FROM iati_ingestion_requests WHERE source_id = $1 AND requested_at >= now() - interval '7 days'",
-      [source.id]
-    );
-    const stats = quota.rows[0];
     const runId = randomUUID();
-    if (stats.calls >= source.weekly_request_limit) {
-      const resumeAt = new Date(new Date(stats.oldest_request).getTime() + 7 * 24 * 60 * 60 * 1000);
-      await client.query(
-        "UPDATE iati_ingestion_source_state SET next_run_at = $2, last_run_at = now(), updated_at = now() WHERE source_id = $1",
-        [source.id, resumeAt]
-      );
-      await client.query(
-        "INSERT INTO iati_ingestion_runs (id, source_id, status, cursor_start, finished_at, failure_code) VALUES ($1,$2,'quota_deferred',$3,now(),'IATI_WEEKLY_REQUEST_LIMIT')",
-        [runId, source.id, source.cursor_start]
-      );
-      await client.query("COMMIT");
-      return null;
-    }
-    if (stats.last_request) {
-      const availableAt = new Date(new Date(stats.last_request).getTime() + source.min_request_interval_seconds * 1000);
-      if (availableAt.getTime() > Date.now()) {
-        await client.query(
-          "UPDATE iati_ingestion_source_state SET next_run_at = $2, updated_at = now() WHERE source_id = $1",
-          [source.id, availableAt]
-        );
-        await client.query("COMMIT");
-        return null;
-      }
-    }
     await client.query(
       "UPDATE iati_ingestion_source_state SET lease_owner = $2, lease_expires_at = now() + ($3 * interval '1 second'), last_run_at = now(), updated_at = now() WHERE source_id = $1",
       [source.id, workerId, WORKER_LEASE_SECONDS]
@@ -94,11 +65,12 @@ async function claimSource(client, workerId) {
   }
 }
 
-async function recordRequest(client, source, runId, cursorStart, result, error) {
+async function recordRequest(client, source, runId, cursorStart, gatewayKeyFingerprint, result, error) {
   await client.query(
-    "INSERT INTO iati_ingestion_requests (source_id, run_id, cursor_start, page_size, http_status, duration_ms, records_returned, query_fingerprint, error_code) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-    [source.id, runId, cursorStart, source.page_size, result?.statusCode ?? error?.statusCode ?? null,
-      result?.durationMs ?? null, result?.activities?.length ?? null, hash(source.query_text), error?.code ?? null]
+    "INSERT INTO iati_ingestion_requests (source_id, run_id, requested_at, gateway_key_fingerprint, cursor_start, page_size, http_status, duration_ms, records_returned, query_fingerprint, error_code) VALUES ($1,$2,now(),$3,$4,$5,$6,$7,$8,$9,$10)",
+    [source.id, runId, gatewayKeyFingerprint, cursorStart, source.page_size,
+      result?.statusCode ?? error?.statusCode ?? null, result?.durationMs ?? null,
+      result?.activities?.length ?? null, hash(source.query_text), error?.code ?? null]
   );
 }
 
@@ -145,37 +117,63 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
   let transactionsInserted = 0;
   let complete = false;
   let deferredByQuota = false;
+  const gatewayKeyFingerprint = hash(apiKey);
+  const globalWeeklyLimit = parseInteger(process.env.IATI_WEEKLY_REQUEST_LIMIT, 100, 1, 1_000_000);
+  const globalMinIntervalSeconds = parseInteger(process.env.IATI_MIN_REQUEST_INTERVAL_SECONDS, 12, 1, 3600);
   try {
     while (pages < source.max_pages_per_run) {
-      const quota = await client.query(
-        "SELECT count(*)::int AS calls, max(requested_at) AS last_request, min(requested_at) AS oldest_request FROM iati_ingestion_requests WHERE source_id = $1 AND requested_at >= now() - interval '7 days'",
-        [source.id]
-      );
-      const stats = quota.rows[0];
-      if (stats.calls >= source.weekly_request_limit) {
-        const resumeAt = new Date(new Date(stats.oldest_request).getTime() + 7 * 24 * 60 * 60 * 1000);
-        await client.query(
-          "UPDATE iati_ingestion_source_state SET cursor_start = $2, next_run_at = $3, lease_owner = NULL, lease_expires_at = NULL, last_error_code = 'IATI_WEEKLY_REQUEST_LIMIT', updated_at = now() WHERE source_id = $1",
-          [source.id, cursor, resumeAt]
-        );
+      await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", ["iati-datastore-key:" + gatewayKeyFingerprint]);
+      let page;
+      let shouldDefer = false;
+      try {
+        const [globalQuota, sourceQuota] = await Promise.all([
+          client.query(
+            "SELECT count(*)::int AS calls, max(requested_at) AS last_request, min(requested_at) AS oldest_request FROM iati_ingestion_requests WHERE gateway_key_fingerprint = $1 AND requested_at >= now() - interval '7 days'",
+            [gatewayKeyFingerprint]
+          ),
+          client.query(
+            "SELECT count(*)::int AS calls, min(requested_at) AS oldest_request FROM iati_ingestion_requests WHERE source_id = $1 AND requested_at >= now() - interval '7 days'",
+            [source.id]
+          )
+        ]);
+        const globalStats = globalQuota.rows[0];
+        const sourceStats = sourceQuota.rows[0];
+        const quotaExceeded = globalStats.calls >= globalWeeklyLimit
+          || sourceStats.calls >= source.weekly_request_limit;
+        if (quotaExceeded) {
+          const oldest = globalStats.calls >= globalWeeklyLimit
+            ? globalStats.oldest_request
+            : sourceStats.oldest_request;
+          const resumeAt = new Date(new Date(oldest).getTime() + 7 * 24 * 60 * 60 * 1000);
+          await client.query(
+            "UPDATE iati_ingestion_source_state SET cursor_start = $2, next_run_at = $3, lease_owner = NULL, lease_expires_at = NULL, last_error_code = 'IATI_WEEKLY_REQUEST_LIMIT', updated_at = now() WHERE source_id = $1",
+            [source.id, cursor, resumeAt]
+          );
+          shouldDefer = true;
+        } else {
+          const minimumIntervalSeconds = Math.max(globalMinIntervalSeconds, source.min_request_interval_seconds);
+          if (globalStats.last_request) {
+            const waitMs = new Date(globalStats.last_request).getTime()
+              + minimumIntervalSeconds * 1000 - now();
+            if (waitMs > 0) await sleep(waitMs);
+          }
+          try {
+            page = await fetchIatiDatastorePage({
+              apiKey, query: source.query_text, start: cursor, rows: source.page_size,
+              fetchImpl, timeoutMs: REQUEST_TIMEOUT_MS, maxRetries: 0
+            });
+            await recordRequest(client, source, source.runId, cursor, gatewayKeyFingerprint, page, null);
+          } catch (error) {
+            await recordRequest(client, source, source.runId, cursor, gatewayKeyFingerprint, null, error);
+            throw error;
+          }
+        }
+      } finally {
+        await client.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", ["iati-datastore-key:" + gatewayKeyFingerprint]);
+      }
+      if (shouldDefer) {
         deferredByQuota = true;
         break;
-      }
-      if (stats.last_request) {
-        const waitMs = new Date(stats.last_request).getTime()
-          + source.min_request_interval_seconds * 1000 - now();
-        if (waitMs > 0) await sleep(waitMs);
-      }
-      let page;
-      try {
-        page = await fetchIatiDatastorePage({
-          apiKey, query: source.query_text, start: cursor, rows: source.page_size,
-          fetchImpl, timeoutMs: REQUEST_TIMEOUT_MS, maxRetries: 2
-        });
-        await recordRequest(client, source, source.runId, cursor, page, null);
-      } catch (error) {
-        await recordRequest(client, source, source.runId, cursor, null, error);
-        throw error;
       }
       pages += 1;
       seen += page.activities.length;
