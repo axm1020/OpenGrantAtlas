@@ -66,7 +66,12 @@ CREATE TABLE iati_ingestion_requests (
   source_id uuid NOT NULL REFERENCES iati_ingestion_sources(id) ON DELETE RESTRICT,
   run_id uuid NOT NULL REFERENCES iati_ingestion_runs(id) ON DELETE RESTRICT,
   requested_at timestamptz NOT NULL DEFAULT now(),
-  gateway_key_fingerprint text NOT NULL CHECK (gateway_key_fingerprint ~ '^[a-f0-9]{64}
+  gateway_key_fingerprint text NOT NULL CHECK (gateway_key_fingerprint ~ '^[a-f0-9]{64}$'),
+  cursor_start integer NOT NULL CHECK (cursor_start >= 0),
+  page_size integer NOT NULL CHECK (page_size BETWEEN 1 AND 1000),
+  query_fingerprint text NOT NULL CHECK (query_fingerprint ~ '^[a-f0-9]{64}$'),
+  error_code text
+);
 
 CREATE INDEX iati_ingestion_requests_quota_idx
   ON iati_ingestion_requests(source_id, requested_at DESC);
