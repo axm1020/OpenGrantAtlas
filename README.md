@@ -116,3 +116,8 @@ Organizations can maintain tenant-private, time-bounded delivery capacity declar
 ## Product strategy
 
 See [docs/PRODUCT_STRATEGY.md](docs/PRODUCT_STRATEGY.md) for the market boundary, differentiators, remaining release gaps, and the product thesis behind The Unfunded Opportunity Exchange.
+
+
+### Development-finance interoperability
+
+The IATI activity adapter is documented in [docs/IATI_INTEROPERABILITY.md](docs/IATI_INTEROPERABILITY.md). It preserves publisher-reported activity and transaction facts, distinguishes commitments from disbursements and expenditures, and explicitly prevents treating an activity as an open grant or proof that a need is funded. Scheduled ingestion and persistent funding-flow analytics remain future integration gates.
