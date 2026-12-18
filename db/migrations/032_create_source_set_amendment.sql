@@ -158,6 +158,12 @@ BEGIN
     RAISE EXCEPTION ''candidate_source_amendment_consent_or_invitation_required'' USING ERRCODE = ''55000'';
   END IF;
 
+  UPDATE funding_program_concept_source_amendments
+     SET status = ''superseded'', updated_at = now()
+   WHERE candidate_owner_organization_id = target_owner_organization_id
+     AND concept_id = target_concept_id AND status = ''pending''
+     AND base_version <> candidate.version;
+
   INSERT INTO funding_program_concept_source_amendments
     (candidate_owner_organization_id, concept_id, base_version, base_snapshot_sha256,
      proposed_source_need_ids, proposed_source_organization_ids, title_snapshot,
