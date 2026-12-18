@@ -1444,6 +1444,16 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "NEED_CONSORTIUM_INVITATION_EXPIRED") return send(res, 409, { error: "consortium_invitation_expired", requestId });
     if (error.code === "NEED_CONSORTIUM_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "CANDIDATE_REVISION_NOT_FOUND") return send(res, 404, { error: "candidate_not_found", requestId });
+    if (error.code === "CANDIDATE_SOURCE_AMENDMENT_NOT_FOUND" || error.code === "CANDIDATE_SOURCE_AMENDMENT_BASE_NOT_FOUND"
+      || (error.code === "P0002" && error.message?.includes("candidate_source_amendment_not_found"))) return send(res, 404, { error: "candidate_source_amendment_not_found", requestId });
+    if (error.code === "CANDIDATE_SOURCE_AMENDMENT_IDEMPOTENCY_KEY_REUSED"
+      || (error.code === "23505" && error.message?.includes("candidate_source_amendment_idempotency_key_reused"))) return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "40001" && error.message?.includes("candidate_source_amendment_stale_base_version")) return send(res, 409, { error: "candidate_source_amendment_stale_base_version", requestId });
+    if (error.code === "23505" && error.message?.includes("funding_program_concept_source_amendments_one_pending_idx")) return send(res, 409, { error: "candidate_source_amendment_already_pending", requestId });
+    if (error.code === "55000" && /candidate_source_amendment_(?:base_snapshot_mismatch|requires_submitted_verified_needs|consent_or_invitation_required|consent_or_evidence_no_longer_active|not_pending|has_no_active_approval|already_approved_by_originator|approval_must_be_revoked|originator_integrity_failure)/.test(error.message || "")) return send(res, 409, { error: "candidate_source_amendment_state_conflict", requestId });
+    if (error.code === "42501" && error.message?.includes("organization_is_not_a_proposed_source_originator")) return send(res, 403, { error: "organization_is_not_a_proposed_source_originator", requestId });
+    if (error.code === "22023" && error.message?.includes("candidate_source_amendment_no_source_change")) return send(res, 422, { error: "candidate_source_amendment_requires_source_change", requestId });
+
     if (error.code === "40001" && error.message?.includes("candidate_revision_stale_expected_version")) return send(res, 409, { error: "candidate_revision_stale_expected_version", requestId });
     if (error.code === "23505" && error.message?.includes("candidate_revision_idempotency_key_reused")) return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "55000" && error.message?.includes("candidate_revision_lifecycle_not_editable")) return send(res, 409, { error: "candidate_revision_lifecycle_not_editable", requestId });
