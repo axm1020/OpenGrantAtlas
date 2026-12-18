@@ -1377,7 +1377,7 @@ test("partner conflict disclosures are idempotent, admin-only, tenant-private, a
     disposition: "declared",
     validUntil: null
   };
-  const created = await store.createPartnerConflictDisclosure("user-one", orgOne, input, key, "req-conflict-declare");
+  const created = await store.createPartnerConflictDisclosure("user-one", orgOne, input, key, "123e4567-e89b-42d3-a456-426614174060");
   assert.equal(created.replayed, false);
   const replay = await store.createPartnerConflictDisclosure("user-one", orgOne, input, key, "req-conflict-replay");
   assert.equal(replay.id, created.id);
