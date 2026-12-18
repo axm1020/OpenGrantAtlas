@@ -131,7 +131,7 @@ async function runClaimedSource(client, source, { apiKey, gatewayKeyId, fetchImp
   let transactionsInserted = 0;
   let complete = false;
   let deferredByQuota = false;
-  const gatewayKeyId = requiredGatewayKeyId();
+  if (!gatewayKeyId) throw new TypeError("IATI_GATEWAY_KEY_ID is required");
   const globalDailyLimit = parseInteger(process.env.IATI_DAILY_REQUEST_LIMIT, 500, 1, 1_000_000);
   const globalMinIntervalMs = parseInteger(process.env.IATI_MIN_REQUEST_INTERVAL_MS, 1000, 200, 3600000);
   try {
