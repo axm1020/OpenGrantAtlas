@@ -141,4 +141,4 @@ GRANT SELECT ON need_sharing_consent_current, need_consortium_invitation_current
   TO opengrant_concept_governor;
 GRANT UPDATE (source_need_ids, version, lifecycle_state, updated_at)
   ON funding_program_concepts TO opengrant_concept_governor;
-GRANT DELETE ON funding_program_concept_originators TO opengrant_concept_governor;
+GRANT INSERT, DELETE ON funding_program_concept_originators TO opengrant_concept_governor;
