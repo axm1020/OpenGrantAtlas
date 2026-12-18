@@ -9,7 +9,7 @@ CREATE TABLE opportunity_partner_invitations (
   candidate_snapshot_sha256 text NOT NULL CHECK (candidate_snapshot_sha256 ~ '^[a-f0-9]{64}$'),
   partner_organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
   partner_profile_fingerprint text NOT NULL CHECK (partner_profile_fingerprint ~ '^[a-f0-9]{64}$'),
-  partner_profile_updated_at timestamptz NOT NULL,
+  partner_profile_updated_at text NOT NULL CHECK (length(partner_profile_updated_at) BETWEEN 20 AND 64),
   scope_snapshot jsonb NOT NULL CHECK (
     jsonb_typeof(scope_snapshot) = 'object' AND octet_length(scope_snapshot::text) <= 20000
   ),
@@ -96,7 +96,7 @@ CREATE POLICY opportunity_partner_invitations_owner_insert
       SELECT 1 FROM partner_directory_public p
        WHERE p.organization_id = partner_organization_id
          AND p.verification_status = 'verified'
-         AND p.updated_at = partner_profile_updated_at
+         AND p.updated_at::text = partner_profile_updated_at
     )
     AND due_diligence_snapshot->>'conflictReview' IN ('no_known_conflict', 'mitigated')
     AND (due_diligence_snapshot->>'conflictReview' <> 'mitigated'
@@ -187,7 +187,7 @@ BEGIN
       IF NOT EXISTS (SELECT 1 FROM partner_directory_public p
         WHERE p.organization_id = invitation.partner_organization_id
           AND p.verification_status = ''verified''
-          AND p.updated_at = invitation.partner_profile_updated_at) THEN
+          AND p.updated_at::text = invitation.partner_profile_updated_at) THEN
         RAISE EXCEPTION ''partner_invitation_partner_profile_stale'' USING ERRCODE = ''55000'';
       END IF;
       SELECT lifecycle_state, version INTO candidate_state, candidate_version
