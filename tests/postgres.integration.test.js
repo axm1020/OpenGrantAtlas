@@ -1686,8 +1686,41 @@ test("opportunity candidates require version-bound approval from every verified 
   const confirmedInvitations = await store.listOpportunityPartnerInvitations("user-one", orgOne);
   assert.equal(confirmedInvitations.data.find(item => item.id === partnerInvitation.id).status, "confirmed");
 
-  const pendingRevalidationInvitation = await store.createOpportunityPartnerInvitation(
+  let pendingRevalidationInvitation = await store.createOpportunityPartnerInvitation(
     "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174724"
+  );
+  const changedPartnerProfile = await store.upsertPartnerProfile("user-two-admin", orgTwo, {
+    publicName: "Originator Two Delivery Cooperative",
+    legalName: "Originator Two Delivery Cooperative Ltd",
+    websiteUrl: "https://originator-two.example.org",
+    sectors: ["water"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "community delivery", "field maintenance"],
+    networkVisibility: "discoverable",
+    evidence: [{
+      title: "Updated official delivery capability statement",
+      sourceUrl: "https://originator-two.example.org/capabilities",
+      contentHash: createHash("sha256").update("originator-two-partner-profile-v2").digest("hex"),
+      sourceType: "official"
+    }]
+  });
+  assert.equal(changedPartnerProfile.verification_status, "pending_review");
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, pendingRevalidationInvitation.id, "accepted",
+      { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+      "123e4567-e89b-42d3-a456-426614174730"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_partner_profile_stale")
+  );
+  await store.transitionOpportunityPartnerInvitation(
+    "user-one", orgOne, pendingRevalidationInvitation.id, "withdrawn",
+    { reason: "Partner profile changed and requires a fresh invitation snapshot." },
+    "123e4567-e89b-42d3-a456-426614174731"
+  );
+  await admin.query("UPDATE partner_profiles SET verification_status = 'verified' WHERE organization_id = $1", [orgTwo]);
+  pendingRevalidationInvitation = await store.createOpportunityPartnerInvitation(
+    "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174732"
   );
   await store.revokeNeedSharingConsent(
     "user-two-admin", orgTwo, partnerNeed.id, "consortium",
