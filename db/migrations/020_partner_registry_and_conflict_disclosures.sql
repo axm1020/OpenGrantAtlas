@@ -197,6 +197,16 @@ ALTER TABLE partner_profile_verification_events FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY partner_profile_verification_reviewer_read ON partner_profile_verification_events
   FOR SELECT USING (pg_has_role(current_user, 'opengrant_reviewer', 'member'));
+CREATE POLICY partner_profile_verification_tenant_admin_read ON partner_profile_verification_events
+  FOR SELECT USING (
+    organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    AND EXISTS (
+      SELECT 1 FROM organization_memberships membership
+       WHERE membership.organization_id = partner_profile_verification_events.organization_id
+         AND membership.principal_id = current_setting('app.principal_id', true)
+         AND membership.role IN ('owner', 'admin')
+    )
+  );
 CREATE POLICY partner_profile_verification_reviewer_insert ON partner_profile_verification_events
   FOR INSERT WITH CHECK (
     pg_has_role(current_user, 'opengrant_reviewer', 'member')
