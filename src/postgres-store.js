@@ -2847,6 +2847,49 @@ export class PostgresStore {
     });
   }
 
+  async listCoalitionExecutionMilestones(principalId, organizationId, workspaceId) {
+    assertUuid(workspaceId, "coalition execution workspace");
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT m.*,
+                latest.action AS latest_action, latest.note AS latest_note,
+                latest.created_at AS latest_event_at
+           FROM coalition_execution_milestones m
+           LEFT JOIN LATERAL (
+             SELECT action, note, created_at FROM coalition_execution_milestone_events
+              WHERE milestone_id = m.id ORDER BY created_at DESC, id DESC LIMIT 1
+           ) latest ON true
+          WHERE m.workspace_id = $1
+          ORDER BY m.milestone_number ASC`,
+        [workspaceId]
+      );
+      return { data: result.rows };
+    });
+  }
+
+  async listCoalitionExecutionEvidence(principalId, organizationId, workspaceId) {
+    assertUuid(workspaceId, "coalition execution workspace");
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT e.*,
+                latest.decision AS latest_review_decision,
+                latest.note AS latest_review_note,
+                latest.created_at AS latest_reviewed_at,
+                latest.reviewer_organization_id
+           FROM coalition_execution_evidence e
+           LEFT JOIN LATERAL (
+             SELECT decision, note, created_at, reviewer_organization_id
+               FROM coalition_execution_evidence_review_events
+              WHERE evidence_id = e.id ORDER BY created_at DESC, id DESC LIMIT 1
+           ) latest ON true
+          WHERE e.workspace_id = $1
+          ORDER BY e.created_at ASC, e.id ASC`,
+        [workspaceId]
+      );
+      return { data: result.rows };
+    });
+  }
+
   async createCoalitionExecutionMilestone(principalId, organizationId, workspaceId, input, idempotencyKey, requestId = null) {
     assertUuid(workspaceId, "coalition execution workspace");
     assertUuid(idempotencyKey, "idempotency key");
