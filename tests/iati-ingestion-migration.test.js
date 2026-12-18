@@ -28,6 +28,7 @@ test("scheduled IATI ingestion uses durable quota controls and immutable publish
   assert.match(sql, /iati_ingestion_request_results_immutable/);
   assert.match(sql, /min_request_interval_ms integer NOT NULL DEFAULT 1000/);
   assert.match(sql, /page_size integer NOT NULL DEFAULT 250 CHECK \(page_size BETWEEN 1 AND 1000\)/);
+  assert.match(sql, /END\n\$\$;/);
   assert.match(sql, /CREATE ROLE opengrant_ingestion_worker NOLOGIN;/);
   assert.match(sql, /CREATE ROLE opengrant_ingestion_admin NOLOGIN;/);
   assert.match(sql, /GRANT USAGE ON SCHEMA public TO opengrant_ingestion_worker, opengrant_ingestion_admin/);
