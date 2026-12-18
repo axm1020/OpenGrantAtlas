@@ -23,8 +23,8 @@ IATI_INGESTION_ADMIN_DATABASE_URL='postgresql://...' npm run iati:source -- \
   --page-size=250 \
   --max-pages=10 \
   --interval-seconds=86400 \
-  --min-request-interval-seconds=12 \
-  --daily-request-limit=100 \
+  --min-request-interval-seconds=1 \
+  --daily-request-limit=500 \
   --active=true
 ```
 
@@ -46,7 +46,7 @@ IATI_INGESTION_DATABASE_URL='postgresql://...' \
 IATI_DATASTORE_API_KEY='...' npm run iati:scheduler
 ```
 
-The scheduler checks for due sources every 15 seconds. Each source is protected by a database lease. API calls are spaced by the configured minimum interval and constrained by the rolling 24-hour request budget. The default 1-second interval and 500-call daily limit match the IATI Exploratory subscription quota (1 call/second, 500 calls/day). A Full Access subscription can be configured with a higher weekly budget after approval.
+The scheduler checks for due sources every 15 seconds. Each source is protected by a database lease. API calls are spaced by the configured minimum interval and constrained by the rolling 24-hour request budget. The default 1-second interval and 500-call daily limit match the IATI Exploratory subscription quota (1 call/second, 500 calls/day). A Full Access subscription can be configured with a higher daily quota after approval.
 
 ## Data model and operations
 
