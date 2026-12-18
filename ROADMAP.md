@@ -92,3 +92,15 @@ Do not market a roadmap item as shipped until code, automated tests, operational
 
 
 - Curator evidence inspection endpoint for retrieving the exact immutable source snapshot associated with a review event.
+
+
+## Partner network and trust governance
+
+- [x] Persist tenant-owned partner profiles with bounded capability, sector, geography, and evidence metadata.
+- [x] Default profiles to private visibility; require explicit owner/admin opt-in for network discovery.
+- [x] Restrict discovery to verified, discoverable profiles and reset verification after material profile/evidence changes.
+- [x] Expose authenticated profile read/update and bounded partner discovery APIs with OpenAPI contract.
+- [x] Persist tenant-private append-only conflict-of-interest disclosures with idempotency, audit events, and least-privilege database grants.
+- [ ] Implement independent partner evidence verification and revocation workflow with reviewer identity, evidence snapshot history, and reasoned decisions.
+- [ ] Add partner invitation workflow that binds a specific candidate opportunity, scope, due diligence, and partner consent.
+- [ ] Add availability declarations, expiry, capacity windows, and explicit engagement acceptance; never infer them from profile metadata.
