@@ -96,6 +96,10 @@ test("opportunity candidate revisions and originator approvals are immutable and
   assert.match(sql, /originator_admin_approval_required/);
   assert.match(sql, /organization_is_not_a_candidate_originator/);
   assert.match(sql, /candidate_revision_snapshot_mismatch/);
+  assert.match(sql, /candidate_source_consent_or_evidence_no_longer_active/);
+  assert.match(sql, /source_access_valid boolean/);
+  assert.match(sql, /candidate_owner_access_required/);
+  assert.match(sql, /target_action = ''approved'' AND EXISTS/);
   assert.match(sql, /BYPASSRLS/);
   assert.match(sql, /REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor/);
   assert.match(sql, /ALTER TABLE funding_program_concept_approval_events FORCE ROW LEVEL SECURITY/);
