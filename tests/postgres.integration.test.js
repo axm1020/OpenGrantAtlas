@@ -1355,9 +1355,9 @@ test("partner profiles are private by default, discoverable only after verificat
   );
   const history = await listPartnerProfileVerificationHistory(reviewerPool, orgOne);
   assert.equal(history.data.length, 2);
-  assert.equal(history.data[1].decision, "revoked");
-  assert.equal(history.data[1].profile_snapshot.public_name, "Verified Water Systems");
-  assert.equal(history.data[1].profile_snapshot.evidence[0].contentHash, evidence[0].contentHash);
+  assert.equal(history.data[0].decision, "revoked");
+  assert.equal(history.data[0].profile_snapshot.public_name, "Verified Water Systems");
+  assert.equal(history.data[0].profile_snapshot.evidence[0].contentHash, evidence[0].contentHash);
   const tenantHistory = await store.listPartnerProfileVerificationHistory("user-one", orgOne);
   assert.equal(tenantHistory[0].decision, "revoked");
   assert.equal(tenantHistory[0].note.includes("no longer current"), true);
