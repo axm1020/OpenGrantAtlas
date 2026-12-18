@@ -37,6 +37,7 @@ function opportunityRow(overrides = {}) {
 test("catalogue repository preserves the public opportunity mapping and filters", async () => {
   const calls = [];
   const pool = {
+    async connect() { return { query: async () => ({ rows: [] }), release() {} }; },
     async query(sql, values) {
       calls.push({ sql, values });
       if (sql.includes("SELECT count(*)")) return { rows: [{ count: 1 }] };
@@ -91,7 +92,7 @@ test("catalogue repository preserves the public opportunity mapping and filters"
 });
 
 test("catalogue repository rejects inverted deadline ranges", async () => {
-  const store = new PostgresStore({ query: async () => ({ rows: [] }) });
+  const store = new PostgresStore({ connect: async () => ({ query: async () => ({ rows: [] }), release() {} }), query: async () => ({ rows: [] }) });
   await assert.rejects(
     store.listOpportunities({ deadlineFrom: "2027-02-01", deadlineTo: "2027-01-01" }),
     /deadlineFrom must not be after deadlineTo/
@@ -100,7 +101,7 @@ test("catalogue repository rejects inverted deadline ranges", async () => {
 
 test("catalogue repository keeps the 5,000-record matching safety cap", async () => {
   const rows = Array.from({ length: 5001 }, (_, index) => opportunityRow({ id: String(index) }));
-  const store = new PostgresStore({ query: async () => ({ rows }) });
+  const store = new PostgresStore({ connect: async () => ({ query: async () => ({ rows: [] }), release() {} }), query: async () => ({ rows }) });
   await assert.rejects(
     store.listAllOpportunities(),
     error => error.code === "CATALOGUE_CAPACITY_EXCEEDED"
@@ -110,6 +111,7 @@ test("catalogue repository keeps the 5,000-record matching safety cap", async ()
 test("catalogue repository supports lookup by internal or external opportunity ID", async () => {
   let query;
   const store = new PostgresStore({
+    async connect() { return { query: async () => ({ rows: [] }), release() {} }; },
     async query(sql, values) {
       query = { sql, values };
       return { rows: [opportunityRow()] };
