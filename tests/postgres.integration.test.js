@@ -1733,8 +1733,10 @@ test("opportunity candidates require version-bound approval from every verified 
   assert.equal(initialScopeProposal.latest_action, "submitted");
   const scopeInbox = await store.listOpportunityPartnerScopeProposals("user-two-admin", orgTwo, partnerInvitation.id);
   assert.equal(scopeInbox.data.length, 1);
-  const restrictedScopeInbox = await store.listOpportunityPartnerScopeProposals("user-two", orgTwo, partnerInvitation.id);
-  assert.equal(restrictedScopeInbox.data.length, 0);
+  await assert.rejects(
+    () => store.listOpportunityPartnerScopeProposals("user-two", orgTwo, partnerInvitation.id),
+    error => error.code === "OPPORTUNITY_PARTNER_INVITATION_NOT_FOUND"
+  );
   const scopeCounter = await store.transitionOpportunityPartnerScopeProposal(
     "user-two-admin", orgTwo, initialScopeProposal.id, "countered",
     { reason: "We require a longer operator handover and a clearer maintenance service-level commitment." },
