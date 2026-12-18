@@ -870,15 +870,6 @@ export class PostgresStore {
            website_url = EXCLUDED.website_url, sectors = EXCLUDED.sectors,
            geographies = EXCLUDED.geographies, capabilities = EXCLUDED.capabilities,
            network_visibility = EXCLUDED.network_visibility, evidence = EXCLUDED.evidence,
-           verification_status = CASE
-             WHEN partner_profiles.public_name IS DISTINCT FROM EXCLUDED.public_name
-               OR partner_profiles.legal_name IS DISTINCT FROM EXCLUDED.legal_name
-               OR partner_profiles.website_url IS DISTINCT FROM EXCLUDED.website_url
-               OR partner_profiles.sectors IS DISTINCT FROM EXCLUDED.sectors
-               OR partner_profiles.geographies IS DISTINCT FROM EXCLUDED.geographies
-               OR partner_profiles.capabilities IS DISTINCT FROM EXCLUDED.capabilities
-               OR partner_profiles.evidence IS DISTINCT FROM EXCLUDED.evidence
-             THEN 'pending_review' ELSE partner_profiles.verification_status END,
            updated_by = EXCLUDED.updated_by, updated_at = now()
          RETURNING organization_id, public_name, legal_name, website_url, sectors,
                    geographies, capabilities, network_visibility, verification_status,
