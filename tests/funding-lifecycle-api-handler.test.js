@@ -36,7 +36,7 @@ test("engagement transitions map action and pass bounded payload", async () => {
   context.body = { note: "Reviewed the supporting information", details: { dueDiligence: "requested" } };
   const res = response();
   await handleFundingLifecycle({ ...context, req: post(), res,
-    url: new URL(\`http://local/api/funder-engagements/\${id}/request-due-diligence\`), postgresStore: store });
+    url: new URL(`http://local/api/funder-engagements/${id}/request-due-diligence`), postgresStore: store });
   assert.equal(context.bodyLimit, 16384); assert.equal(res.status, 201);
   assert.equal(store.args[3], "due_diligence_requested");
 });
@@ -60,17 +60,17 @@ test("commitment transitions and disbursement schedules preserve tenant and idem
   context.body = { agreementReference: "AG-1" };
   let res = response();
   await handleFundingLifecycle({ ...context, req: post(), res,
-    url: new URL(\`http://local/api/funding-commitments/\${id}/confirm-agreement\`), postgresStore: store });
+    url: new URL(`http://local/api/funding-commitments/${id}/confirm-agreement`), postgresStore: store });
   assert.equal(res.status, 201);
   context.body = { installmentNumber: 1, amount: 5000, currency: "EUR", scheduledDate: "2027-01-15" };
   res = response();
   await handleFundingLifecycle({ ...context, req: post(), res,
-    url: new URL(\`http://local/api/funding-commitments/\${id}/disbursements\`), postgresStore: store });
+    url: new URL(`http://local/api/funding-commitments/${id}/disbursements`), postgresStore: store });
   assert.equal(res.status, 201);
   context.body = { paymentReference: "provider-ref-1" };
   res = response();
   await handleFundingLifecycle({ ...context, req: post(), res,
-    url: new URL(\`http://local/api/funding-disbursements/\${secondId}/paid\`), postgresStore: store });
+    url: new URL(`http://local/api/funding-disbursements/${secondId}/paid`), postgresStore: store });
   assert.equal(res.status, 201);
   assert.equal(calls[0][1], "funder-user"); assert.equal(calls[0][2], "tenant-funder");
   assert.equal(calls[0][4], "agreement_confirmed");
@@ -85,6 +85,6 @@ test("invalid requests and unrelated routes fail safely or fall through", async 
   assert.equal(res.status, 415);
   for (const [method, path] of [["PATCH", "/api/funder-engagements"], ["GET", "/api/other"]]) {
     assert.equal(await handleFundingLifecycle({ ...context, req: { method, headers: {} }, res: response(),
-      url: new URL(\`http://local\${path}\`), postgresStore: {} }), false);
+      url: new URL(`http://local${path}`), postgresStore: {} }), false);
   }
 });
