@@ -79,26 +79,26 @@ test("fails closed on missing keys and invalid or flat responses", async () => {
   await assert.rejects(() => runIatiSyncOnce({ client: { query: async () => ({ rows: [] }) }, apiKey: "" }), /IATI_DATASTORE_API_KEY/);
 });
 
-test("validates the fingerprint pepper before claiming a source", async () => {
-  const originalPepper = process.env.IATI_FINGERPRINT_PEPPER;
+test("validates the stable gateway quota identity before claiming a source", async () => {
+  const originalPepper = process.env.IATI_GATEWAY_KEY_ID;
   let claims = 0;
   const client = { query: async () => { claims += 1; return { rows: [] }; } };
   try {
-    delete process.env.IATI_FINGERPRINT_PEPPER;
+    delete process.env.IATI_GATEWAY_KEY_ID;
     await assert.rejects(
       () => runIatiSyncOnce({ client, apiKey: "test-subscription-key" }),
-      /IATI_FINGERPRINT_PEPPER_required/
+      /IATI_GATEWAY_KEY_ID_required/
     );
     assert.equal(claims, 0);
 
-    process.env.IATI_FINGERPRINT_PEPPER = "too-short";
+    process.env.IATI_GATEWAY_KEY_ID = "invalid key id";
     await assert.rejects(
       () => runIatiSyncOnce({ client, apiKey: "test-subscription-key" }),
-      /IATI_FINGERPRINT_PEPPER_MUST_BE_AT_LEAST_32_BYTES/
+      /IATI_GATEWAY_KEY_ID_INVALID/
     );
     assert.equal(claims, 0);
   } finally {
-    if (originalPepper === undefined) delete process.env.IATI_FINGERPRINT_PEPPER;
-    else process.env.IATI_FINGERPRINT_PEPPER = originalPepper;
+    if (originalPepper === undefined) delete process.env.IATI_GATEWAY_KEY_ID;
+    else process.env.IATI_GATEWAY_KEY_ID = originalPepper;
   }
 });
