@@ -66,3 +66,15 @@ test("partner verification ledger is curator-only and immutable", async () => {
   assert.match(grants, /GRANT SELECT, INSERT ON partner_profile_verification_events TO opengrant_reviewer/);
   assert.doesNotMatch(grants, /GRANT UPDATE[^;]*partner_profile_verification_events/);
 });
+
+test("partner capacity migration enforces append-only tenant-private declarations", async () => {
+  const sql = await readFile(resolve("db/migrations/021_partner_capacity_governance.sql"), "utf8");
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE partner_capacity_events/);
+  assert.match(sql, /partner_capacity_event_guard/);
+  assert.match(sql, /partner_capacity_events_are_append_only/);
+  assert.match(sql, /partner_capacity_tenant_read/);
+  assert.match(sql, /partner_capacity_tenant_insert/);
+  assert.match(sql, /window_end <= window_start \+ interval '366 days'/);
+  assert.match(grants, /GRANT SELECT, INSERT ON partner_capacity_events TO opengrant_runtime/);
+});
