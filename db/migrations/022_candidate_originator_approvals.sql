@@ -234,8 +234,8 @@ BEGIN
   END IF;
   IF EXISTS (
     SELECT 1
-      FROM unnest(revision.source_need_ids) source_need_id
-      LEFT JOIN unfunded_needs n ON n.id = source_need_id
+      FROM unnest(revision.source_need_ids) AS source_need(source_need_id)
+      LEFT JOIN unfunded_needs n ON n.id = source_need.source_need_id
      WHERE n.id IS NULL OR n.status <> ''submitted''
         OR NOT EXISTS (
           SELECT 1 FROM need_evidence e
@@ -366,11 +366,15 @@ BEGIN
       FROM originators o LEFT JOIN latest l
         ON l.organization_id = o.originator_organization_id
   ), source_access AS (
-    SELECT NOT EXISTS (
+    SELECT EXISTS (
+      SELECT 1 FROM funding_program_concept_revisions r
+       WHERE r.organization_id = target_owner_organization_id
+         AND r.concept_id = target_concept_id AND r.version = target_version
+    ) AND NOT EXISTS (
       SELECT 1
         FROM funding_program_concept_revisions r
-        CROSS JOIN LATERAL unnest(r.source_need_ids) source_need_id
-        LEFT JOIN unfunded_needs n ON n.id = source_need_id
+        CROSS JOIN LATERAL unnest(r.source_need_ids) AS source_need(source_need_id)
+        LEFT JOIN unfunded_needs n ON n.id = source_need.source_need_id
        WHERE r.organization_id = target_owner_organization_id
          AND r.concept_id = target_concept_id AND r.version = target_version
          AND (
