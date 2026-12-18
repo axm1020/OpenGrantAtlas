@@ -61,17 +61,11 @@ Funding transparency remains incomplete. A December 2026 transparency review rep
 The current implementation has partner ranking, opportunity-formation logic, tenant-owned partner profiles, curator verification, conflict declarations, and private time-bounded capacity declarations. It does **not** yet constitute the complete exchange.
 
 Release-critical gaps:
-1. Candidate persistence, immutable initial revisions, unanimous revision-bound approvals, and versioned title/concept supersession are implemented. Source-need membership changes still require a separately governed amendment.
-2. Candidate-bound verified partner invitations and bilateral, append-only scope negotiation with immutable counter-proposals and conflict-declared acceptance are implemented.
-3. Accepted scope can be converted to a dual-party approved agreement. The agreement then creates an immutable execution workspace with milestones, counterparty evidence review, and evidence-linked outcome reporting. Financial commitments/disbursements and independent impact verification remain separate delivery gates. Versioned title/concept supersession is now implemented with stale-write protection and renewed originator approval; governed source-need/originator-set amendments remain open.
-2. Record approval from every originating organization before external partner engagement.
-3. Build candidate-bound partner invitations with scope, due diligence, accept/decline, revoke, and expiry.
-4. Create a consent-aware, privacy-minimized cross-tenant capacity projection.
-5. Add funder interest and commitment lifecycle without conflating interest with funding.
-6. Add delivery milestones, evidence, outcomes, and impact reporting.
-7. Build reliable source coverage, refresh, change detection, provenance, and taxonomy governance.
-8. Complete production identity/database configuration, threat modeling, independent security review, load tests, and disaster-recovery exercises.
-9. Add tenant export/retention workflows, usage metering, billing, and organization administration before commercial launch.
+1. Governed amendments to the source-need and originator set when a candidate changes who it represents.
+2. Independent impact verification, evaluator independence, and stronger outcome methodology/attribution controls.
+3. Scheduled global source ingestion, change detection, taxonomy governance, and funding-flow analytics.
+4. Production identity and key management, threat modeling, independent security review, load/chaos testing, and disaster-recovery exercises.
+5. Tenant export/retention workflows, usage metering, billing, and organization administration before commercial launch.
 
 ## 5. Competitive product principle
 
@@ -82,11 +76,20 @@ A candidate is not a project; a match is not consent; a partner profile is not c
 
 ## Opportunity candidate governance
 
-The candidate workspace now persists an immutable first revision for each candidate assembled from accessible, independently evidence-verified needs. It records the originating organizations and requires an owner/admin decision from every originator against the exact revision SHA-256. Approval and revocation are append-only; readiness is revoked when any originator withdraws approval or source-sharing consent expires, is revoked, or loses verified evidence. The candidate is marked approved only when every originator has an active approval for the same version and snapshot.
+Verified needs can be combined into a persistent candidate with an immutable revision and an explicit set of originating organizations. Every originator must approve the exact revision hash before external partner engagement. Revision edits use expected-version concurrency, create a new immutable snapshot, and reset lifecycle state to awaiting consent so all originators must approve again. The first revision workflow keeps the source-need and originator set fixed; changing that set requires a separately governed amendment.
 
-This is an approval gate, not partner outreach: candidate-bound partner invitations, scope negotiation, due diligence, bilateral acceptance, and expiry/withdrawal remain separate implementation gates. Revision editing and re-approval after material changes are also pending.
+## Candidate-bound partner engagement and negotiation
 
+Partner invitations are bound to the exact approved candidate revision, partner profile fingerprint, scope snapshot, due-diligence snapshot, and expiry. The partner explicitly accepts or declines and declares conflict status; the candidate owner separately confirms. After confirmation, either party may submit an immutable scope proposal. Counter-proposals alternate between parties, and the final accepted proposal is the only one eligible to become an agreement.
 
-## Candidate-to-partner engagement gate
+## Coalition execution and evidence-backed outcomes
 
-Candidate-originator approval now leads into a controlled invitation workflow rather than automatic outreach. A lead organization can invite only a verified, discoverable partner against the exact approved candidate revision. The invitation freezes scope and due-diligence snapshots, binds the partner profile revision, and expires. The partner must explicitly accept or decline and attest to conflict status; the candidate owner must separately confirm acceptance. Acceptance revalidates originator approvals, source consent/evidence, and partner verification. This creates a recorded bilateral engagement decision, but does not yet reserve capacity, negotiate amendments, send external messages, or start delivery tracking.
+A final accepted scope becomes an immutable agreement. The originator and partner must separately approve it before the execution workspace is created. The workspace contains assigned milestones, lifecycle events, HTTPS evidence references with SHA-256 hashes, counterparty evidence review, and outcome reports linked to accepted evidence. Reported outcomes are not labelled independently verified and are not presented as causal impact.
+
+## Funder interest, commitments, and disbursement evidence
+
+Funder interest is a non-binding event tied to a specific approved candidate revision. Due diligence, indicative terms, proposed amounts, recipient acceptance, executed agreements, scheduled installments, paid events, and reversals are recorded as separate lifecycle facts. A commitment is treated as executed only after the recipient accepts the proposal and both parties confirm the same agreement evidence hash. Installments are constrained by the executed commitment amount and currency. Paid status requires a transfer reference and immutable HTTPS evidence hash. OpenGrantAtlas records the evidence and audit trail; it does not initiate bank transfers or create legal signatures.
+
+## Product boundary and remaining proof
+
+The product now connects the path from independently evidenced unmet need through candidate approval, partner negotiation, governed execution, funder commitment, and disbursement evidence. The remaining gates are source-set amendments, independent impact verification, scheduled global ingestion, commercial administration, and production security/recovery assurance. These gates must be implemented and verified before describing the platform as production-complete.

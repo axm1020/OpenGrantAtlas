@@ -413,7 +413,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations|revisions|scope-proposals)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw|scope-proposals)$/i.test(url.pathname) || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/scope-agreement$/i.test(url.pathname) || /^\/api\/scope-agreements\/[0-9a-f-]{36}\/(?:approve-originator|approve-partner|revoke)$/i.test(url.pathname) || url.pathname === "/api/coalition-execution-workspaces" || /^\/api\/coalition-execution-workspaces\/[0-9a-f-]{36}\/(?:milestones|evidence|outcomes)$/i.test(url.pathname) || /^\/api\/coalition-execution-milestones\/[0-9a-f-]{36}\/(?:start|block|submit|accept|reject|reopen|cancel)$/i.test(url.pathname) || /^\/api\/coalition-execution-evidence\/[0-9a-f-]{36}\/review$/i.test(url.pathname) || /^\/api\/partner-scope-proposals\/[0-9a-f-]{36}\/(?:counter|accept|decline|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations|revisions|scope-proposals)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw|scope-proposals)$/i.test(url.pathname) || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/scope-agreement$/i.test(url.pathname) || /^\/api\/scope-agreements\/[0-9a-f-]{36}\/(?:approve-originator|approve-partner|revoke)$/i.test(url.pathname) || url.pathname === "/api/funder-engagements" || /^\/api\/funder-engagements\/[0-9a-f-]{36}\/(?:withdraw-interest|request-due-diligence|submit-due-diligence|issue-indicative-terms|close)$/i.test(url.pathname) || url.pathname === "/api/funding-commitments" || /^\/api\/funding-commitments\/[0-9a-f-]{36}\/(?:accept|confirm-agreement|cancel|disbursements)$/i.test(url.pathname) || /^\/api\/funding-disbursements\/[0-9a-f-]{36}\/(?:paid|reverse|cancel)$/i.test(url.pathname) || url.pathname === "/api/coalition-execution-workspaces" || /^\/api\/coalition-execution-workspaces\/[0-9a-f-]{36}\/(?:milestones|evidence|outcomes)$/i.test(url.pathname) || /^\/api\/coalition-execution-milestones\/[0-9a-f-]{36}\/(?:start|block|submit|accept|reject|reopen|cancel)$/i.test(url.pathname) || /^\/api\/coalition-execution-evidence\/[0-9a-f-]{36}\/review$/i.test(url.pathname) || /^\/api\/partner-scope-proposals\/[0-9a-f-]{36}\/(?:counter|accept|decline|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
@@ -815,6 +815,113 @@ const server = http.createServer(async (req, res) => {
             principal.subject, organizationId, scopeAgreementTransition[1], action,
             { reason: body.reason }, idempotencyKey, requestId
           );
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        if (url.pathname === "/api/funder-engagements" && req.method === "GET") {
+          const page = await postgresStore.listFunderEngagements(principal.subject, organizationId, {
+            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+          });
+          return send(res, 200, { ...page, requestId });
+        }
+        if (url.pathname === "/api/funder-engagements" && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 4_096);
+          const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || !uuid.test(body.candidateOwnerOrganizationId || "") || !uuid.test(body.candidateId || "")
+            || !Number.isSafeInteger(body.candidateVersion) || body.candidateVersion < 1
+            || typeof body.candidateSnapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(body.candidateSnapshotSha256)) {
+            return send(res, 422, { error: "invalid_funder_engagement", requestId });
+          }
+          const data = await postgresStore.createFunderEngagement(principal.subject, organizationId, body, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const funderEngagementTransition = url.pathname.match(/^\/api\/funder-engagements\/([0-9a-f-]{36})\/(withdraw-interest|request-due-diligence|submit-due-diligence|issue-indicative-terms|close)$/i);
+        if (funderEngagementTransition && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 16_384);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || (body.note !== undefined && (typeof body.note !== "string" || body.note.trim().length < 3 || body.note.length > 2_000))
+            || (body.details !== undefined && (!body.details || typeof body.details !== "object" || Array.isArray(body.details)))) {
+            return send(res, 422, { error: "invalid_funder_engagement_transition", requestId });
+          }
+          const action = ({
+            "withdraw-interest": "interest_withdrawn",
+            "request-due-diligence": "due_diligence_requested",
+            "submit-due-diligence": "due_diligence_submitted",
+            "issue-indicative-terms": "indicative_terms_issued",
+            close: "closed"
+          })[funderEngagementTransition[2]];
+          const data = await postgresStore.transitionFunderEngagement(principal.subject, organizationId,
+            funderEngagementTransition[1], action, body, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        if (url.pathname === "/api/funding-commitments" && req.method === "GET") {
+          const engagementId = url.searchParams.get("engagementId") || null;
+          const data = await postgresStore.listFundingCommitments(principal.subject, organizationId, engagementId);
+          return send(res, 200, { ...data, requestId });
+        }
+        if (url.pathname === "/api/funding-commitments" && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 24_000);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || typeof body.engagementId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(body.engagementId)
+            || typeof body.amount !== "number" || !Number.isFinite(body.amount) || body.amount <= 0
+            || typeof body.currency !== "string" || !/^[A-Z]{3}$/.test(body.currency)
+            || !body.termsSnapshot || typeof body.termsSnapshot !== "object" || Array.isArray(body.termsSnapshot)) {
+            return send(res, 422, { error: "invalid_funding_commitment", requestId });
+          }
+          const data = await postgresStore.createFundingCommitment(principal.subject, organizationId, body, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const fundingCommitmentTransition = url.pathname.match(/^\/api\/funding-commitments\/([0-9a-f-]{36})\/(accept|confirm-agreement|cancel)$/i);
+        if (fundingCommitmentTransition && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 8_192);
+          if (!body || typeof body !== "object" || Array.isArray(body)) return send(res, 422, { error: "invalid_funding_commitment_transition", requestId });
+          const action = ({ accept: "accepted", "confirm-agreement": "agreement_confirmed", cancel: "cancelled" })[fundingCommitmentTransition[2]];
+          const data = await postgresStore.transitionFundingCommitment(principal.subject, organizationId,
+            fundingCommitmentTransition[1], action, body, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const fundingDisbursementCollection = url.pathname.match(/^\/api\/funding-commitments\/([0-9a-f-]{36})\/disbursements$/i);
+        if (fundingDisbursementCollection && req.method === "GET") {
+          const data = await postgresStore.listFundingDisbursements(principal.subject, organizationId, fundingDisbursementCollection[1]);
+          return send(res, 200, { ...data, requestId });
+        }
+        if (fundingDisbursementCollection && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 4_096);
+          if (!body || typeof body !== "object" || Array.isArray(body)
+            || !Number.isSafeInteger(body.installmentNumber) || typeof body.amount !== "number"
+            || typeof body.currency !== "string" || typeof body.scheduledDate !== "string") {
+            return send(res, 422, { error: "invalid_funding_disbursement", requestId });
+          }
+          const data = await postgresStore.createFundingDisbursement(principal.subject, organizationId,
+            { ...body, commitmentId: fundingDisbursementCollection[1] }, idempotencyKey, requestId);
+          return send(res, data.replayed ? 200 : 201, { data, requestId });
+        }
+        const fundingDisbursementTransition = url.pathname.match(/^\/api\/funding-disbursements\/([0-9a-f-]{36})\/(paid|reverse|cancel)$/i);
+        if (fundingDisbursementTransition && req.method === "POST") {
+          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
+          const idempotencyKey = req.headers["idempotency-key"];
+          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return send(res, 400, { error: "valid_idempotency_key_required", requestId });
+          const body = await readJson(req, 8_192);
+          if (!body || typeof body !== "object" || Array.isArray(body)) return send(res, 422, { error: "invalid_funding_disbursement_transition", requestId });
+          const action = ({ paid: "paid", reverse: "reversed", cancel: "cancelled" })[fundingDisbursementTransition[2]];
+          const data = await postgresStore.transitionFundingDisbursement(principal.subject, organizationId,
+            fundingDisbursementTransition[1], action, body, idempotencyKey, requestId);
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
         if (url.pathname === "/api/coalition-execution-workspaces" && req.method === "GET") {
