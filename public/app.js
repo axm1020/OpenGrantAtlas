@@ -250,6 +250,7 @@ exchangeConnectForm?.addEventListener("submit", async event => {
   exchangeStatus.textContent = "Verifying organization access…";
   exchangeSession.token = token;
   exchangeSession.organizationId = organizationId;
+  exchangeConnectForm.elements.token.value = "";
   try {
     await exchangeRequest("/api/needs?limit=1");
     exchangeControls.hidden = false;
