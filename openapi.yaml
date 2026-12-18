@@ -12,6 +12,7 @@ servers:
   - url: /
     description: Same-origin deployment
 tags:
+  - name: Coalition Execution
   - name: System
   - name: Catalogue
   - name: Matching
@@ -1606,6 +1607,102 @@ paths:
         '409':
           description: Stale source snapshot, invalid review transition, or idempotency key reuse.
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
+  /api/opportunity-partner-scope-agreements:
+    post:
+      tags: [Coalition Execution]
+      operationId: createOpportunityPartnerScopeAgreement
+      summary: Create an immutable agreement from an accepted partner scope proposal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [invitationId, proposalId]
+              properties:
+                invitationId: { type: string, format: uuid }
+                proposalId: { type: string, format: uuid }
+      responses:
+        '201': { description: Immutable scope agreement created. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Proposal or candidate state is no longer valid. }
+  /api/opportunity-partner-scope-agreements/{agreementId}/{action}:
+    post:
+      tags: [Coalition Execution]
+      operationId: transitionOpportunityPartnerScopeAgreement
+      summary: Record one party's approval or revoke a scope agreement
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: agreementId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [originator_approved, partner_approved, revoked] } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Immutable approval event recorded. Workspace activates only after both parties approve. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Invalid approval order or agreement state. }
+  /api/coalition-execution-workspaces/{workspaceId}/milestones:
+    get:
+      tags: [Coalition Execution]
+      operationId: listCoalitionExecutionMilestones
+      summary: List milestones and latest lifecycle events
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Party-scoped milestones. }
+  /api/coalition-execution-workspaces/{workspaceId}/evidence:
+    get:
+      tags: [Coalition Execution]
+      operationId: listCoalitionExecutionEvidence
+      summary: List evidence with the latest counterparty review decision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Party-scoped evidence records and review events. }
+  /api/coalition-execution-workspaces/{workspaceId}/outcomes:
+    post:
+      tags: [Coalition Execution]
+      operationId: reportCoalitionExecutionOutcome
+      summary: Report an outcome linked to counterparty-accepted evidence
+      description: Records a reported measurement, not independent verification or causal attribution.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [evidenceId, metricCode, metricName, value, unit, measurementMethod, measurementPeriodStart, measurementPeriodEnd]
+              properties:
+                evidenceId: { type: string, format: uuid }
+                metricCode: { type: string, minLength: 2, maxLength: 100 }
+                metricName: { type: string, minLength: 3, maxLength: 240 }
+                value: { type: number }
+                unit: { type: string, minLength: 1, maxLength: 40 }
+                baselineValue: { type: number }
+                targetValue: { type: number }
+                measurementMethod: { type: string, minLength: 20, maxLength: 2000 }
+                measurementPeriodStart: { type: string, format: date }
+                measurementPeriodEnd: { type: string, format: date }
+      responses:
+        '201': { description: Evidence-linked outcome stored with reported status. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Evidence has not been accepted by the counterparty or workspace is inactive. }
+
         '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
