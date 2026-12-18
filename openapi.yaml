@@ -1188,7 +1188,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        '200': { description: Tenant-scoped demand records, evidence review status, and a need-readiness-v1 assessment. The score measures documentation quality only, not social importance, funding availability, funder intent, eligibility, implementation feasibility, or impact. }
+        '200': { description: 'Tenant-scoped demand records, evidence review status, and a need-readiness-v1 assessment. The score measures documentation quality only, not social importance, funding availability, funder intent, eligibility, implementation feasibility, or impact.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/Unavailable' }
