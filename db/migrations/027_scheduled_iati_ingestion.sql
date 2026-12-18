@@ -9,7 +9,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_ingestion_admin') THEN
     CREATE ROLE opengrant_ingestion_admin NOLOGIN;
   END IF;
-END
+END;
 $$;
 
 GRANT USAGE ON SCHEMA public TO opengrant_ingestion_worker, opengrant_ingestion_admin;
@@ -143,7 +143,7 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', table_name);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', table_name);
   END LOOP;
-END
+END;
 $$;
 
 CREATE POLICY iati_activity_snapshot_public_read ON iati_activity_snapshots
