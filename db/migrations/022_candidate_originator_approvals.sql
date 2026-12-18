@@ -554,4 +554,3 @@ GRANT EXECUTE ON FUNCTION get_funding_program_concept_approval_summary(uuid, uui
 GRANT SELECT, INSERT ON funding_program_concept_revisions TO opengrant_runtime;
 GRANT SELECT, INSERT ON funding_program_concept_originators TO opengrant_runtime;
 GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime;
-GRANT SELECT, INSERT, UPDATE ON funding_program_concepts TO opengrant_runtime;
