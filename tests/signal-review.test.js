@@ -15,6 +15,12 @@ test("normalizes dates, funding ranges, programme status, and eligibility withou
   assert.throws(() => normalizeSignalValue("funding_amount", {
     currency: "EURO", minimum: 25000, maximum: 5000
   }), /ISO currency/);
+  assert.throws(() => normalizeSignalValue("funding_amount", {
+    currency: "ZZZ", minimum: 1000
+  }), /ISO currency/);
+  assert.throws(() => normalizeSignalValue("deadline_date", {
+    date: "2027-06-30", unexpected: true
+  }), /ISO calendar date/);
   assert.deepEqual(normalizeSignalValue("programme_status_signal", { status: "open" }), { status: "open" });
   assert.throws(() => normalizeSignalValue("programme_status_signal", { status: "maybe" }), /Unsupported programme status/);
   assert.deepEqual(normalizeSignalValue("applicant_eligibility_signal", {
@@ -91,7 +97,8 @@ test("signal verification records an immutable review event and replaces the cur
   assert.ok(eventIndex >= 0 && candidateUpdateIndex > eventIndex && projectionInsertIndex > candidateUpdateIndex);
   assert.equal(calls[eventIndex].params[4], "verified");
   assert.equal(calls[eventIndex].params[5], JSON.stringify({ date: "2027-06-30" }));
-  assert.ok(calls.some(call => call.sql.includes("set_config('app.opportunity_signal_review_request_id'")));
+  assert.ok(calls.some(call => call.sql.includes("opportunity-source-refresh:123e4567-e89b-42d3-a456-426614174010")));
+  assert.ok(calls.some(call => call.sql.includes("set_config('app.opportunity_signal_review_request_id'") && call.sql.includes("app.opportunity_signal_review_fingerprint")));
 });
 
 test("signal review rejects a candidate from a superseded source snapshot", async () => {
