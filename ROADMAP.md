@@ -47,6 +47,7 @@ This roadmap describes implementation status in the repository, not a promise of
 - [ ] Expand privacy-preserving network analytics with formal disclosure review, temporal differencing controls, and independently reviewed suppression thresholds.
 - [ ] Expand aggregate analytics beyond fixed public category/geography buckets only after formal disclosure and temporal differencing review.
 - [x] Add a versioned deterministic partner capability ranking kernel with verified-evidence, active-status, participant-exclusion, and conflict-disclosure gates.
+- [x] Compose verified funder signals and evidenced delivery-partner capabilities into reviewable opportunity-formation candidates with stable IDs, provenance, and explicit no-contact/no-funding lifecycle states.
 - [ ] Add a tenant-scoped partner registry, invitations, acceptance, and persisted conflict-of-interest declarations; expose discovery only through authenticated organization membership.
 - [x] Persist deterministic funding-signal candidates against immutable source snapshots and require independent, field-specific curator verification before publication.
 - [ ] Add human review UI for candidate clusters and draft program concepts.
