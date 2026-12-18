@@ -25,7 +25,7 @@ function amendment(overrides = {}) {
     title: "Community water resilience",
     concept: { outcome: "Reliable water access" },
     sourceNeedIds: [needA, needB],
-    sourceNeedOrganizations: [
+    persistedSourceNeedOrganizations: [
       { needId: needA, organizationId: orgA },
       { needId: needB, organizationId: orgB },
       { needId: needC, organizationId: orgC }
@@ -84,25 +84,25 @@ test("requires unanimous approval and honors the latest revocation or rejection"
 });
 
 
-test("derives approver organizations from persisted need ownership, never caller-supplied organization IDs", () => {
+test("derives approver organizations from server-loaded need ownership, never caller-supplied organization IDs", () => {
   const item = amendment({ sourceOrganizationIds: [orgB] });
   assert.deepEqual(item.requiredApproverOrganizationIds, [orgA, orgC]);
-  assert.throws(() => createSourceSetAmendmentSnapshot({
-    expectedVersion: 3, baseSnapshotSha256: baseHash,
-    sourceNeedIds: [needA, needC],
-    sourceNeedOrganizations: [{ needId: needA, organizationId: orgA }],
-    reason: "Add a newly verified source need and its originating organization."
-  }, {
+  const current = {
     conceptId: "323e4567-e89b-42d3-a456-426614174001", version: 3,
     snapshotSha256: baseHash, title: "Community water resilience",
     concept: { outcome: "Reliable water access" },
     sourceNeedIds: [needA, needB],
-    sourceNeedOrganizations: [
+    persistedSourceNeedOrganizations: [
       { needId: needA, organizationId: orgA },
-      { needId: needB, organizationId: orgB },
-      { needId: needC, organizationId: orgC }
+      { needId: needB, organizationId: orgB }
     ]
-  }), /ownership must exactly cover/);
+  };
+  assert.throws(() => createSourceSetAmendmentSnapshot({
+    expectedVersion: 3, baseSnapshotSha256: baseHash,
+    sourceNeedIds: [needA, needC], sourceOrganizationIds: [orgA, orgC],
+    persistedSourceNeedOrganizations: [{ needId: needA, organizationId: orgA }],
+    reason: "Add a newly verified source need and its originating organization."
+  }, current), /ownership must exactly cover/);
 });
 
 test("rejects malformed approval events and approver sets", () => {
