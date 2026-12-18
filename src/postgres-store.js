@@ -1804,15 +1804,26 @@ export class PostgresStore {
           throw error;
         }
         const existing = await client.query(
-          `SELECT id, title, concept, source_need_ids, lifecycle_state, version, created_at, updated_at
-             FROM funding_program_concepts WHERE organization_id = $1 AND id = $2`,
+          `SELECT c.id, c.title, c.concept, c.source_need_ids, c.lifecycle_state,
+                  c.version, c.created_at, c.updated_at, r.snapshot_sha256,
+                  r.source_organization_ids
+             FROM funding_program_concepts c
+             JOIN funding_program_concept_revisions r
+               ON r.organization_id = c.organization_id AND r.concept_id = c.id AND r.version = c.version
+            WHERE c.organization_id = $1 AND c.id = $2`,
           [organizationId, prior.rows[0].id]
         );
         const summary = await client.query(
           "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
           [organizationId, prior.rows[0].id, existing.rows[0].version]
         );
-        return { ...existing.rows[0], approvalSummary: summary.rows[0], replayed: true };
+        const approvalSummary = summary.rows[0];
+        return {
+          ...existing.rows[0], approvalSummary,
+          readyForPartnerOutreach: approvalSummary.total_originators > 0
+            && approvalSummary.approved_originators === approvalSummary.total_originators,
+          replayed: true
+        };
       }
 
       const needs = await client.query(
@@ -1879,7 +1890,8 @@ export class PostgresStore {
       );
       return {
         ...candidate, source_organization_ids: originatorOrganizationIds,
-        snapshot_sha256: snapshotHash, approvalSummary: summary.rows[0], replayed: false
+        snapshot_sha256: snapshotHash, approvalSummary: summary.rows[0],
+        readyForPartnerOutreach: false, replayed: false
       };
     });
   }
