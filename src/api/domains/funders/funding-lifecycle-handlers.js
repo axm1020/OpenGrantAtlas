@@ -16,7 +16,7 @@ export async function handleFundingLifecycle({
             if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return respond(res, 400, { error: "valid_idempotency_key_required", requestId });
             const body = await readJson(req, 24_000);
             if (!body || typeof body !== "object" || Array.isArray(body)
-              || typeof body.engagementId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(body.engagementId)
+              || typeof body.engagementId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.engagementId)
               || typeof body.amount !== "number" || !Number.isFinite(body.amount) || body.amount <= 0
               || typeof body.currency !== "string" || !/^[A-Z]{3}$/.test(body.currency)
               || !body.termsSnapshot || typeof body.termsSnapshot !== "object" || Array.isArray(body.termsSnapshot)) {
