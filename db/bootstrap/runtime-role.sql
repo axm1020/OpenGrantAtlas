@@ -119,6 +119,15 @@ GRANT SELECT, INSERT ON opportunity_partner_invitations TO opengrant_runtime;
 GRANT SELECT, INSERT ON opportunity_partner_invitation_events TO opengrant_runtime;
 GRANT SELECT, INSERT ON opportunity_partner_scope_proposals TO opengrant_runtime;
 GRANT SELECT, INSERT ON opportunity_partner_scope_proposal_events TO opengrant_runtime;
+-- Coalition agreement and execution workspace grants. Runtime cannot mutate committed records.
+GRANT SELECT, INSERT ON opportunity_partner_scope_agreements TO opengrant_runtime;
+GRANT SELECT, INSERT ON opportunity_partner_scope_agreement_events TO opengrant_runtime;
+GRANT SELECT, INSERT ON coalition_execution_workspaces TO opengrant_runtime;
+GRANT SELECT, INSERT ON coalition_execution_milestones TO opengrant_runtime;
+GRANT SELECT, INSERT ON coalition_execution_milestone_events TO opengrant_runtime;
+GRANT SELECT, INSERT ON coalition_execution_evidence TO opengrant_runtime;
+GRANT SELECT, INSERT ON coalition_execution_evidence_review_events TO opengrant_runtime;
+GRANT SELECT, INSERT ON coalition_execution_outcomes TO opengrant_runtime;
 -- Partner scope negotiation ledger; runtime writes are insert-only.
 GRANT SELECT, INSERT ON opportunity_partner_scope_proposals TO opengrant_runtime;
 GRANT SELECT, INSERT ON opportunity_partner_scope_proposal_events TO opengrant_runtime;
