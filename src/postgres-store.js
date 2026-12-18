@@ -2082,8 +2082,7 @@ export class PostgresStore {
           ) latest ON true
          WHERE i.candidate_owner_organization_id = $1 AND i.candidate_id = $2
            AND i.partner_organization_id = $3
-           AND (latest.action = 'accepted'
-             OR (latest.action = 'sent' AND i.expires_at > now()))
+           AND ((latest.action = 'accepted' OR latest.action = 'sent') AND i.expires_at > now())
          LIMIT 1`,
         [organizationId, input.candidateId, input.partnerOrganizationId]
       );
