@@ -111,7 +111,7 @@ export function attachFunderLifecycle(PostgresStore) {
 
     async createFundingCommitment(principalId, organizationId, input, idempotencyKey, requestId = null) {
       assertUuid(input?.engagementId, "funder engagement"); assertUuid(idempotencyKey, "idempotency key");
-      if (typeof input?.amount !== "number" || !Number.isFinite(input.amount) || input.amount <= 0 || input.amount > 1000000000000
+      if (typeof input?.amount !== "number" || !Number.isFinite(input.amount) || input.amount <= 0 || input.amount > 1000000000000 || Math.round(input.amount * 100) !== input.amount * 100
         || !/^[A-Z]{3}$/.test(input.currency || "") || !input.termsSnapshot || typeof input.termsSnapshot !== "object" || Array.isArray(input.termsSnapshot)
         || Buffer.byteLength(canonicalJson(input.termsSnapshot), "utf8") > 20000
         || (input.commitmentReference != null && (typeof input.commitmentReference !== "string" || input.commitmentReference.trim().length > 160))) {
@@ -120,6 +120,7 @@ export function attachFunderLifecycle(PostgresStore) {
       const payload = { engagementId: input.engagementId, amount: input.amount, currency: input.currency, termsSnapshot: input.termsSnapshot, commitmentReference: input.commitmentReference || null };
       const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
       return this.withTenant(principalId, organizationId, "administer", async client => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["funding-commitment-create:" + input.engagementId]);
         const prior = await client.query("SELECT * FROM opportunity_funding_commitments WHERE idempotency_key = $1", [idempotencyKey]);
         if (prior.rows[0]) {
           if (prior.rows[0].request_fingerprint !== fingerprint) throw Object.assign(new Error("funding_commitment_idempotency_key_reused"), { code: "FUNDING_COMMITMENT_IDEMPOTENCY_KEY_REUSED" });
@@ -156,6 +157,7 @@ export function attachFunderLifecycle(PostgresStore) {
       const payload = { commitmentId, action, agreementUrl, agreementSha256, agreementReference, reason };
       const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
       return this.withTenant(principalId, organizationId, "administer", async client => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["funding-commitment:" + commitmentId]);
         const prior = await client.query("SELECT request_fingerprint FROM opportunity_funding_commitment_events WHERE idempotency_key = $1", [idempotencyKey]);
         if (prior.rows[0]) {
           if (prior.rows[0].request_fingerprint !== fingerprint) throw Object.assign(new Error("funding_commitment_idempotency_key_reused"), { code: "FUNDING_COMMITMENT_IDEMPOTENCY_KEY_REUSED" });
@@ -179,7 +181,7 @@ export function attachFunderLifecycle(PostgresStore) {
     async createFundingDisbursement(principalId, organizationId, input, idempotencyKey, requestId = null) {
       assertUuid(input?.commitmentId, "funding commitment"); assertUuid(idempotencyKey, "idempotency key");
       if (!Number.isSafeInteger(input?.installmentNumber) || input.installmentNumber < 1
-        || typeof input?.amount !== "number" || !Number.isFinite(input.amount) || input.amount <= 0
+        || typeof input?.amount !== "number" || !Number.isFinite(input.amount) || input.amount <= 0 || Math.round(input.amount * 100) !== input.amount * 100
         || !/^[A-Z]{3}$/.test(input.currency || "") || typeof input?.scheduledDate !== "string"
         || !/^\d{4}-\d{2}-\d{2}$/.test(input.scheduledDate)) {
         throw new TypeError("A positive installment, ISO currency, and valid scheduled date are required");
@@ -187,6 +189,7 @@ export function attachFunderLifecycle(PostgresStore) {
       const payload = { commitmentId: input.commitmentId, installmentNumber: input.installmentNumber, amount: input.amount, currency: input.currency, scheduledDate: input.scheduledDate };
       const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
       return this.withTenant(principalId, organizationId, "administer", async client => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["funding-commitment:" + input.commitmentId]);
         const prior = await client.query("SELECT * FROM opportunity_funding_disbursements WHERE idempotency_key = $1", [idempotencyKey]);
         if (prior.rows[0]) {
           if (prior.rows[0].request_fingerprint !== fingerprint) throw Object.assign(new Error("funding_disbursement_idempotency_key_reused"), { code: "FUNDING_DISBURSEMENT_IDEMPOTENCY_KEY_REUSED" });
@@ -227,6 +230,7 @@ export function attachFunderLifecycle(PostgresStore) {
       const payload = { disbursementId, action, paidAt: paidAt?.toISOString() || null, transferReference, evidenceUrl, evidenceSha256, reason };
       const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
       return this.withTenant(principalId, organizationId, "administer", async client => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["funding-disbursement:" + disbursementId]);
         const prior = await client.query("SELECT request_fingerprint FROM opportunity_funding_disbursement_events WHERE idempotency_key = $1", [idempotencyKey]);
         if (prior.rows[0]) {
           if (prior.rows[0].request_fingerprint !== fingerprint) throw Object.assign(new Error("funding_disbursement_idempotency_key_reused"), { code: "FUNDING_DISBURSEMENT_IDEMPOTENCY_KEY_REUSED" });
