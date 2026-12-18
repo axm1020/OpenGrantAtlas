@@ -83,3 +83,8 @@ A candidate is not a project; a match is not consent; a partner profile is not c
 The candidate workspace now persists an immutable first revision for each candidate assembled from accessible, independently evidence-verified needs. It records the originating organizations and requires an owner/admin decision from every originator against the exact revision SHA-256. Approval and revocation are append-only; readiness is revoked when any originator withdraws approval or source-sharing consent expires, is revoked, or loses verified evidence. The candidate is marked approved only when every originator has an active approval for the same version and snapshot.
 
 This is an approval gate, not partner outreach: candidate-bound partner invitations, scope negotiation, due diligence, bilateral acceptance, and expiry/withdrawal remain separate implementation gates. Revision editing and re-approval after material changes are also pending.
+
+
+## Candidate-to-partner engagement gate
+
+Candidate-originator approval now leads into a controlled invitation workflow rather than automatic outreach. A lead organization can invite only a verified, discoverable partner against the exact approved candidate revision. The invitation freezes scope and due-diligence snapshots, binds the partner profile revision, and expires. The partner must explicitly accept or decline and attest to conflict status; the candidate owner must separately confirm acceptance. Acceptance revalidates originator approvals, source consent/evidence, and partner verification. This creates a recorded bilateral engagement decision, but does not yet reserve capacity, negotiate amendments, send external messages, or start delivery tracking.
