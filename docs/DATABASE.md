@@ -153,3 +153,12 @@ Curator decision requests include `expectedSnapshotId`, the immutable source sna
 
 
 Curator API decision requests must include a UUID `Idempotency-Key` header. The key is persisted as `opportunity_review_events.request_id` and protected by a partial unique index. An identical retry returns the original decision result without inserting a second event or repeating the state transition. A key reused with a different opportunity, reviewer, decision, notes, or evidence version returns HTTP 409 (`idempotency_key_reused`). Concurrent key collisions are normalized to the same conflict response. System-generated queue events and CLI invocations may leave the request key null or generate a one-shot UUID respectively.
+
+
+## Partner trust records
+
+Migration 020 adds a tenant-owned partner profile with explicit private-by-default visibility, bounded capability/sector/geography metadata, bounded evidence references, and a verification lifecycle. Discoverability is an explicit organization-admin choice; a discoverable profile is not a platform endorsement or proof of current availability.
+
+Conflict-of-interest disclosures are stored as tenant-private append-only events. Only organization owners and administrators can read or append these records. The runtime role cannot update or delete disclosure history. Each event carries an idempotency key and a SHA-256 request fingerprint so the application service can safely enforce replay semantics.
+
+This migration establishes the persistence and database authorization boundary only. Public partner discovery, profile mutation endpoints, disclosure workflows, and invitation integration must be implemented and tested in the application layer before these records are treated as an operational partner registry.
