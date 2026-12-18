@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import { createHash, randomUUID } from "node:crypto";
-import { canonicalJson, verifyAuditEvents } from "./store/shared/audit-chain.js";
+import { canonicalJson } from "./store/shared/audit-chain.js";
 export { verifyAuditEvents } from "./store/shared/audit-chain.js";
 import { normalizeDateFilter } from "./query.js";
 import { attachFunderLifecycle } from "./funder-lifecycle-store.js";
