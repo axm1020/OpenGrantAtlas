@@ -50,6 +50,55 @@
         <p id="exchangeNeedStatus" class="workspace-status" role="status" aria-live="polite"></p>
       </form>
     </details>
+    <div class="exchange-workflows">
+      <details class="need-create"><summary>Declare delivery capacity</summary>
+        <form id="capacityForm" class="need-form">
+          <div class="need-form-grid">
+            <label>Capability <input name="capability" required minlength="2" maxlength="100" placeholder="Water systems engineering"></label>
+            <label>Sector <input name="sector" required minlength="2" maxlength="80" placeholder="water"></label>
+            <label>Geography <input name="geography" required pattern="(GLOBAL|[A-Za-z]{2})" placeholder="TR or GLOBAL"></label>
+            <label>Quantity <input name="capacityQuantity" type="number" min="0.000001" max="1000000000" step="any" required></label>
+            <label>Unit <input name="capacityUnit" required maxlength="40" placeholder="engineer-days"></label>
+            <label>Window starts <input name="windowStart" type="datetime-local" required></label>
+            <label>Window ends <input name="windowEnd" type="datetime-local" required></label>
+          </div>
+          <label class="check"><input name="shareWithNetwork" type="checkbox"> Explicitly share this declaration with the network (requires a verified matching discoverable profile)</label>
+          <p class="workspace-hint">Capacity is an indicative, time-bounded declaration only. It does not reserve, allocate or consume resources.</p>
+          <button type="submit">Publish capacity declaration →</button><p id="capacityStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
+      <details class="need-create"><summary>Partner invitations and inbox</summary>
+        <form id="invitationCreateForm" class="need-form">
+          <h4>Invite a verified delivery partner</h4>
+          <label>Approved candidate UUID <input name="candidateId" required placeholder="Candidate UUID"></label>
+          <label>Partner organization UUID <input name="partnerOrganizationId" required placeholder="Partner organization UUID"></label>
+          <label>Scope snapshot (JSON) <textarea name="scopeSnapshot" rows="4" required placeholder='{"workPackages":["..."],"deliverables":["..."]}'></textarea></label>
+          <label>Conflict review <select name="conflictReview"><option value="no_known_conflict">No known conflict</option><option value="mitigated">Conflict mitigated</option></select></label>
+          <label>Mitigation plan (required when mitigated) <textarea name="mitigationPlan" rows="2" placeholder="Describe the mitigation controls and owner."></textarea></label>
+          <label>Invitation message <textarea name="message" minlength="20" maxlength="2000" required rows="3"></textarea></label>
+          <label>Expires at <input name="expiresAt" type="datetime-local" required></label>
+          <p class="workspace-hint">The API records an authenticated inbox invitation; it does not send email or external messages.</p>
+          <button type="submit">Create partner invitation →</button><p id="invitationCreateStatus" class="workspace-status" role="status"></p>
+        </form>
+        <div class="workspace-result-head"><h4>Invitation inbox and sent history</h4><button type="button" id="refreshInvitations">Refresh invitations</button></div>
+        <pre id="invitationData" class="workspace-data" tabindex="0" aria-live="polite">Refresh to load invitations.</pre>
+        <form id="invitationRespondForm" class="need-form">
+          <h4>Respond as the invited partner</h4>
+          <label>Invitation UUID <input name="invitationId" required></label>
+          <label>Response <select name="action"><option value="accepted">Accept</option><option value="declined">Decline</option></select></label>
+          <label>Conflict status (required to accept) <select name="conflictStatus"><option value="no_known_conflict">No known conflict</option><option value="mitigated">Mitigated</option></select></label>
+          <label>Mitigation plan (required if mitigated) <textarea name="mitigationPlan" rows="2" placeholder="At least 20 characters when required."></textarea></label>
+          <label>Reason (required when declining) <textarea name="reason" rows="2"></textarea></label>
+          <button type="submit">Submit response →</button><p id="invitationRespondStatus" class="workspace-status" role="status"></p>
+        </form>
+        <form id="invitationConfirmForm" class="need-form">
+          <h4>Confirm bilateral acceptance (candidate owner)</h4>
+          <label>Invitation UUID <input name="invitationId" required></label>
+          <label>Confirmation note (optional) <input name="reason" maxlength="1000"></label>
+          <button type="submit">Confirm acceptance →</button><p id="invitationConfirmStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
+    </div>
   </div>
 </section>
 <section id="opportunities"><div class="section-head"><div><div class="eyebrow">DISCOVER</div><h2>Funding opportunities</h2></div><input id="search" placeholder="Search funder, theme or programme…" aria-label="Search opportunities"></div><div class="filters" aria-label="Opportunity filters"><label>Verification<select id="verificationFilter"><option value="">All verification states</option><option value="verified">Verified</option><option value="unverified">Unverified</option><option value="stale">Stale</option></select></label><label>Source health<select id="sourceHealthFilter"><option value="">All source states</option><option value="reachable">Reachable</option><option value="unreachable">Unreachable</option><option value="blocked">Blocked</option><option value="unsupported_content">Unsupported content</option><option value="unknown">Not checked</option></select></label><label>Applicant type<select id="applicantFilter"><option value="">All applicant types</option><option value="company">Company</option><option value="individual">Individual</option><option value="nonprofit">Nonprofit</option><option value="research">Research</option><option value="community">Community</option><option value="public_body">Public body</option></select></label><label>Deadline from<input id="deadlineFromFilter" type="date" aria-label="Deadline from"></label><label>Deadline to<input id="deadlineToFilter" type="date" aria-label="Deadline to"></label><label>Sort by<select id="sortFilter"><option value="deadline_asc">Deadline: soonest first</option><option value="deadline_desc">Deadline: latest first</option><option value="updated_desc">Recently updated</option><option value="name_asc">Programme name: A–Z</option></select></label></div><div id="cards" class="cards" aria-live="polite"></div><nav class="pagination" aria-label="Opportunity result pages"><button id="previousPage" type="button" disabled>← Previous</button><span id="pageStatus" aria-live="polite">Loading…</span><button id="nextPage" type="button" disabled>Next →</button></nav></section>
