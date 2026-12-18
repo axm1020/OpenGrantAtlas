@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../db/migrations/028_independent_outcome_verification.sql", import.meta.url), "utf8");
 const evaluatorReadPolicy = await readFile(new URL("../db/migrations/029_independent_evaluator_read_access.sql", import.meta.url), "utf8");
+const policyRecursionGuard = await readFile(new URL("../db/migrations/030_independent_evaluator_policy_recursion_guard.sql", import.meta.url), "utf8");
 
 test("independent verification ledger is append-only and binds exact evidence and appointment hashes", () => {
   assert.match(migration, /CREATE TABLE coalition_execution_evaluator_authorization_events/);
@@ -21,4 +22,6 @@ test("evaluator cannot be a coalition party and needs current dual-party authori
   assert.match(evaluatorReadPolicy, /HAVING count\(DISTINCT latest\.authorizing_organization_id\) = 2/);
   assert.match(evaluatorReadPolicy, /CREATE POLICY coalition_evidence_authorized_evaluator_read/);
   assert.match(evaluatorReadPolicy, /CREATE POLICY coalition_outcome_authorized_evaluator_read/);
+  assert.match(policyRecursionGuard, /authorizing_organization_id = nullif\(current_setting/);
+  assert.doesNotMatch(policyRecursionGuard, /FROM coalition_execution_workspaces/);
 });
