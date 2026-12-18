@@ -10,7 +10,9 @@ BEGIN
     CREATE ROLE opengrant_ingestion_admin NOLOGIN;
   END IF;
 END
-$$;
+$;
+
+GRANT USAGE ON SCHEMA public TO opengrant_ingestion_worker, opengrant_ingestion_admin;
 
 CREATE TABLE iati_ingestion_sources (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
