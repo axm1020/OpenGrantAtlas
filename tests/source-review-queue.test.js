@@ -18,6 +18,7 @@ test("queues a changed official source for human review without promoting factua
       return {
         async query(sql, params = []) {
           if (sql.includes("UPDATE opportunities")) { updateSql = sql; updateParams = params; }
+          if (sql.includes("INSERT INTO opportunity_snapshots")) return { rows: [{ id: "snapshot-drift" }] };
           return { rows: [] };
         },
         release() {}
@@ -49,6 +50,7 @@ test("queues unsupported content for human review and expires factual verificati
       return {
         async query(sql) {
           if (sql.includes("UPDATE opportunities")) updateSql = sql;
+          if (sql.includes("INSERT INTO opportunity_snapshots")) return { rows: [{ id: "snapshot-pdf" }] };
           return { rows: [] };
         },
         release() {}
@@ -72,13 +74,20 @@ test("queues transient and policy source failures with distinct review reasons",
   ]) {
     let updateSql = "";
     let params;
-    const pool = {
+    const client = {
       async query(sql, values = []) {
-        if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-fail", source_url: "https://funding.example.org" }] };
-        if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
         if (sql.includes("UPDATE opportunities")) { updateSql = sql; params = values; }
         return { rows: [] };
-      }
+      },
+      release() {}
+    };
+    const pool = {
+      async query(sql) {
+        if (sql.includes("SELECT id, source_url")) return { rows: [{ id: "opp-fail", source_url: "https://funding.example.org" }] };
+        if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+        return { rows: [] };
+      },
+      async connect() { return client; }
     };
     await verifyDueSources(pool, { fetcher: async () => { throw error; } });
     assert.match(updateSql, /source_review_status = 'pending'/);
