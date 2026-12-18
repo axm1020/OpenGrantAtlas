@@ -8,6 +8,7 @@ import { handleNeedEvidenceReview } from "./api/domains/needs/handlers.js";
 import { handlePartnerProfileReview } from "./api/domains/partners/handlers.js";
 import { handlePartnerCapacity } from "./api/domains/partners/capacity-handlers.js";
 import { handlePartnerProfile } from "./api/domains/partners/profile-handlers.js";
+import { handlePartnerNetworkAndConflicts } from "./api/domains/partners/network-handlers.js";
 import { handleSourceReviewReads } from "./api/domains/reviews/read-handlers.js";
 import { handleReviewDecisions } from "./api/domains/reviews/decision-handlers.js";
 import { Pool } from "pg";
@@ -160,53 +161,7 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { data, requestId });
         }
         if (await handlePartnerProfile({ req, res, url, requestId, postgresStore, principal, organizationId, readJson })) return;
-        if (url.pathname === "/api/partners/discoverable" && req.method === "GET") {
-          const boundedFilter = (key, max) => {
-            const value = url.searchParams.get(key) || "";
-            return value.length <= max ? value.trim() : null;
-          };
-          const sector = boundedFilter("sector", 80);
-          const geography = boundedFilter("geography", 80);
-          const capability = boundedFilter("capability", 100);
-          if (sector === null || geography === null || capability === null) return send(res, 400, { error: "invalid_partner_filter", requestId });
-          const data = await postgresStore.listDiscoverablePartnerProfiles(principal.subject, organizationId, {
-            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000),
-            sector, geography: geography.toUpperCase(), capability
-          });
-          return send(res, 200, { ...data, requestId });
-        }
-        if (url.pathname === "/api/partner-conflicts" && req.method === "GET") {
-          const counterpartyOrganizationId = url.searchParams.get("counterpartyOrganizationId") || null;
-          const data = await postgresStore.listPartnerConflictDisclosures(principal.subject, organizationId, {
-            counterpartyOrganizationId,
-            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
-          });
-          return send(res, 200, { data, requestId });
-        }
-        if (url.pathname === "/api/partner-conflicts" && req.method === "POST") {
-          if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
-          const idempotencyKey = req.headers["idempotency-key"];
-          if (typeof idempotencyKey !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
-            return send(res, 400, { error: "valid_idempotency_key_required", requestId });
-          }
-          const body = await readJson(req, 8_192);
-          if (!body || typeof body !== "object" || Array.isArray(body)
-            || typeof body.counterpartyOrganizationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.counterpartyOrganizationId)
-            || !["financial_interest", "ownership_or_control", "family_or_personal", "employment_or_governance", "prior_contract", "competitive_interest", "other"].includes(body.conflictType)
-            || typeof body.relationshipDescription !== "string" || body.relationshipDescription.trim().length < 20 || body.relationshipDescription.length > 2000
-            || !["declared", "mitigated", "recused", "cleared"].includes(body.disposition)
-            || (body.validUntil !== undefined && body.validUntil !== null && (typeof body.validUntil !== "string" || !Number.isFinite(Date.parse(body.validUntil))))) {
-            return send(res, 422, { error: "invalid_partner_conflict_disclosure", requestId });
-          }
-          const data = await postgresStore.createPartnerConflictDisclosure(principal.subject, organizationId, {
-            counterpartyOrganizationId: body.counterpartyOrganizationId,
-            conflictType: body.conflictType, relationshipDescription: body.relationshipDescription.trim(),
-            disposition: body.disposition, validUntil: body.validUntil || null
-          }, idempotencyKey, requestId);
-          return send(res, data.replayed ? 200 : 201, { data, requestId });
-        }
+        if (await handlePartnerNetworkAndConflicts({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
         if (url.pathname === "/api/network/insights" && req.method === "GET") {
           const data = await postgresStore.listPublicNetworkInsights(principal.subject, organizationId);
           return send(res, 200, { ...data, requestId });
