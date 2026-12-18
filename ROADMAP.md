@@ -46,7 +46,8 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Add fixed-scope public-demand aggregation with a five-organization minimum cohort, per-organization median rollups, coarse beneficiary/urgency bands, and no exact counts or identifiers.
 - [ ] Expand privacy-preserving network analytics with formal disclosure review, temporal differencing controls, and independently reviewed suppression thresholds.
 - [ ] Expand aggregate analytics beyond fixed public category/geography buckets only after formal disclosure and temporal differencing review.
-- [ ] Add partner capability discovery, invitations, acceptance, and conflict-of-interest declarations.
+- [x] Add a versioned deterministic partner capability ranking kernel with verified-evidence, active-status, participant-exclusion, and conflict-disclosure gates.
+- [ ] Add a tenant-scoped partner registry, invitations, acceptance, and persisted conflict-of-interest declarations; expose discovery only through authenticated organization membership.
 - [x] Persist deterministic funding-signal candidates against immutable source snapshots and require independent, field-specific curator verification before publication.
 - [ ] Add human review UI for candidate clusters and draft program concepts.
 - [x] Add curated Arabic, English, and Turkish category/capability alias normalization (`need-cluster-v2`); general translation and semantic equivalence remain out of scope.
