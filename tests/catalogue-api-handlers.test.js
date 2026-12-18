@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { handleCatalogueRead } from "../src/api/domains/catalogue/handlers.js";
 
 function response() {
-  return { headers: {}, status: null, body: null,
-    setHeader(name, value) { this.headers[name] = value; },
+  return { headers: {}, statusCode: null, body: null,
+    writeHead(status, headers) { this.statusCode = status; this.headers = headers; },
     end(value) { this.body = JSON.parse(value); } };
 }
 
@@ -19,8 +19,8 @@ const base = (overrides = {}) => ({
 
 test("catalogue API handler preserves JSON-store list envelope and query", async () => {
   const context = base({ url: new URL("http://localhost/api/opportunities?q=water") });
-  assert.equal(await handleCatalogueRead(context), context.res);
-  assert.equal(context.res.status, 200);
+  assert.equal(await handleCatalogueRead(context), true);
+  assert.equal(context.res.statusCode, 200);
   assert.deepEqual(context.res.body, { data: [{ id: "need-1" }], count: 1, query: "water", requestId: "request-1" });
 });
 
@@ -41,12 +41,12 @@ test("catalogue API handler returns a record or the established 404 envelope", a
   assert.deepEqual(found.res.body, { data: { id: "need-1" }, requestId: "request-1" });
   const missing = base({ url: new URL("http://localhost/api/opportunities/missing") });
   await handleCatalogueRead(missing);
-  assert.equal(missing.res.status, 404);
+  assert.equal(missing.res.statusCode, 404);
   assert.deepEqual(missing.res.body, { error: "not_found", requestId: "request-1" });
 });
 
 test("catalogue API handler ignores unrelated routes", async () => {
   const context = base({ url: new URL("http://localhost/api/needs") });
   assert.equal(await handleCatalogueRead(context), false);
-  assert.equal(context.res.status, null);
+  assert.equal(context.res.statusCode, null);
 });
