@@ -46,7 +46,7 @@ IATI_INGESTION_DATABASE_URL='postgresql://...' \
 IATI_DATASTORE_API_KEY='...' npm run iati:scheduler
 ```
 
-The scheduler checks for due sources every 15 seconds. Each source is protected by a database lease. API calls are spaced by the configured minimum interval and constrained by the rolling 24-hour request budget. The default 1-second interval and 500-call daily limit match the IATI Exploratory subscription quota (1 call/second, 500 calls/day). A Full Access subscription can be configured with a higher daily quota after approval.
+The scheduler checks for due sources every 15 seconds. Each source is protected by a database lease. API calls are spaced by the configured minimum interval and constrained by the rolling 24-hour request budget. The default 1,000-millisecond interval and 500-call daily limit match the IATI Exploratory subscription quota (1 request/second, 500 requests/day). The current Full Access tier permits up to 5 requests/second and 25,000 requests/day; after approval, configure IATI_MIN_REQUEST_INTERVAL_MS=200 and IATI_DAILY_REQUEST_LIMIT=25000, then set source-level daily limits accordingly.
 
 ## Data model and operations
 
