@@ -41,12 +41,13 @@ test("ranks exact capability, sector, geography, and active capacity fit transpa
   assert.equal(result.ok, true);
   assert.equal(result.algorithmVersion, "delivery-fit-v1");
   assert.equal(result.matchCount, 1);
-  assert.equal(result.matches[0].matchScore, 100);
+  assert.equal(result.matches[0].matchScore, 88.75);
   assert.deepEqual(result.matches[0].matchedCapabilities, ["water treatment", "rural distribution"]);
   assert.deepEqual(result.matches[0].capacityDeclaredCapabilities, ["water treatment"]);
+  assert.deepEqual(result.matches[0].capacityMatchedCapabilities, ["water treatment"]);
   assert.deepEqual(result.matches[0].uncoveredBySharedCapacity, ["rural distribution"]);
   assert.equal(result.matches[0].availabilityStatus, "available_now");
-  assert.equal(result.matches[0].scoreComponents.capabilityCoverage, 45);
+  assert.equal(result.matches[0].scoreComponents.capabilityCoverage, 33.75);
   assert.equal(result.matches[0].scoreComponents.geographicFit, 25);
   assert.equal(result.matches[0].scoreComponents.capacityTiming, 15);
   assert.ok(result.matches[0].limitations.some(item => item.includes("not a reservation")));
