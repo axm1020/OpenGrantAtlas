@@ -5,8 +5,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export async function handleNeedSharingConsents({
   req, res, url, requestId, postgresStore, principal, organizationId, readJson
 }) {
-  const collection = url.pathname.match(/^\\/api\\/needs\\/([0-9a-f-]{36})\\/sharing-consents$/i);
-  const revocation = url.pathname.match(/^\\/api\\/needs\\/([0-9a-f-]{36})\\/sharing-consents\\/(consortium|public)\\/revoke$/i);
+  const collection = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents$/i);
+  const revocation = url.pathname.match(/^\/api\/needs\/([0-9a-f-]{36})\/sharing-consents\/(consortium|public)\/revoke$/i);
   const validIdempotencyKey = value => typeof value === "string" && UUID.test(value);
 
   if (collection && req.method === "GET") {
