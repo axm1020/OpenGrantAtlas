@@ -413,7 +413,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations|revisions|scope-proposals)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw|scope-proposals)$/i.test(url.pathname) || /^\/api\/partner-scope-proposals\/[0-9a-f-]{36}\/(?:counter|accept|decline|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
+      if (url.pathname === "/api/projects" || url.pathname.startsWith("/api/projects/") || url.pathname === "/api/audit" || url.pathname === "/api/audit/verify" || url.pathname === "/api/compliance/assessments" || url.pathname.startsWith("/api/compliance/assessments/") || url.pathname === "/api/compliance/summary" || url.pathname === "/api/needs" || url.pathname.startsWith("/api/needs/") || url.pathname === "/api/opportunity-candidates" || /^\/api\/opportunity-candidates\/[0-9a-f-]{36}\/(?:approvals|partner-invitations|revisions|scope-proposals)$/i.test(url.pathname) || url.pathname === "/api/partner-invitations" || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/(?:respond|confirm|withdraw|scope-proposals)$/i.test(url.pathname) || /^\/api\/partner-invitations\/[0-9a-f-]{36}\/scope-agreement$/i.test(url.pathname) || /^\/api\/scope-agreements\/[0-9a-f-]{36}\/(?:approve-originator|approve-partner|revoke)$/i.test(url.pathname) || url.pathname === "/api/coalition-execution-workspaces" || /^\/api\/coalition-execution-workspaces\/[0-9a-f-]{36}\/(?:milestones|evidence)$/i.test(url.pathname) || /^\/api\/coalition-execution-milestones\/[0-9a-f-]{36}\/(?:start|block|submit|accept|reject|reopen|cancel)$/i.test(url.pathname) || /^\/api\/coalition-execution-evidence\/[0-9a-f-]{36}\/review$/i.test(url.pathname) || /^\/api\/partner-scope-proposals\/[0-9a-f-]{36}\/(?:counter|accept|decline|withdraw)$/i.test(url.pathname) || url.pathname === "/api/shared-needs" || url.pathname === "/api/network/insights" || url.pathname === "/api/consortium-invitations" || url.pathname.startsWith("/api/consortium-invitations/") || url.pathname === "/api/partner-profile" || url.pathname === "/api/partner-capacity" || /^\/api\/partner-capacity\/[0-9a-f-]{36}\/withdraw$/i.test(url.pathname) || url.pathname === "/api/partner-profile/verification-history" || url.pathname === "/api/partners/discoverable" || url.pathname === "/api/partner-conflicts" || url.pathname.startsWith("/api/compliance/evidence/") || /\/api\/compliance\/assessments\/[^/]+\/tasks\/[^/]+\/evidence$/.test(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
@@ -780,7 +780,7 @@ const server = http.createServer(async (req, res) => {
           );
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const scopeAgreement = url.pathname.match(/^\\/api\\/partner-invitations\\/([0-9a-f-]{36})\\/scope-agreement$/i);
+        const scopeAgreement = url.pathname.match(/^\/api\/partner-invitations\/([0-9a-f-]{36})\/scope-agreement$/i);
         if (scopeAgreement && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
@@ -796,7 +796,7 @@ const server = http.createServer(async (req, res) => {
           );
           return send(res, data.created === false || data.replayed ? 200 : 201, { data, requestId });
         }
-        const scopeAgreementTransition = url.pathname.match(/^\\/api\\/scope-agreements\\/([0-9a-f-]{36})\\/(approve-originator|approve-partner|revoke)$/i);
+        const scopeAgreementTransition = url.pathname.match(/^\/api\/scope-agreements\/([0-9a-f-]{36})\/(approve-originator|approve-partner|revoke)$/i);
         if (scopeAgreementTransition && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
@@ -821,7 +821,7 @@ const server = http.createServer(async (req, res) => {
           const page = await postgresStore.listCoalitionExecutionWorkspaces(principal.subject, organizationId);
           return send(res, 200, { ...page, requestId });
         }
-        const coalitionMilestones = url.pathname.match(/^\\/api\\/coalition-execution-workspaces\\/([0-9a-f-]{36})\\/milestones$/i);
+        const coalitionMilestones = url.pathname.match(/^\/api\/coalition-execution-workspaces\/([0-9a-f-]{36})\/milestones$/i);
         if (coalitionMilestones && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
@@ -844,7 +844,7 @@ const server = http.createServer(async (req, res) => {
           );
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const milestoneTransition = url.pathname.match(/^\\/api\\/coalition-execution-milestones\\/([0-9a-f-]{36})\\/(start|block|submit|accept|reject|reopen|cancel)$/i);
+        const milestoneTransition = url.pathname.match(/^\/api\/coalition-execution-milestones\/([0-9a-f-]{36})\/(start|block|submit|accept|reject|reopen|cancel)$/i);
         if (milestoneTransition && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
@@ -860,7 +860,7 @@ const server = http.createServer(async (req, res) => {
           );
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const coalitionEvidence = url.pathname.match(/^\\/api\\/coalition-execution-workspaces\\/([0-9a-f-]{36})\\/evidence$/i);
+        const coalitionEvidence = url.pathname.match(/^\/api\/coalition-execution-workspaces\/([0-9a-f-]{36})\/evidence$/i);
         if (coalitionEvidence && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
@@ -879,7 +879,7 @@ const server = http.createServer(async (req, res) => {
           );
           return send(res, data.replayed ? 200 : 201, { data, requestId });
         }
-        const evidenceReview = url.pathname.match(/^\\/api\\/coalition-execution-evidence\\/([0-9a-f-]{36})\\/review$/i);
+        const evidenceReview = url.pathname.match(/^\/api\/coalition-execution-evidence\/([0-9a-f-]{36})\/review$/i);
         if (evidenceReview && req.method === "POST") {
           if (!req.headers["content-type"]?.toLowerCase().includes("application/json")) return send(res, 415, { error: "application_json_required", requestId });
           const idempotencyKey = req.headers["idempotency-key"];
@@ -1193,6 +1193,12 @@ const server = http.createServer(async (req, res) => {
     if (error.code === "OPPORTUNITY_PARTNER_NOT_DISCOVERABLE") return send(res, 409, { error: "partner_not_verified_and_discoverable", requestId });
     if (error.code === "OPPORTUNITY_PARTNER_CONFLICT_REVIEW_REQUIRED") return send(res, 409, { error: "partner_conflict_review_required", requestId });
     if (error.code === "OPPORTUNITY_PARTNER_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "partner_invitation_already_active", requestId });
+    if (error.code === "COALITION_AGREEMENT_IDEMPOTENCY_KEY_REUSED" || error.code === "COALITION_EXECUTION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "COALITION_AGREEMENT_NOT_FOUND") return send(res, 404, { error: "coalition_agreement_not_found", requestId });
+    if (error.code === "COALITION_EXECUTION_WORKSPACE_NOT_FOUND" || error.code === "COALITION_EXECUTION_MILESTONE_NOT_FOUND" || error.code === "COALITION_EXECUTION_EVIDENCE_NOT_FOUND") return send(res, 404, { error: "coalition_execution_resource_not_found", requestId });
+    if (error.code === "COALITION_AGREEMENT_SCOPE_NOT_ACCEPTED" || error.code === "COALITION_EXECUTION_NOT_APPROVED" || error.code === "COALITION_AGREEMENT_PRECONDITION_CONFLICT") return send(res, 409, { error: "coalition_execution_preconditions_not_met", requestId });
+    if (error.code === "COALITION_SCOPE_AGREEMENT_PARTY_REQUIRED") return send(res, 403, { error: "coalition_scope_agreement_party_required", requestId });
+    if (error.code === "COALITION_EXECUTION_WORKSPACE_NOT_ACTIVE") return send(res, 409, { error: "coalition_execution_workspace_not_active", requestId });
     if (error.code === "PARTNER_SCOPE_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "PARTNER_SCOPE_PROPOSAL_NOT_FOUND") return send(res, 404, { error: "partner_scope_proposal_not_found", requestId });
     if (error.code === "PARTNER_SCOPE_NEGOTIATION_NOT_ACTIVE") return send(res, 409, { error: "partner_scope_negotiation_not_active", requestId });
