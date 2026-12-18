@@ -23,7 +23,7 @@ IATI_INGESTION_ADMIN_DATABASE_URL='postgresql://...' npm run iati:source -- \
   --page-size=250 \
   --max-pages=10 \
   --interval-seconds=86400 \
-  --min-request-interval-seconds=1 \
+  --min-request-interval-ms=1000 \
   --daily-request-limit=500 \
   --active=true
 ```
