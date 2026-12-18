@@ -146,6 +146,7 @@ CREATE FUNCTION create_funding_program_concept_source_amendment(
   expected_base_version integer,
   expected_base_snapshot_sha256 text,
   proposed_source_need_ids uuid[],
+  expected_source_organization_ids uuid[],
   amendment_reason text,
   amendment_snapshot_sha256 text,
   replacement_revision_snapshot_sha256 text,
@@ -186,6 +187,10 @@ BEGIN
      OR proposed_source_need_ids IS NULL OR cardinality(proposed_source_need_ids) NOT BETWEEN 2 AND 30
      OR array_position(proposed_source_need_ids, NULL) IS NOT NULL
      OR uuid_array_has_duplicates(proposed_source_need_ids)
+     OR expected_source_organization_ids IS NULL
+     OR cardinality(expected_source_organization_ids) NOT BETWEEN 1 AND 30
+     OR array_position(expected_source_organization_ids, NULL) IS NOT NULL
+     OR uuid_array_has_duplicates(expected_source_organization_ids)
      OR amendment_reason IS NULL OR length(trim(amendment_reason)) NOT BETWEEN 20 AND 2000
      OR amendment_snapshot_sha256 IS NULL OR amendment_snapshot_sha256 !~ ''^[a-f0-9]{64}$''
      OR replacement_revision_snapshot_sha256 IS NULL OR replacement_revision_snapshot_sha256 !~ ''^[a-f0-9]{64}$''
@@ -261,6 +266,7 @@ BEGIN
     INTO current_originator_ids
     FROM unfunded_needs n WHERE n.id = ANY(current_revision.source_need_ids);
   IF derived_originator_ids IS NULL OR cardinality(derived_originator_ids) = 0
+     OR derived_originator_ids IS DISTINCT FROM expected_source_organization_ids
      OR current_originator_ids IS DISTINCT FROM
        (SELECT array_agg(originator_id ORDER BY originator_id)
           FROM unnest(current_revision.source_organization_ids) AS current_originators(originator_id)) THEN
@@ -324,9 +330,9 @@ BEGIN
 END;
 ';
 
-REVOKE ALL ON FUNCTION create_funding_program_concept_source_amendment(uuid, uuid, integer, text, uuid[], text, text, text, uuid, text, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION create_funding_program_concept_source_amendment(uuid, uuid, integer, text, uuid[], uuid[], text, text, text, uuid, text, uuid) FROM PUBLIC;
 GRANT opengrant_concept_governor TO CURRENT_USER;
-ALTER FUNCTION create_funding_program_concept_source_amendment(uuid, uuid, integer, text, uuid[], text, text, text, uuid, text, uuid)
+ALTER FUNCTION create_funding_program_concept_source_amendment(uuid, uuid, integer, text, uuid[], uuid[], text, text, text, uuid, text, uuid)
   OWNER TO opengrant_concept_governor;
 REVOKE opengrant_concept_governor FROM CURRENT_USER;
 REVOKE CREATE ON SCHEMA public FROM opengrant_concept_governor;
