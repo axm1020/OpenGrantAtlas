@@ -12,6 +12,18 @@ BEGIN
 END
 $bootstrap$;
 
+DO $reviewer_role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_reviewer') THEN
+    CREATE ROLE opengrant_reviewer
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  ELSE
+    ALTER ROLE opengrant_reviewer
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+END
+$reviewer_role$;
+
 GRANT USAGE ON SCHEMA public TO opengrant_runtime;
 
 GRANT SELECT ON organizations, organization_memberships,
@@ -51,5 +63,56 @@ GRANT UPDATE (description, capability_tags, sectors, geographies,
 GRANT SELECT, INSERT ON funding_program_concepts TO opengrant_runtime;
 GRANT UPDATE (title, concept, source_need_ids, lifecycle_state, version, updated_at)
   ON funding_program_concepts TO opengrant_runtime;
+REVOKE UPDATE (title, concept, source_need_ids, lifecycle_state, version, updated_at)
+  ON funding_program_concepts FROM opengrant_runtime;
 
 GRANT SELECT ON opportunity_signals TO opengrant_runtime;
+
+-- Partner trust records are private to each tenant; disclosure history is append-only.
+GRANT SELECT ON partner_profiles TO opengrant_runtime;
+GRANT INSERT (organization_id, public_name, legal_name, website_url, sectors, geographies,
+  capabilities, network_visibility, evidence, created_by, updated_by)
+  ON partner_profiles TO opengrant_runtime;
+GRANT UPDATE (public_name, legal_name, website_url, sectors, geographies,
+  capabilities, network_visibility, evidence, updated_by, updated_at)
+  ON partner_profiles TO opengrant_runtime;
+GRANT SELECT, INSERT ON partner_conflict_disclosure_events TO opengrant_runtime;
+
+GRANT SELECT ON partner_directory_public TO opengrant_runtime;
+
+-- The public directory view is owned by a dedicated NOLOGIN read-only role.
+-- BYPASSRLS is confined to this role so its security-barrier view can project
+-- explicitly discoverable, verified rows while the base table stays tenant-private.
+DO $directory_reader$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_directory_reader') THEN
+    CREATE ROLE opengrant_directory_reader
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+  ELSE
+    ALTER ROLE opengrant_directory_reader
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+  END IF;
+END
+$directory_reader$;
+
+GRANT USAGE, CREATE ON SCHEMA public TO opengrant_directory_reader;
+GRANT SELECT ON partner_profiles TO opengrant_directory_reader;
+GRANT opengrant_directory_reader TO CURRENT_USER;
+ALTER VIEW partner_directory_public OWNER TO opengrant_directory_reader;
+REVOKE opengrant_directory_reader FROM CURRENT_USER;
+REVOKE CREATE ON SCHEMA public FROM opengrant_directory_reader;
+
+GRANT SELECT ON partner_profile_verification_events TO opengrant_runtime;
+
+GRANT SELECT, INSERT ON partner_capacity_events TO opengrant_runtime;
+
+-- Opportunity candidate revision and cross-originator approval ledger.
+GRANT SELECT, INSERT ON funding_program_concept_revisions TO opengrant_runtime;
+GRANT SELECT, INSERT ON funding_program_concept_originators TO opengrant_runtime;
+GRANT SELECT ON funding_program_concept_approval_events TO opengrant_runtime;
+GRANT EXECUTE ON FUNCTION record_funding_program_concept_approval(uuid, uuid, integer, text, text, uuid, text, uuid) TO opengrant_runtime;
+GRANT EXECUTE ON FUNCTION get_funding_program_concept_approval_summary(uuid, uuid, integer) TO opengrant_runtime;
+
+-- Candidate-bound partner invitation ledger.
+GRANT SELECT, INSERT ON opportunity_partner_invitations TO opengrant_runtime;
+GRANT SELECT, INSERT ON opportunity_partner_invitation_events TO opengrant_runtime;

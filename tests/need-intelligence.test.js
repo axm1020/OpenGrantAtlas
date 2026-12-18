@@ -194,3 +194,235 @@ test("refuses to create a program concept from a single-organization cluster", (
   const result = createFundingProgramConcept({ status: "candidate_cluster", needCount: 1, participatingOrganizations: ["org-1"] }, { objective: "A sufficiently long project objective for validation." });
   assert.equal(result.ok, false);
 });
+
+
+test("ranks delivery partners by evidenced capability, sector, and geography fit", async () => {
+  const { rankDeliveryPartners } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const result = rankDeliveryPartners(cluster, [
+    {
+      id: "partner-strong", organizationId: "org-3", name: "Regional Water Engineering",
+      operationalStatus: "active", conflictStatus: "declared_none",
+      capabilities: ["water treatment", "rural health"], sectors: ["health"], geographies: ["KE"],
+      evidence: [{ sourceUrl: "https://partner.example.org/capability", contentHash: hash, sourceType: "official", reviewStatus: "verified" }]
+    },
+    {
+      id: "partner-weak", organizationId: "org-4", name: "General Services Group",
+      operationalStatus: "active", conflictStatus: "declared_none",
+      capabilities: ["office administration"], sectors: ["education"], geographies: ["GLOBAL"],
+      evidence: [{ sourceUrl: "https://partner.example.org/profile", contentHash: hash, sourceType: "research", reviewStatus: "verified" }]
+    }
+  ]);
+  assert.equal(result.ok, true);
+  assert.equal(result.algorithmVersion, "delivery-partner-fit-v1");
+  assert.equal(result.ranked[0].partnerId, "partner-strong");
+  assert.ok(result.ranked[0].fitScore > result.ranked[1].fitScore);
+  assert.equal(result.ranked[0].components.capabilityAlignment, 40);
+  assert.ok(result.ranked[0].reviewRequired.includes("participant_consent"));
+  assert.ok(result.ranked[0].disclaimer.includes("not an endorsement"));
+});
+
+test("excludes inactive, conflicted, participating, and unverified delivery partners", async () => {
+  const { rankDeliveryPartners } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const base = {
+    name: "Candidate Partner", operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    evidence: [{ sourceUrl: "https://partner.example.org/profile", contentHash: hash, sourceType: "official", reviewStatus: "verified" }]
+  };
+  const result = rankDeliveryPartners(cluster, [
+    { ...base, id: "inactive", organizationId: "org-3", operationalStatus: "suspended" },
+    { ...base, id: "conflict", organizationId: "org-4", conflictStatus: "not_disclosed" },
+    { ...base, id: "member", organizationId: "org-1" },
+    { ...base, id: "unverified", organizationId: "org-5", evidence: [{ ...base.evidence[0], reviewStatus: "pending" }] }
+  ]);
+  assert.equal(result.ranked.length, 0);
+  assert.deepEqual(result.excluded.map(item => item.reason).sort(), [
+    "already_participating", "conflict_disclosure_required", "partner_not_active",
+    "verified_capability_evidence_required"
+  ]);
+});
+
+test("rejects malformed clusters and oversized partner candidate sets", async () => {
+  const { rankDeliveryPartners } = await import("../src/need-intelligence.js");
+  assert.equal(rankDeliveryPartners({}, []).ok, false);
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  assert.deepEqual(rankDeliveryPartners(cluster, Array.from({ length: 501 }, () => ({}))).errors,
+    ["candidate_cluster_and_bounded_partner_list_required"]);
+});
+
+
+test("does not accept unbounded or malformed partner evidence metadata", async () => {
+  const { rankDeliveryPartners } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const base = {
+    name: "Evidence Candidate", operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment"], sectors: ["health"], geographies: ["KE"]
+  };
+  const tooMany = Array.from({ length: 51 }, (_, index) => ({
+    sourceUrl: `https://partner.example.org/evidence/${index}`,
+    contentHash: hash, sourceType: "official", reviewStatus: "verified"
+  }));
+  const malformedDate = [{
+    sourceUrl: "https://partner.example.org/evidence",
+    contentHash: hash, sourceType: "official", reviewStatus: "verified", observedAt: "not-a-date"
+  }];
+  const result = rankDeliveryPartners(cluster, [
+    { ...base, id: "too-many", organizationId: "org-3", evidence: tooMany },
+    { ...base, id: "bad-date", organizationId: "org-4", evidence: malformedDate }
+  ]);
+  assert.equal(result.ranked.length, 0);
+  assert.deepEqual(result.excluded.map(item => item.reason), [
+    "verified_capability_evidence_required",
+    "verified_capability_evidence_required"
+  ]);
+});
+
+
+test("builds reviewable opportunity-formation candidates from verified funder and partner evidence", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const signals = [{
+    id: "signal-1", funderId: "funder-1", funderName: "Regional Innovation Fund",
+    priorityTags: ["water treatment", "rural health"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 0
+  }];
+  const partners = [{
+    id: "partner-1", organizationId: "org-3", name: "Water Systems Delivery",
+    operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment", "rural health"], sectors: ["health"], geographies: ["KE"],
+    evidence: [
+      { sourceUrl: "https://partner.example.org/capability", contentHash: hash, sourceType: "official", reviewStatus: "verified" },
+      { sourceUrl: "https://partner.example.org/deployments", contentHash: hash, sourceType: "official", reviewStatus: "verified" }
+    ]
+  }];
+  const result = buildOpportunityFormationCandidates(cluster, signals, partners);
+  assert.equal(result.ok, true);
+  assert.equal(result.algorithmVersion, "opportunity-formation-v1");
+  assert.equal(result.candidateCount, 1);
+  const candidate = result.candidates[0];
+  assert.equal(candidate.lifecycle.fundingStatus, "not_funded");
+  assert.equal(candidate.lifecycle.funderEngagement, "not_contacted");
+  assert.equal(candidate.readiness.score, 100);
+  assert.equal(candidate.cluster.indicativeBudget.currency, "USD");
+  assert.ok(candidate.requiredReviews.includes("obtain_explicit_consent_before_any_external_engagement"));
+  assert.equal(result.policy.noAutomaticEligibilityClaims, true);
+});
+
+test("does not manufacture a combined readiness score when partner evidence is absent", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const signals = [{
+    id: "signal-1", funderId: "funder-1", funderName: "Regional Innovation Fund",
+    priorityTags: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 10
+  }];
+  const result = buildOpportunityFormationCandidates(cluster, signals, []);
+  assert.equal(result.candidates.length, 1);
+  assert.equal(result.candidates[0].readiness.score, null);
+  assert.equal(result.candidates[0].readiness.interpretation, "partner_evidence_missing");
+  assert.ok(result.warnings.includes("no_evidenced_delivery_partner_meets_threshold"));
+});
+
+test("excludes unverified funding signals from opportunity-formation candidates", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const result = buildOpportunityFormationCandidates(cluster, [{
+    id: "unverified", funderId: "funder-1", funderName: "Unverified Fund",
+    priorityTags: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "pending", evidenceAgeDays: 1
+  }], []);
+  assert.equal(result.candidates.length, 0);
+  assert.equal(result.excluded.unverifiedFunderSignals, 1);
+  assert.ok(result.warnings.includes("no_verified_funder_signal_meets_threshold"));
+});
+
+test("rejects invalid opportunity-formation bounds and oversized source collections", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  assert.equal(buildOpportunityFormationCandidates(cluster, [], [], { maxCandidates: 0 }).ok, false);
+  assert.equal(buildOpportunityFormationCandidates(cluster, Array.from({ length: 1001 }, () => ({})), []).ok, false);
+});
+
+
+test("rejects duplicate or missing stable funder signal identifiers", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const signal = {
+    id: "duplicate", funderId: "funder-1", funderName: "Regional Innovation Fund",
+    priorityTags: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 1
+  };
+  assert.deepEqual(buildOpportunityFormationCandidates(cluster, [signal, signal], []).errors,
+    ["funding_signal_ids_must_be_unique_and_valid"]);
+  const missingId = { ...signal };
+  delete missingId.id;
+  assert.deepEqual(buildOpportunityFormationCandidates(cluster, [missingId], []).errors,
+    ["funding_signal_ids_must_be_unique_and_valid"]);
+});
+
+
+test("opportunity candidate identifiers are stable across input ordering", async () => {
+  const { buildOpportunityFormationCandidates } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const signals = [{
+    id: "stable-signal", funderId: "funder-1", funderName: "Stable Funder",
+    priorityTags: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    sourceType: "official", sourceUrl: "https://funder.example.org/programme",
+    contentHash: hash, verificationStatus: "verified", evidenceAgeDays: 0
+  }];
+  const partner = {
+    id: "stable-partner", organizationId: "org-3", name: "Stable Partner",
+    operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    evidence: [
+      { sourceUrl: "https://partner.example.org/a", contentHash: hash, sourceType: "official", reviewStatus: "verified" },
+      { sourceUrl: "https://partner.example.org/b", contentHash: hash, sourceType: "official", reviewStatus: "verified" }
+    ]
+  };
+  const first = buildOpportunityFormationCandidates(cluster, signals, [partner]).candidates[0];
+  const second = buildOpportunityFormationCandidates(cluster, [...signals].reverse(), [partner]).candidates[0];
+  assert.match(first.candidateId, /^[a-f0-9]{64}$/);
+  assert.equal(first.candidateId, second.candidateId);
+});
+
+
+test("rejects invalid partner taxonomy and geography rather than scoring malformed profiles", async () => {
+  const { rankDeliveryPartners } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const base = {
+    name: "Malformed Partner", operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    evidence: [{ sourceUrl: "https://partner.example.org/profile", contentHash: hash, sourceType: "official", reviewStatus: "verified" }]
+  };
+  const result = rankDeliveryPartners(cluster, [
+    { ...base, id: "bad-sector", organizationId: "org-3", sectors: ["unknown-sector"] },
+    { ...base, id: "bad-country", organizationId: "org-4", geographies: ["NOT_A_COUNTRY"] },
+    { ...base, id: "bad-capability", organizationId: "org-5", capabilities: ["x".repeat(65)] }
+  ]);
+  assert.equal(result.ranked.length, 0);
+  assert.equal(result.excluded.length, 3);
+  assert.ok(result.excluded.every(item => item.reason === "invalid_partner_profile"));
+});
+
+test("counts an organization only once in partner ranking", async () => {
+  const { rankDeliveryPartners } = await import("../src/need-intelligence.js");
+  const cluster = clusterUnfundedNeeds([need("n1", "org-1"), need("n2", "org-2")]).clusters[0];
+  const base = {
+    organizationId: "org-3", name: "Partner Duplicate",
+    operationalStatus: "active", conflictStatus: "declared_none",
+    capabilities: ["water treatment"], sectors: ["health"], geographies: ["KE"],
+    evidence: [{ sourceUrl: "https://partner.example.org/profile", contentHash: hash, sourceType: "official", reviewStatus: "verified" }]
+  };
+  const result = rankDeliveryPartners(cluster, [
+    { ...base, id: "profile-a" },
+    { ...base, id: "profile-b", name: "Partner Duplicate Alternate" }
+  ]);
+  assert.equal(result.ranked.length, 1);
+  assert.equal(result.excluded.length, 1);
+  assert.equal(result.excluded[0].reason, "duplicate_organization_profile");
+});

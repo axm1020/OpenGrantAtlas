@@ -153,3 +153,43 @@ Curator decision requests include `expectedSnapshotId`, the immutable source sna
 
 
 Curator API decision requests must include a UUID `Idempotency-Key` header. The key is persisted as `opportunity_review_events.request_id` and protected by a partial unique index. An identical retry returns the original decision result without inserting a second event or repeating the state transition. A key reused with a different opportunity, reviewer, decision, notes, or evidence version returns HTTP 409 (`idempotency_key_reused`). Concurrent key collisions are normalized to the same conflict response. System-generated queue events and CLI invocations may leave the request key null or generate a one-shot UUID respectively.
+
+
+## Partner trust records
+
+Migration 020 adds a tenant-owned partner profile with explicit private-by-default visibility, bounded capability/sector/geography metadata, bounded evidence references, and a verification lifecycle. Discoverability is an explicit organization-admin choice; a discoverable profile is not a platform endorsement or proof of current availability.
+
+Conflict-of-interest disclosures are stored as tenant-private append-only events. Only organization owners and administrators can read or append these records. The runtime role cannot update or delete disclosure history. Each event carries an idempotency key and a SHA-256 request fingerprint so the application service can safely enforce replay semantics.
+
+This migration establishes the persistence and database authorization boundary only. Public partner discovery, profile mutation endpoints, disclosure workflows, and invitation integration must be implemented and tested in the application layer before these records are treated as an operational partner registry.
+
+
+Partner discovery is exposed through a security-barrier view that returns only public organization name, website, sectors, geographies, capabilities, verification state, and update time. The base profile table remains tenant-private under forced RLS. The view is owned by a dedicated NOLOGIN, non-superuser, SELECT-only BYPASSRLS role; the application runtime role is not a member and cannot query private cross-tenant columns through the base table. The bootstrap temporarily grants schema CREATE only to transfer view ownership, then revokes it.
+
+
+## Independent partner verification operations
+
+The partner review queue and decision APIs reuse the exact OIDC subject allowlist in `SOURCE_REVIEWER_SUBJECTS` and the separate `DATABASE_REVIEW_URL` connection. Run `db/bootstrap/reviewer-role.sql` with the database administrator after migrations and runtime-role bootstrap, then grant `opengrant_reviewer` to the dedicated reviewer login (for example, `GRANT opengrant_reviewer TO opengrant_curator`). The reviewer login must not own protected tables and must not be a superuser or BYPASSRLS role.
+
+Review decisions are bound to the profile fingerprint returned by the queue. A changed profile/evidence payload returns HTTP 409 and requires the curator to reload the queue. Verification decisions require at least one HTTPS evidence reference with a SHA-256 hash. Each decision stores an immutable JSON snapshot of the exact profile/evidence reviewed, the reviewer subject, note, decision, request ID, and idempotency fingerprint. The reviewer role can update only the verification state and timestamp; it cannot modify profile facts or evidence. Revocation moves the current profile to `stale` and appends a `revoked` event.
+
+
+## Partner capacity declarations
+
+Migration `021_partner_capacity_governance.sql` adds an append-only tenant-private capacity event ledger. Owners/admins may declare a capability, sector, ISO geography or GLOBAL scope, a positive quantity/unit, and an explicit UTC time window capped at 366 days. A declaration may record an explicit intent to share with the network, but this API does not publish capacity to other organizations or promise a reservation. Withdrawal appends a new event with a reason; it never edits or deletes the original declaration. Idempotency keys, actor context, tenant RLS, trigger-enforced lifecycle rules, and audit-chain events protect the lifecycle. Cross-tenant capacity discovery remains disabled until a separately consented, verified projection and privacy review are implemented.
+
+## Opportunity candidate governance
+
+Migration `022_candidate_originator_approvals.sql` adds immutable candidate revision snapshots, a source-originator registry, and an append-only approval/revocation ledger. Candidate creation accepts only submitted needs visible to the lead organization through existing tenant membership or active sharing consent, and requires independently verified source evidence. The revision records the source need IDs, originating organization IDs, normalized concept snapshot, version, and SHA-256 fingerprint.
+
+Every originating organization must approve the exact revision hash through an owner/admin decision. The database function is owned by a dedicated NOLOGIN, narrowly granted BYPASSRLS governor role so it can validate cross-tenant originator membership and compute approval state without exposing raw approval rows across tenant boundaries. The runtime role cannot directly mutate approval events or candidate lifecycle state. Candidate state becomes `approved` only after all originators approve; a revocation returns it to `awaiting_consent`.
+
+Readiness is stricter than approval count: every source need must remain submitted, retain verified evidence, and remain accessible to the candidate owner under current public/consortium consent and accepted invitation state. If consent expires or is revoked, `readyForPartnerOutreach` becomes false even if prior approvals remain. Originators may always revoke an approval; a new approval requires source access to be restored. This workflow does not send partner invitations or contact external parties.
+
+## Candidate-bound partner invitation governance
+
+Migration `023_candidate_partner_invitations.sql` adds a tenant-scoped invitation ledger bound to an exact candidate revision and verified partner profile revision. Each invitation stores immutable scope and due-diligence snapshots, the invitation message, expiry, idempotency fingerprint, and source candidate hash. The recipient can read only invitations addressed to its organization; the candidate owner can read invitations it issued.
+
+The state ledger is append-only: `sent`, `accepted`, `declined`, `confirmed`, and `withdrawn`. Only the invited partner's owner/admin can accept or decline; acceptance requires an explicit conflict declaration, and a mitigated conflict requires a mitigation plan. Only the candidate owner's owner/admin can confirm bilateral acceptance or withdraw an unconfirmed invitation. Expiry is enforced at response and confirmation time and is projected as a read-time state rather than mutating history.
+
+Acceptance revalidates that the candidate revision is still current and unanimously approved, every source remains accessible with verified evidence, and the partner profile remains verified at the same profile timestamp. Scope, due diligence, invitation rows, and event history cannot be updated or deleted by runtime users. The runtime role has only SELECT/INSERT grants under forced RLS.

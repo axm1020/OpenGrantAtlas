@@ -38,3 +38,9 @@ GRANT UPDATE (review_status, reviewed_by, reviewed_at, review_note)
 GRANT SELECT, INSERT ON opportunity_signal_review_events TO opengrant_reviewer;
 GRANT SELECT, INSERT ON opportunity_signals TO opengrant_reviewer;
 GRANT UPDATE (is_current) ON opportunity_signals TO opengrant_reviewer;
+
+
+-- Independent partner profile verification; reviewers cannot edit profile facts or evidence.
+GRANT SELECT ON partner_profiles TO opengrant_reviewer;
+GRANT UPDATE (verification_status, updated_at) ON partner_profiles TO opengrant_reviewer;
+GRANT SELECT, INSERT ON partner_profile_verification_events TO opengrant_reviewer;

@@ -844,6 +844,313 @@ export class PostgresStore {
     });
   }
 
+  async listPartnerProfileVerificationHistory(principalId, organizationId, { limit = 50, offset = 0 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        `SELECT id, organization_id, reviewer_principal_id, decision,
+                profile_fingerprint, note, request_id, created_at
+           FROM partner_profile_verification_events
+          WHERE organization_id = $1
+          ORDER BY created_at DESC, id DESC
+          LIMIT $2 OFFSET $3`,
+        [organizationId, safeLimit, safeOffset]
+      );
+      return result.rows;
+    });
+  }
+
+  async getPartnerProfile(principalId, organizationId) {
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        `SELECT organization_id, public_name, legal_name, website_url, sectors,
+                geographies, capabilities, network_visibility, verification_status,
+                evidence, created_by, updated_by, created_at, updated_at
+           FROM partner_profiles WHERE organization_id = $1`,
+        [organizationId]
+      );
+      return result.rows[0] ?? null;
+    });
+  }
+
+  async upsertPartnerProfile(principalId, organizationId, input, requestId = null) {
+    const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        `INSERT INTO partner_profiles
+          (organization_id, public_name, legal_name, website_url, sectors, geographies,
+           capabilities, network_visibility, evidence, created_by, updated_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$10)
+         ON CONFLICT (organization_id) DO UPDATE SET
+           public_name = EXCLUDED.public_name, legal_name = EXCLUDED.legal_name,
+           website_url = EXCLUDED.website_url, sectors = EXCLUDED.sectors,
+           geographies = EXCLUDED.geographies, capabilities = EXCLUDED.capabilities,
+           network_visibility = EXCLUDED.network_visibility, evidence = EXCLUDED.evidence,
+           updated_by = EXCLUDED.updated_by, updated_at = now()
+         RETURNING organization_id, public_name, legal_name, website_url, sectors,
+                   geographies, capabilities, network_visibility, verification_status,
+                   evidence, created_by, updated_by, created_at, updated_at`,
+        [organizationId, input.publicName, input.legalName, input.websiteUrl,
+          input.sectors, input.geographies, input.capabilities, input.networkVisibility,
+          JSON.stringify(input.evidence), principalId]
+      );
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "partner.profile.updated",
+        resourceType: "partner_profile", resourceId: organizationId, requestId,
+        payload: { networkVisibility: input.networkVisibility, evidenceCount: input.evidence.length,
+          requestFingerprint: fingerprint }
+      });
+      return result.rows[0];
+    });
+  }
+
+  async listDiscoverablePartnerProfiles(principalId, organizationId, { limit = 50, offset = 0, sector = "", geography = "", capability = "" } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT organization_id, public_name, website_url, sectors,
+                geographies, capabilities, verification_status, updated_at
+           FROM partner_directory_public
+          WHERE true
+            AND verification_status = 'verified'
+            AND ($1 = '' OR $1 = ANY(sectors))
+            AND ($2 = '' OR $2 = ANY(geographies))
+            AND ($3 = '' OR $3 = ANY(capabilities))
+          ORDER BY public_name, organization_id
+          LIMIT $4 OFFSET $5`,
+        [sector, geography, capability, safeLimit, safeOffset]
+      );
+      return { data: result.rows, limit: safeLimit, offset: safeOffset };
+    });
+  }
+
+  async declarePartnerCapacity(principalId, organizationId, input, idempotencyKey, requestId = null) {
+    assertUuid(idempotencyKey, "idempotency key");
+    const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
+    const declarationId = randomUUID();
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      if (input.shareWithNetwork) {
+        const verifiedProfile = await client.query(
+          `SELECT 1 FROM partner_profiles
+            WHERE organization_id = $1 AND network_visibility = 'discoverable'
+              AND verification_status = 'verified'
+              AND $2 = ANY(capabilities) AND $3 = ANY(sectors)
+              AND ($4 = ANY(geographies) OR 'GLOBAL' = ANY(geographies))`,
+          [organizationId, input.capability, input.sector, input.geography]
+        );
+        if (!verifiedProfile.rows[0]) {
+          const error = new Error("partner_capacity_network_sharing_requires_verified_profile");
+          error.code = "PARTNER_CAPACITY_NETWORK_SHARING_REQUIRES_VERIFIED_PROFILE";
+          throw error;
+        }
+      }
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `partner-capacity:${organizationId}:${idempotencyKey}`
+      ]);
+      const prior = await client.query(
+        "SELECT id, declaration_id, request_fingerprint FROM partner_capacity_events WHERE idempotency_key = $1",
+        [idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("partner_capacity_idempotency_key_reused");
+          error.code = "PARTNER_CAPACITY_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        const replay = await client.query(
+          "SELECT * FROM partner_capacity_events WHERE id = $1",
+          [prior.rows[0].id]
+        );
+        return { ...replay.rows[0], replayed: true };
+      }
+      const inserted = await client.query(
+        `INSERT INTO partner_capacity_events
+          (declaration_id, organization_id, action, capability, sector, geography,
+           capacity_quantity, capacity_unit, window_start, window_end, share_with_network,
+           actor_principal_id, idempotency_key, request_fingerprint, request_id)
+         VALUES ($1,$2,'declared',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+         RETURNING *`,
+        [declarationId, organizationId, input.capability, input.sector, input.geography,
+          input.capacityQuantity, input.capacityUnit, input.windowStart, input.windowEnd,
+          input.shareWithNetwork, principalId, idempotencyKey, fingerprint, requestId]
+      );
+      const event = inserted.rows[0];
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "partner.capacity_declared",
+        resourceType: "partner_capacity_declaration", resourceId: declarationId, requestId,
+        payload: { capability: input.capability, sector: input.sector, geography: input.geography,
+          capacityQuantity: input.capacityQuantity, capacityUnit: input.capacityUnit,
+          windowStart: input.windowStart, windowEnd: input.windowEnd,
+          shareWithNetwork: input.shareWithNetwork }
+      });
+      return { ...event, replayed: false };
+    });
+  }
+
+  async withdrawPartnerCapacity(principalId, organizationId, declarationId, reason, idempotencyKey, requestId = null) {
+    assertUuid(declarationId, "capacity declaration");
+    assertUuid(idempotencyKey, "idempotency key");
+    const input = { declarationId, reason: reason.trim() };
+    const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `partner-capacity:${organizationId}:${declarationId}`
+      ]);
+      const prior = await client.query(
+        "SELECT id, request_fingerprint FROM partner_capacity_events WHERE idempotency_key = $1",
+        [idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("partner_capacity_idempotency_key_reused");
+          error.code = "PARTNER_CAPACITY_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        const replay = await client.query("SELECT * FROM partner_capacity_events WHERE id = $1", [prior.rows[0].id]);
+        return { ...replay.rows[0], replayed: true };
+      }
+      const latest = await client.query(
+        `SELECT DISTINCT ON (declaration_id) *
+           FROM partner_capacity_events
+          WHERE declaration_id = $1 AND organization_id = $2
+          ORDER BY declaration_id, created_at DESC, id DESC`,
+        [declarationId, organizationId]
+      );
+      const current = latest.rows[0];
+      if (!current) {
+        const error = new Error("partner_capacity_declaration_not_found");
+        error.code = "PARTNER_CAPACITY_DECLARATION_NOT_FOUND";
+        throw error;
+      }
+      if (current.action !== "declared") {
+        const error = new Error("partner_capacity_already_withdrawn");
+        error.code = "PARTNER_CAPACITY_ALREADY_WITHDRAWN";
+        throw error;
+      }
+      const inserted = await client.query(
+        `INSERT INTO partner_capacity_events
+          (declaration_id, organization_id, action, capability, sector, geography,
+           capacity_quantity, capacity_unit, window_start, window_end, share_with_network,
+           actor_principal_id, withdrawal_reason, idempotency_key, request_fingerprint, request_id)
+         VALUES ($1,$2,'withdrawn',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+         RETURNING *`,
+        [declarationId, organizationId, current.capability, current.sector, current.geography,
+          current.capacity_quantity, current.capacity_unit, current.window_start, current.window_end,
+          current.share_with_network, principalId, input.reason, idempotencyKey, fingerprint, requestId]
+      );
+      const event = inserted.rows[0];
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "partner.capacity_withdrawn",
+        resourceType: "partner_capacity_declaration", resourceId: declarationId, requestId,
+        payload: { reason: input.reason }
+      });
+      return { ...event, replayed: false };
+    });
+  }
+
+  async listPartnerCapacity(principalId, organizationId, { limit = 50, offset = 0, includeHistory = false } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        `WITH latest AS (
+           SELECT DISTINCT ON (declaration_id) *
+             FROM partner_capacity_events
+            WHERE organization_id = $1
+            ORDER BY declaration_id, created_at DESC, id DESC
+         )
+         SELECT id, declaration_id, organization_id, action, capability, sector, geography,
+                capacity_quantity, capacity_unit, window_start, window_end,
+                share_with_network, actor_principal_id, withdrawal_reason, created_at,
+                (action = 'declared' AND window_end > now() AND window_start <= now()) AS currently_available
+           FROM latest
+          ORDER BY window_start, declaration_id
+          LIMIT $2 OFFSET $3`,
+        [organizationId, safeLimit, safeOffset]
+      );
+      if (!includeHistory) return { data: result.rows, limit: safeLimit, offset: safeOffset };
+      const history = await client.query(
+        `SELECT id, declaration_id, action, capability, sector, geography,
+                capacity_quantity, capacity_unit, window_start, window_end,
+                share_with_network, withdrawal_reason, created_at
+           FROM partner_capacity_events
+          WHERE organization_id = $1
+          ORDER BY created_at DESC, id DESC
+          LIMIT $2 OFFSET $3`,
+        [organizationId, safeLimit, safeOffset]
+      );
+      return { data: result.rows, history: history.rows, limit: safeLimit, offset: safeOffset };
+    });
+  }
+
+  async createPartnerConflictDisclosure(principalId, organizationId, input, idempotencyKey, requestId = null) {
+    assertUuid(input.counterpartyOrganizationId, "counterparty organization");
+    assertUuid(idempotencyKey, "idempotency key");
+    const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `partner-conflict:${organizationId}:${idempotencyKey}`
+      ]);
+      const prior = await client.query(
+        `SELECT id, request_fingerprint FROM partner_conflict_disclosure_events
+          WHERE idempotency_key = $1`, [idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("partner_conflict_idempotency_key_reused");
+          error.code = "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        const replay = await client.query(
+          `SELECT id, organization_id, counterparty_organization_id, conflict_type,
+                  relationship_description, disposition, valid_until, actor_principal_id, created_at
+             FROM partner_conflict_disclosure_events WHERE id = $1`, [prior.rows[0].id]
+        );
+        return { ...replay.rows[0], replayed: true };
+      }
+      const inserted = await client.query(
+        `INSERT INTO partner_conflict_disclosure_events
+          (organization_id, counterparty_organization_id, conflict_type,
+           relationship_description, disposition, valid_until, actor_principal_id,
+           idempotency_key, request_fingerprint, request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         RETURNING id, organization_id, counterparty_organization_id, conflict_type,
+                   relationship_description, disposition, valid_until, actor_principal_id, created_at`,
+        [organizationId, input.counterpartyOrganizationId, input.conflictType,
+          input.relationshipDescription, input.disposition, input.validUntil,
+          principalId, idempotencyKey, fingerprint, requestId]
+      );
+      const event = inserted.rows[0];
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "partner.conflict_disclosed",
+        resourceType: "partner_conflict_disclosure", resourceId: event.id, requestId,
+        payload: { counterpartyOrganizationId: input.counterpartyOrganizationId,
+          conflictType: input.conflictType, disposition: input.disposition }
+      });
+      return { ...event, replayed: false };
+    });
+  }
+
+  async listPartnerConflictDisclosures(principalId, organizationId, { counterpartyOrganizationId = null, limit = 50, offset = 0 } = {}) {
+    if (counterpartyOrganizationId) assertUuid(counterpartyOrganizationId, "counterparty organization");
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      const result = await client.query(
+        `SELECT id, organization_id, counterparty_organization_id, conflict_type,
+                relationship_description, disposition, valid_until, actor_principal_id, created_at
+           FROM partner_conflict_disclosure_events
+          WHERE organization_id = $1
+            AND ($2::uuid IS NULL OR counterparty_organization_id = $2)
+          ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4`,
+        [organizationId, counterpartyOrganizationId, safeLimit, safeOffset]
+      );
+      return result.rows;
+    });
+  }
+
   async listNeedConsortiumInvitations(principalId, sourceOrganizationId, needId, { limit = 50, offset = 0 } = {}) {
     assertUuid(needId, "need");
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
@@ -1457,6 +1764,469 @@ export class PostgresStore {
         tasksByStatus: Object.fromEntries(statuses.rows.map(row => [row.status, row.count])),
         overdueWorkItems: overdue.rows
       };
+    });
+  }
+
+  async createFundingProgramConcept(principalId, organizationId, input, idempotencyKey, requestId = null) {
+    assertUuid(idempotencyKey, "idempotency key");
+    if (!input || typeof input !== "object" || Array.isArray(input)
+      || typeof input.title !== "string" || input.title.trim().length < 8 || input.title.trim().length > 240
+      || !input.concept || typeof input.concept !== "object" || Array.isArray(input.concept)) {
+      throw new TypeError("A title and structured concept object are required");
+    }
+    const sourceNeedIds = input.sourceNeedIds;
+    if (!Array.isArray(sourceNeedIds) || sourceNeedIds.length < 2 || sourceNeedIds.length > 30) {
+      throw new TypeError("A candidate must reference between 2 and 30 source needs");
+    }
+    for (const id of sourceNeedIds) assertUuid(id, "source need");
+    const uniqueNeedIds = [...new Set(sourceNeedIds.map(id => id.toLowerCase()))].sort();
+    if (uniqueNeedIds.length !== sourceNeedIds.length) throw new TypeError("Source need IDs must be unique");
+    const conceptJson = canonicalJson(input.concept);
+    if (Buffer.byteLength(conceptJson, "utf8") > 50_000) throw new TypeError("Concept snapshot exceeds 50 KB");
+    const title = input.title.trim();
+    const fingerprint = createHash("sha256").update(canonicalJson({
+      title, concept: input.concept, sourceNeedIds: uniqueNeedIds
+    })).digest("hex");
+
+    return this.withTenant(principalId, organizationId, "write", async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `funding-program-concept-create:${organizationId}:${idempotencyKey}`
+      ]);
+      const prior = await client.query(
+        `SELECT id, request_fingerprint FROM funding_program_concepts
+          WHERE organization_id = $1 AND idempotency_key = $2`,
+        [organizationId, idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("funding_program_concept_idempotency_key_reused");
+          error.code = "FUNDING_PROGRAM_CONCEPT_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        const existing = await client.query(
+          `SELECT c.id, c.title, c.concept, c.source_need_ids, c.lifecycle_state,
+                  c.version, c.created_at, c.updated_at, r.snapshot_sha256,
+                  r.source_organization_ids
+             FROM funding_program_concepts c
+             JOIN funding_program_concept_revisions r
+               ON r.organization_id = c.organization_id AND r.concept_id = c.id AND r.version = c.version
+            WHERE c.organization_id = $1 AND c.id = $2`,
+          [organizationId, prior.rows[0].id]
+        );
+        const summary = await client.query(
+          "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,$3)",
+          [organizationId, prior.rows[0].id, existing.rows[0].version]
+        );
+        const approvalSummary = summary.rows[0];
+        return {
+          ...existing.rows[0], approvalSummary,
+          readyForPartnerOutreach: approvalSummary.total_originators > 0
+            && approvalSummary.approved_originators === approvalSummary.total_originators
+            && approvalSummary.source_access_valid === true,
+          replayed: true
+        };
+      }
+
+      const needs = await client.query(
+        `SELECT n.id, n.organization_id
+           FROM unfunded_needs n
+          WHERE n.id = ANY($1::uuid[]) AND n.status = 'submitted'
+            AND EXISTS (
+              SELECT 1 FROM need_evidence e
+               WHERE e.organization_id = n.organization_id AND e.need_id = n.id
+                 AND e.review_status = 'verified'
+            )
+          ORDER BY n.id`,
+        [uniqueNeedIds]
+      );
+      if (needs.rows.length !== uniqueNeedIds.length) {
+        const error = new Error("candidate_source_needs_must_be_accessible_and_evidence_verified");
+        error.code = "FUNDING_PROGRAM_CONCEPT_SOURCE_NEEDS_NOT_VERIFIED";
+        throw error;
+      }
+      const originatorOrganizationIds = [...new Set(needs.rows.map(row => row.organization_id))].sort();
+      const snapshot = {
+        title, concept: input.concept, sourceNeedIds: uniqueNeedIds,
+        sourceOrganizationIds: originatorOrganizationIds, version: 1
+      };
+      const snapshotHash = createHash("sha256").update(canonicalJson(snapshot)).digest("hex");
+      const inserted = await client.query(
+        `INSERT INTO funding_program_concepts
+          (organization_id, created_by, title, concept, source_need_ids,
+           lifecycle_state, version, idempotency_key, request_fingerprint)
+         VALUES ($1,$2,$3,$4::jsonb,$5,'awaiting_consent',1,$6,$7)
+         RETURNING id, title, concept, source_need_ids, lifecycle_state, version, created_at, updated_at`,
+        [organizationId, principalId, title, JSON.stringify(input.concept),
+          uniqueNeedIds, idempotencyKey, fingerprint]
+      );
+      const candidate = inserted.rows[0];
+      await client.query(
+        `INSERT INTO funding_program_concept_revisions
+          (organization_id, concept_id, version, title, concept_snapshot,
+           source_need_ids, source_organization_ids, snapshot_sha256, created_by)
+         VALUES ($1,$2,1,$3,$4::jsonb,$5,$6,$7,$8)`,
+        [organizationId, candidate.id, title, JSON.stringify(input.concept),
+          uniqueNeedIds, originatorOrganizationIds, snapshotHash, principalId]
+      );
+      for (const originatorId of originatorOrganizationIds) {
+        await client.query(
+          `INSERT INTO funding_program_concept_originators
+            (candidate_owner_organization_id, concept_id, originator_organization_id)
+           VALUES ($1,$2,$3)`,
+          [organizationId, candidate.id, originatorId]
+        );
+      }
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "opportunity_candidate.created",
+        resourceType: "funding_program_concept", resourceId: candidate.id, requestId,
+        payload: {
+          version: 1, sourceNeedCount: uniqueNeedIds.length,
+          originatorCount: originatorOrganizationIds.length,
+          snapshotSha256: snapshotHash, lifecycleState: "awaiting_consent"
+        }
+      });
+      const summary = await client.query(
+        "SELECT * FROM get_funding_program_concept_approval_summary($1,$2,1)",
+        [organizationId, candidate.id]
+      );
+      return {
+        ...candidate, source_organization_ids: originatorOrganizationIds,
+        snapshot_sha256: snapshotHash, approvalSummary: summary.rows[0],
+        readyForPartnerOutreach: false, replayed: false
+      };
+    });
+  }
+
+  async listFundingProgramConcepts(principalId, organizationId, { limit = 50, offset = 0 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const [page, total] = await Promise.all([
+        client.query(
+          `SELECT c.id, c.title, c.concept, c.source_need_ids, c.lifecycle_state,
+                  c.version, c.created_at, c.updated_at, r.snapshot_sha256,
+                  r.source_organization_ids, approval.total_originators,
+                  approval.approved_originators, approval.pending_originators,
+                  approval.source_access_valid, approval.approvals
+             FROM funding_program_concepts c
+             JOIN funding_program_concept_revisions r
+               ON r.organization_id = c.organization_id AND r.concept_id = c.id
+              AND r.version = c.version
+             CROSS JOIN LATERAL get_funding_program_concept_approval_summary(
+               c.organization_id, c.id, c.version
+             ) approval
+            WHERE c.organization_id = $1
+            ORDER BY c.updated_at DESC, c.id ASC LIMIT $2 OFFSET $3`,
+          [organizationId, safeLimit, safeOffset]
+        ),
+        client.query("SELECT count(*)::int AS count FROM funding_program_concepts WHERE organization_id = $1", [organizationId])
+      ]);
+      const data = page.rows.map(candidate => ({
+        ...candidate,
+        approvalSummary: {
+          total_originators: candidate.total_originators,
+          approved_originators: candidate.approved_originators,
+          pending_originators: candidate.pending_originators,
+          source_access_valid: candidate.source_access_valid,
+          approvals: candidate.approvals
+        },
+        readyForPartnerOutreach: candidate.total_originators > 0
+          && candidate.approved_originators === candidate.total_originators
+          && candidate.source_access_valid === true
+      }));
+      const count = total.rows[0]?.count ?? 0;
+      return { data, count, limit: safeLimit, offset: safeOffset, hasMore: safeOffset + data.length < count };
+    });
+  }
+
+  async recordFundingProgramConceptApproval(principalId, originatorOrganizationId, input, idempotencyKey, requestId = null) {
+    assertUuid(input?.candidateOwnerOrganizationId, "candidate owner organization");
+    assertUuid(input?.conceptId, "candidate");
+    assertUuid(idempotencyKey, "idempotency key");
+    if (!Number.isSafeInteger(input.version) || input.version < 1
+      || typeof input.snapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(input.snapshotSha256)
+      || !["approved", "revoked"].includes(input.action)) {
+      throw new TypeError("A valid candidate version, snapshot hash, and approval action are required");
+    }
+    const payload = {
+      candidateOwnerOrganizationId: input.candidateOwnerOrganizationId,
+      conceptId: input.conceptId, version: input.version,
+      snapshotSha256: input.snapshotSha256, action: input.action
+    };
+    const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
+    return this.withTenant(principalId, originatorOrganizationId, "administer", async client => {
+      const result = await client.query(
+        `SELECT * FROM record_funding_program_concept_approval(
+          $1,$2,$3,$4,$5,$6,$7,$8)`,
+        [input.candidateOwnerOrganizationId, input.conceptId, input.version,
+          input.snapshotSha256, input.action, idempotencyKey, fingerprint, requestId]
+      );
+      const event = result.rows[0];
+      if (!event.replayed) {
+        await appendAuditEvent(client, {
+          organizationId: originatorOrganizationId, principalId,
+          action: `opportunity_candidate.originator_${input.action}`,
+          resourceType: "funding_program_concept", resourceId: input.conceptId, requestId,
+          payload: {
+            candidateOwnerOrganizationId: input.candidateOwnerOrganizationId,
+            version: input.version, snapshotSha256: input.snapshotSha256,
+            approvalEventId: event.event_id, allOriginatorsApproved: event.all_originators_approved
+          }
+        });
+      }
+      return event;
+    });
+  }
+
+  async createOpportunityPartnerInvitation(principalId, organizationId, input, idempotencyKey, requestId = null) {
+    assertUuid(input?.candidateId, "candidate");
+    assertUuid(input?.partnerOrganizationId, "partner organization");
+    assertUuid(idempotencyKey, "idempotency key");
+    const expiresAt = Date.parse(input?.expiresAt);
+    const now = Date.now();
+    if (!input.scopeSnapshot || typeof input.scopeSnapshot !== "object" || Array.isArray(input.scopeSnapshot)
+      || Buffer.byteLength(canonicalJson(input.scopeSnapshot), "utf8") > 20_000
+      || !input.dueDiligenceSnapshot || typeof input.dueDiligenceSnapshot !== "object" || Array.isArray(input.dueDiligenceSnapshot)
+      || Buffer.byteLength(canonicalJson(input.dueDiligenceSnapshot), "utf8") > 30_000
+      || typeof input.message !== "string" || input.message.trim().length < 20 || input.message.length > 2_000
+      || !Number.isFinite(expiresAt) || expiresAt <= now || expiresAt > now + 30 * 24 * 60 * 60 * 1000) {
+      throw new TypeError("A bounded scope, due-diligence snapshot, message, and expiry within 30 days are required");
+    }
+    const payload = {
+      candidateId: input.candidateId, partnerOrganizationId: input.partnerOrganizationId,
+      scopeSnapshot: input.scopeSnapshot, dueDiligenceSnapshot: input.dueDiligenceSnapshot,
+      message: input.message.trim(), expiresAt: new Date(expiresAt).toISOString()
+    };
+    const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
+    const invitationId = randomUUID();
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `opportunity-partner-invitation:${organizationId}:${idempotencyKey}`
+      ]);
+      const prior = await client.query(
+        "SELECT id, request_fingerprint FROM opportunity_partner_invitations WHERE candidate_owner_organization_id = $1 AND idempotency_key = $2",
+        [organizationId, idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("opportunity_partner_invitation_idempotency_key_reused");
+          error.code = "OPPORTUNITY_PARTNER_INVITATION_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        return this.getOpportunityPartnerInvitation(client, prior.rows[0].id, true);
+      }
+
+      const candidate = await client.query(
+        `SELECT c.id, c.version, c.lifecycle_state, r.snapshot_sha256,
+                approval.total_originators, approval.approved_originators,
+                approval.source_access_valid
+           FROM funding_program_concepts c
+           JOIN funding_program_concept_revisions r
+             ON r.organization_id = c.organization_id AND r.concept_id = c.id AND r.version = c.version
+           CROSS JOIN LATERAL get_funding_program_concept_approval_summary(c.organization_id,c.id,c.version) approval
+          WHERE c.organization_id = $1 AND c.id = $2`,
+        [organizationId, input.candidateId]
+      );
+      const row = candidate.rows[0];
+      if (!row || row.lifecycle_state !== "approved" || row.total_originators < 1
+        || row.total_originators !== row.approved_originators || row.source_access_valid !== true) {
+        const error = new Error("opportunity_candidate_not_ready_for_partner_outreach");
+        error.code = "OPPORTUNITY_CANDIDATE_NOT_READY_FOR_PARTNER_OUTREACH";
+        throw error;
+      }
+      if (input.partnerOrganizationId === organizationId) throw new TypeError("A partner invitation must target another organization");
+      const profile = await client.query(
+        `SELECT organization_id, public_name, website_url, sectors, geographies,
+                capabilities, verification_status, updated_at::text AS profile_updated_at
+           FROM partner_directory_public WHERE organization_id = $1 AND verification_status = 'verified'`,
+        [input.partnerOrganizationId]
+      );
+      if (!profile.rows[0]) {
+        const error = new Error("partner_profile_not_verified_and_discoverable");
+        error.code = "OPPORTUNITY_PARTNER_NOT_DISCOVERABLE";
+        throw error;
+      }
+      const activeConflict = await client.query(
+        `SELECT disposition FROM partner_conflict_disclosure_events
+          WHERE organization_id = $1 AND counterparty_organization_id = $2
+            AND (valid_until IS NULL OR valid_until > now())
+          ORDER BY created_at DESC, id DESC LIMIT 1`,
+        [organizationId, input.partnerOrganizationId]
+      );
+      const conflictDisposition = activeConflict.rows[0]?.disposition;
+      if (conflictDisposition === "declared" || conflictDisposition === "recused"
+        || (conflictDisposition === "mitigated"
+          && (input.dueDiligenceSnapshot.conflictReview !== "mitigated"
+            || typeof input.dueDiligenceSnapshot.mitigationPlan !== "string"
+            || input.dueDiligenceSnapshot.mitigationPlan.trim().length < 20))) {
+        const error = new Error("partner_invitation_conflict_review_required");
+        error.code = "OPPORTUNITY_PARTNER_CONFLICT_REVIEW_REQUIRED";
+        throw error;
+      }
+      const ownerConflictReview = input.dueDiligenceSnapshot.conflictReview;
+      if (!["no_known_conflict", "mitigated"].includes(ownerConflictReview)
+        || (ownerConflictReview === "mitigated"
+          && (typeof input.dueDiligenceSnapshot.mitigationPlan !== "string"
+            || input.dueDiligenceSnapshot.mitigationPlan.trim().length < 20
+            || input.dueDiligenceSnapshot.mitigationPlan.length > 2_000))) {
+        throw new TypeError("Originator due diligence must include a conflict declaration and mitigation plan when applicable");
+      }
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `opportunity-candidate-partner:${input.candidateId}:${input.partnerOrganizationId}`
+      ]);
+      const activeInvitation = await client.query(
+        `SELECT i.id FROM opportunity_partner_invitations i
+          JOIN LATERAL (
+            SELECT action FROM opportunity_partner_invitation_events
+             WHERE invitation_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1
+          ) latest ON true
+         WHERE i.candidate_owner_organization_id = $1 AND i.candidate_id = $2
+           AND i.partner_organization_id = $3
+           AND ((latest.action = 'accepted' OR latest.action = 'sent') AND i.expires_at > now())
+         LIMIT 1`,
+        [organizationId, input.candidateId, input.partnerOrganizationId]
+      );
+      if (activeInvitation.rows[0]) {
+        const error = new Error("opportunity_partner_invitation_already_active");
+        error.code = "OPPORTUNITY_PARTNER_INVITATION_ALREADY_ACTIVE";
+        throw error;
+      }
+      const profileFingerprint = createHash("sha256").update(canonicalJson(profile.rows[0])).digest("hex");
+      await client.query(
+        `INSERT INTO opportunity_partner_invitations
+          (id, candidate_owner_organization_id, candidate_id, candidate_version,
+           candidate_snapshot_sha256, partner_organization_id, partner_profile_fingerprint, partner_profile_updated_at,
+           scope_snapshot, due_diligence_snapshot, invitation_message, expires_at,
+           invited_by, idempotency_key, request_fingerprint, request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12,$13,$14,$15,$16)`,
+        [invitationId, organizationId, input.candidateId, row.version, row.snapshot_sha256,
+          input.partnerOrganizationId, profileFingerprint, profile.rows[0].profile_updated_at,
+          JSON.stringify(input.scopeSnapshot), JSON.stringify(input.dueDiligenceSnapshot),
+          payload.message, payload.expiresAt, principalId, idempotencyKey, fingerprint, requestId]
+      );
+      await client.query(
+        `INSERT INTO opportunity_partner_invitation_events
+          (invitation_id, actor_organization_id, actor_principal_id, action,
+           idempotency_key, request_fingerprint, request_id)
+         VALUES ($1,$2,$3,'sent',$4,$5,$6)`,
+        [invitationId, organizationId, principalId, randomUUID(), fingerprint, requestId]
+      );
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: "opportunity_candidate.partner_invitation_sent",
+        resourceType: "opportunity_partner_invitation", resourceId: invitationId, requestId,
+        payload: { candidateId: input.candidateId, candidateVersion: row.version,
+          partnerOrganizationId: input.partnerOrganizationId, expiresAt: payload.expiresAt,
+          partnerProfileFingerprint: profileFingerprint }
+      });
+      return this.getOpportunityPartnerInvitation(client, invitationId, false);
+    });
+  }
+
+  async getOpportunityPartnerInvitation(client, invitationId, replayed = false) {
+    const result = await client.query(
+      `SELECT i.id, i.candidate_owner_organization_id, i.candidate_id,
+              i.candidate_version, i.candidate_snapshot_sha256,
+              i.partner_organization_id, i.partner_profile_fingerprint,
+              i.scope_snapshot, i.due_diligence_snapshot, i.invitation_message,
+              i.expires_at, i.created_at, latest.action AS latest_action,
+              latest.response_snapshot, latest.created_at AS latest_event_at,
+              CASE WHEN latest.action = 'sent' AND i.expires_at <= now() THEN 'expired'
+                   WHEN latest.action = 'sent' THEN 'awaiting_partner_response'
+                   WHEN latest.action = 'accepted' AND i.expires_at <= now() THEN 'expired_pending_owner_confirmation'
+                   WHEN latest.action = 'accepted' THEN 'awaiting_owner_confirmation'
+                   ELSE latest.action END AS status
+         FROM opportunity_partner_invitations i
+         LEFT JOIN LATERAL (
+           SELECT action, response_snapshot, created_at FROM opportunity_partner_invitation_events
+            WHERE invitation_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1
+         ) latest ON true
+        WHERE i.id = $1`,
+      [invitationId]
+    );
+    return result.rows[0] ? { ...result.rows[0], replayed } : null;
+  }
+
+  async listOpportunityPartnerInvitations(principalId, organizationId, { limit = 50, offset = 0 } = {}) {
+    const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
+    return this.withTenant(principalId, organizationId, "read", async client => {
+      const result = await client.query(
+        `SELECT i.id, i.candidate_owner_organization_id, i.candidate_id,
+                i.candidate_version, i.candidate_snapshot_sha256,
+                i.partner_organization_id, i.partner_profile_fingerprint,
+                i.scope_snapshot, i.due_diligence_snapshot, i.invitation_message,
+                i.expires_at, i.created_at, latest.action AS latest_action,
+                latest.response_snapshot,
+                CASE WHEN latest.action = 'sent' AND i.expires_at <= now() THEN 'expired'
+                     WHEN latest.action = 'sent' THEN 'awaiting_partner_response'
+                     WHEN latest.action = 'accepted' AND i.expires_at <= now() THEN 'expired_pending_owner_confirmation'
+                     WHEN latest.action = 'accepted' THEN 'awaiting_owner_confirmation'
+                     ELSE latest.action END AS status
+           FROM opportunity_partner_invitations i
+           LEFT JOIN LATERAL (
+             SELECT action, response_snapshot FROM opportunity_partner_invitation_events
+              WHERE invitation_id = i.id ORDER BY created_at DESC, id DESC LIMIT 1
+           ) latest ON true
+          WHERE i.candidate_owner_organization_id = $1 OR i.partner_organization_id = $1
+          ORDER BY i.created_at DESC, i.id LIMIT $2 OFFSET $3`,
+        [organizationId, safeLimit, safeOffset]
+      );
+      return { data: result.rows, limit: safeLimit, offset: safeOffset };
+    });
+  }
+
+  async transitionOpportunityPartnerInvitation(principalId, organizationId, invitationId, action, input, idempotencyKey, requestId = null) {
+    assertUuid(invitationId, "partner invitation");
+    assertUuid(idempotencyKey, "idempotency key");
+    if (!["accepted", "declined", "confirmed", "withdrawn"].includes(action)) {
+      throw new TypeError("Unsupported partner invitation transition");
+    }
+    const responseSnapshot = input?.responseSnapshot && typeof input.responseSnapshot === "object"
+      && !Array.isArray(input.responseSnapshot) ? input.responseSnapshot : {};
+    const reason = typeof input?.reason === "string" ? input.reason.trim() : null;
+    if (reason !== null && (reason.length < 3 || reason.length > 1000)) {
+      throw new TypeError("Invitation transition reason must be 3–1000 characters");
+    }
+    if (action === "accepted" && (!["no_known_conflict", "mitigated"].includes(responseSnapshot.conflictStatus)
+      || (responseSnapshot.conflictStatus === "mitigated"
+        && (typeof responseSnapshot.mitigationPlan !== "string" || responseSnapshot.mitigationPlan.trim().length < 20
+          || responseSnapshot.mitigationPlan.length > 2000)))) {
+      throw new TypeError("Partner acceptance requires an explicit conflict declaration and, when mitigated, a mitigation plan");
+    }
+    const payload = { invitationId, action, reason, responseSnapshot };
+    const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
+    return this.withTenant(principalId, organizationId, "administer", async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `opportunity-partner-invitation-transition:${invitationId}:${idempotencyKey}`
+      ]);
+      const prior = await client.query(
+        "SELECT id, request_fingerprint FROM opportunity_partner_invitation_events WHERE idempotency_key = $1",
+        [idempotencyKey]
+      );
+      if (prior.rows[0]) {
+        if (prior.rows[0].request_fingerprint !== fingerprint) {
+          const error = new Error("opportunity_partner_invitation_idempotency_key_reused");
+          error.code = "OPPORTUNITY_PARTNER_INVITATION_IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        return this.getOpportunityPartnerInvitation(client, invitationId, true);
+      }
+      const result = await client.query(
+        `INSERT INTO opportunity_partner_invitation_events
+          (invitation_id, actor_organization_id, actor_principal_id, action,
+           reason, response_snapshot, idempotency_key, request_fingerprint, request_id)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9)
+         RETURNING id, action, created_at`,
+        [invitationId, organizationId, principalId, action, reason,
+          JSON.stringify(responseSnapshot), idempotencyKey, fingerprint, requestId]
+      );
+      await appendAuditEvent(client, {
+        organizationId, principalId, action: `opportunity_partner_invitation.${action}`,
+        resourceType: "opportunity_partner_invitation", resourceId: invitationId, requestId,
+        payload: { eventId: result.rows[0].id, reason,
+          conflictStatus: responseSnapshot.conflictStatus ?? null }
+      });
+      return { ...result.rows[0], replayed: false };
     });
   }
 

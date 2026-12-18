@@ -13,6 +13,7 @@ import { listSourceReviewHistory } from "../src/source-review-history.js";
 import { getSourceReviewSummary } from "../src/source-review-summary.js";
 import { getSourceReviewSnapshot } from "../src/source-review-snapshot.js";
 import { validateNeedSubmission } from "../src/need-intelligence.js";
+import { listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview } from "../src/partner-review.js";
 import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "../src/need-evidence-review.js";
 import { decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewQueue, listOpportunitySignalReviewHistory } from "../src/signal-review.js";
 
@@ -1228,4 +1229,651 @@ test("compliance workspaces persist tenant-isolated tasks with optimistic concur
   const audit = (await store.listAuditEvents("user-one", orgOne, { limit: 100 }))
     .filter(item => ["req-compliance-create", "req-compliance-task-update", "req-compliance-task-complete"].includes(item.request_id));
   assert.deepEqual(audit.map(item => item.action), ["compliance.task_updated", "compliance.task_updated", "compliance.assessment_created"]);
+});
+
+
+test("partner capacity declarations are time-bounded, tenant-private, idempotent, and append-only", { skip: !enabled }, async () => {
+  const now = Date.now();
+  const input = {
+    capability: "Emergency water treatment",
+    sector: "water",
+    geography: "KE",
+    capacityQuantity: 12,
+    capacityUnit: "deployment teams",
+    windowStart: new Date(now - 60_000).toISOString(),
+    windowEnd: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    shareWithNetwork: false
+  };
+  await assert.rejects(
+    () => store.declarePartnerCapacity("user-one", orgOne, { ...input, shareWithNetwork: true },
+      "123e4567-e89b-42d3-a456-426614174055"),
+    error => error.code === "PARTNER_CAPACITY_NETWORK_SHARING_REQUIRES_VERIFIED_PROFILE"
+  );
+  const key = "123e4567-e89b-42d3-a456-426614174050";
+  const created = await store.declarePartnerCapacity("user-one", orgOne, input, key, "123e4567-e89b-42d3-a456-426614174051");
+  assert.equal(created.action, "declared");
+  assert.equal(created.replayed, false);
+  const replay = await store.declarePartnerCapacity("user-one", orgOne, input, key);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.declaration_id, created.declaration_id);
+  await assert.rejects(
+    () => store.declarePartnerCapacity("user-two", orgOne, input, "123e4567-e89b-42d3-a456-426614174052"),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  const page = await store.listPartnerCapacity("user-one", orgOne, { includeHistory: true });
+  assert.equal(page.data.some(row => row.declaration_id === created.declaration_id && row.currently_available), true);
+  assert.equal(page.history.length, 1);
+  const withdrawn = await store.withdrawPartnerCapacity("user-one", orgOne, created.declaration_id,
+    "The deployment teams have been reassigned to another response.", "123e4567-e89b-42d3-a456-426614174053");
+  assert.equal(withdrawn.action, "withdrawn");
+  const withdrawnReplay = await store.withdrawPartnerCapacity("user-one", orgOne, created.declaration_id,
+    "The deployment teams have been reassigned to another response.", "123e4567-e89b-42d3-a456-426614174053");
+  assert.equal(withdrawnReplay.replayed, true);
+  await assert.rejects(
+    () => store.withdrawPartnerCapacity("user-one", orgOne, created.declaration_id,
+      "Another withdrawal attempt.", "123e4567-e89b-42d3-a456-426614174054"),
+    error => error.code === "PARTNER_CAPACITY_ALREADY_WITHDRAWN"
+  );
+  const finalPage = await store.listPartnerCapacity("user-one", orgOne, { includeHistory: true });
+  const finalDeclaration = finalPage.data.find(row => row.declaration_id === created.declaration_id);
+  assert.equal(finalDeclaration.action, "withdrawn");
+  assert.equal(finalDeclaration.currently_available, false);
+  assert.equal(finalPage.history.filter(row => row.declaration_id === created.declaration_id).length, 2);
+  assert.equal((await store.listPartnerCapacity("user-two-admin", orgTwo)).data.length, 0);
+  await assert.rejects(
+    () => runtime.query("UPDATE partner_capacity_events SET action = 'withdrawn' WHERE declaration_id = $1", [created.declaration_id]),
+    /permission denied/
+  );
+  const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
+  assert.ok(audit.some(event => event.action === "partner.capacity_declared"));
+  assert.ok(audit.some(event => event.action === "partner.capacity_withdrawn"));
+});
+
+test("partner profiles are private by default, discoverable only after verification, and tenant isolated", { skip: !enabled }, async () => {
+  const evidence = [{
+    title: "Official organization capability statement",
+    sourceUrl: "https://partners.example.org/capabilities",
+    contentHash: createHash("sha256").update("partner-capability-evidence").digest("hex"),
+    sourceType: "official"
+  }];
+  const profile = await store.upsertPartnerProfile("user-one", orgOne, {
+    publicName: "Verified Water Systems",
+    legalName: "Verified Water Systems Ltd",
+    websiteUrl: "https://partners.example.org",
+    sectors: ["water", "health"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "rural infrastructure"],
+    networkVisibility: "discoverable",
+    evidence
+  }, "req-partner-profile-create");
+  assert.equal(profile.verification_status, "pending_review");
+  assert.equal(profile.network_visibility, "discoverable");
+  assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), false);
+
+  await assert.rejects(
+    () => store.upsertPartnerProfile("user-two", orgTwo, {
+      publicName: "Unauthorized", legalName: null, websiteUrl: null, sectors: [], geographies: [],
+      capabilities: [], networkVisibility: "private", evidence: []
+    }),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  await assert.rejects(
+    () => runtime.query("UPDATE partner_profiles SET verification_status = 'verified' WHERE organization_id = $1", [orgOne]),
+    /permission denied/
+  );
+
+  await admin.query(
+    "UPDATE partner_profiles SET verification_status = 'verified' WHERE organization_id = $1",
+    [orgOne]
+  );
+  const discovered = await store.listDiscoverablePartnerProfiles("user-two", orgTwo, {
+    sector: "water", geography: "KE", capability: "water treatment"
+  });
+  assert.equal(discovered.data.length, 1);
+  assert.equal(discovered.data[0].organization_id, orgOne);
+  assert.equal("legal_name" in discovered.data[0], false);
+  assert.equal("evidence" in discovered.data[0], false);
+  assert.equal((await store.getPartnerProfile("user-two-admin", orgTwo)), null);
+  const privateProfile = await store.getPartnerProfile("user-one", orgOne);
+  assert.equal(privateProfile.public_name, "Verified Water Systems");
+
+  const changedProfile = await store.upsertPartnerProfile("user-one", orgOne, {
+    publicName: "Verified Water Systems",
+    legalName: "Verified Water Systems Ltd",
+    websiteUrl: "https://partners.example.org",
+    sectors: ["water", "health"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "rural infrastructure", "emergency logistics"],
+    networkVisibility: "discoverable",
+    evidence
+  }, "req-partner-profile-material-change");
+  assert.equal(changedProfile.verification_status, "pending_review");
+  assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), false);
+
+  const reviewPage = await listPartnerProfileReviewQueue(reviewerPool, { limit: 20 });
+  const reviewItem = reviewPage.data.find(row => row.organization_id === orgOne);
+  assert.ok(reviewItem);
+  assert.match(reviewItem.profileFingerprint, /^[a-f0-9]{64}$/);
+
+  const changedAgain = await store.upsertPartnerProfile("user-one", orgOne, {
+    publicName: "Verified Water Systems",
+    legalName: "Verified Water Systems Ltd",
+    websiteUrl: "https://partners.example.org",
+    sectors: ["water", "health"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "rural infrastructure", "emergency logistics", "disaster recovery"],
+    networkVisibility: "discoverable",
+    evidence
+  }, "req-partner-profile-change-after-queue");
+  assert.equal(changedAgain.verification_status, "pending_review");
+  await assert.rejects(
+    () => decidePartnerProfileReview(reviewerPool, {
+      organizationId: orgOne, reviewer: "curator-subject-1", decision: "verified",
+      note: "Reviewed the official evidence and confirmed the declared capability scope.",
+      expectedProfileFingerprint: reviewItem.profileFingerprint,
+      idempotencyKey: "123e4567-e89b-42d3-a456-426614174070"
+    }),
+    error => error.code === "PARTNER_PROFILE_SNAPSHOT_CHANGED"
+  );
+
+  const refreshedQueue = await listPartnerProfileReviewQueue(reviewerPool, { limit: 20 });
+  const refreshedItem = refreshedQueue.data.find(row => row.organization_id === orgOne);
+  const verified = await decidePartnerProfileReview(reviewerPool, {
+    organizationId: orgOne, reviewer: "curator-subject-1", decision: "verified",
+    note: "Reviewed the official evidence and confirmed the declared capability scope.",
+    expectedProfileFingerprint: refreshedItem.profileFingerprint,
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174069",
+    requestId: "123e4567-e89b-42d3-a456-426614174068"
+  });
+  assert.equal(verified.verificationStatus, "verified");
+  assert.equal(verified.replayed, false);
+  const shareableCapacity = await store.declarePartnerCapacity("user-one", orgOne, {
+    capability: "water treatment",
+    sector: "water",
+    geography: "KE",
+    capacityQuantity: 3,
+    capacityUnit: "field teams",
+    windowStart: new Date(Date.now() - 60_000).toISOString(),
+    windowEnd: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+    shareWithNetwork: true
+  }, "123e4567-e89b-42d3-a456-426614174056");
+  assert.equal(shareableCapacity.share_with_network, true);
+  const verifiedReplay = await decidePartnerProfileReview(reviewerPool, {
+    organizationId: orgOne, reviewer: "curator-subject-1", decision: "verified",
+    note: "Reviewed the official evidence and confirmed the declared capability scope.",
+    expectedProfileFingerprint: refreshedItem.profileFingerprint,
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174069"
+  });
+  assert.equal(verifiedReplay.replayed, true);
+  const revoked = await decidePartnerProfileReview(reviewerPool, {
+    organizationId: orgOne, reviewer: "curator-subject-1", decision: "revoked",
+    note: "The evidence is no longer current and the organization must submit updated proof.",
+    expectedProfileFingerprint: refreshedItem.profileFingerprint,
+    idempotencyKey: "123e4567-e89b-42d3-a456-426614174067"
+  });
+  assert.equal(revoked.verificationStatus, "stale");
+  await assert.rejects(
+    () => decidePartnerProfileReview(reviewerPool, {
+      organizationId: orgOne, reviewer: "curator-subject-1", decision: "verified",
+      note: "Attempt to re-verify without a new review cycle.",
+      expectedProfileFingerprint: refreshedItem.profileFingerprint,
+      idempotencyKey: "123e4567-e89b-42d3-a456-426614174066"
+    }),
+    error => error.code === "PARTNER_PROFILE_REVIEW_STATE_CONFLICT"
+  );
+  const history = await listPartnerProfileVerificationHistory(reviewerPool, orgOne);
+  assert.equal(history.data.length, 2);
+  assert.equal(history.data[0].decision, "revoked");
+  assert.equal(history.data[0].profile_snapshot.public_name, "Verified Water Systems");
+  assert.equal(history.data[0].profile_snapshot.evidence[0].contentHash, evidence[0].contentHash);
+  const tenantHistory = await store.listPartnerProfileVerificationHistory("user-one", orgOne);
+  assert.equal(tenantHistory[0].decision, "revoked");
+  assert.equal(tenantHistory[0].note.includes("no longer current"), true);
+  await assert.rejects(
+    () => store.listPartnerProfileVerificationHistory("user-two", orgTwo),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), false);
+});
+
+test("partner conflict disclosures are idempotent, admin-only, tenant-private, and immutable", { skip: !enabled }, async () => {
+  const key = "123e4567-e89b-42d3-a456-426614174071";
+  const input = {
+    counterpartyOrganizationId: orgTwo,
+    conflictType: "prior_contract",
+    relationshipDescription: "The disclosing organization completed a paid implementation contract with the counterparty within the previous two years.",
+    disposition: "declared",
+    validUntil: null
+  };
+  const created = await store.createPartnerConflictDisclosure("user-one", orgOne, input, key, "123e4567-e89b-42d3-a456-426614174060");
+  assert.equal(created.replayed, false);
+  const replay = await store.createPartnerConflictDisclosure("user-one", orgOne, input, key, "req-conflict-replay");
+  assert.equal(replay.id, created.id);
+  assert.equal(replay.replayed, true);
+  await assert.rejects(
+    () => store.createPartnerConflictDisclosure("user-one", orgOne, { ...input, disposition: "recused" }, key),
+    error => error.code === "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED"
+  );
+  assert.equal((await store.listPartnerConflictDisclosures("user-one", orgOne)).length >= 1, true);
+  assert.equal((await store.listPartnerConflictDisclosures("user-two-admin", orgTwo)).length, 0);
+  await assert.rejects(
+    () => store.listPartnerConflictDisclosures("user-two", orgTwo),
+    error => error.code === "ORGANIZATION_ACCESS_DENIED"
+  );
+  await assert.rejects(
+    () => runtime.query("UPDATE partner_conflict_disclosure_events SET disposition = 'cleared' WHERE id = $1", [created.id]),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("DELETE FROM partner_conflict_disclosure_events WHERE id = $1", [created.id]),
+    /permission denied/
+  );
+});
+
+
+test("public partner directory uses a dedicated non-login read-only RLS projection owner", { skip: !enabled }, async () => {
+  const roles = await admin.query(
+    "SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname IN ('opengrant_runtime','opengrant_directory_reader') ORDER BY rolname"
+  );
+  const directory = await admin.query("SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'opengrant_directory_reader'");
+  const runtimeRole = await admin.query("SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'opengrant_runtime'");
+  assert.equal(directory.rows[0].rolcanlogin, false);
+  assert.equal(directory.rows[0].rolsuper, false);
+  assert.equal(directory.rows[0].rolbypassrls, true);
+  assert.equal(runtimeRole.rows[0].rolbypassrls, false);
+  const runtimeMembership = await admin.query("SELECT pg_has_role('opengrant_app', 'opengrant_directory_reader', 'member') AS is_member");
+  assert.equal(runtimeMembership.rows[0].is_member, false);
+  assert.ok(roles.rows.length >= 2);
+  const viewOwner = await admin.query(
+    "SELECT pg_get_userbyid(c.relowner) AS owner FROM pg_class c WHERE c.relname = 'partner_directory_public'"
+  );
+  assert.equal(viewOwner.rows[0].owner, "opengrant_directory_reader");
+});
+
+
+test("opportunity candidates require version-bound approval from every verified source organization", { skip: !enabled }, async () => {
+  async function createVerifiedNeed(principalId, organizationId, suffix, base) {
+    const submission = validateNeedSubmission({
+      title: `Verified need ${suffix} for resilient water access`,
+      problemStatement: `Communities require a documented and independently verified water resilience intervention for ${suffix}.`,
+      category: "water",
+      geographies: ["KE"],
+      requestedCapabilities: ["water treatment", "community delivery"],
+      urgency: 4,
+      beneficiaryEstimate: 1200,
+      budget: null,
+      sharingScope: "private",
+      evidence: [{
+        sourceUrl: `https://evidence.example.org/need-${suffix.toLowerCase()}`,
+        contentHash: createHash("sha256").update(`candidate-source-${suffix}`).digest("hex"),
+        sourceType: "official"
+      }]
+    });
+    assert.equal(submission.ok, true);
+    const created = await store.createUnfundedNeed(
+      principalId, organizationId, submission.value,
+      `123e4567-e89b-42d3-a456-4266141746${base}`
+    );
+    await decideNeedEvidence(reviewerPool, {
+      evidenceId: created.evidence[0].id,
+      reviewer: "curator-one",
+      decision: "verified",
+      note: "Official originating evidence independently checked for this integration scenario.",
+      idempotencyKey: `123e4567-e89b-42d3-a456-4266141747${base}`
+    });
+    return created;
+  }
+
+  const ownNeed = await createVerifiedNeed("user-one", orgOne, "Originator One", "01");
+  const partnerNeed = await createVerifiedNeed("user-two-admin", orgTwo, "Originator Two", "02");
+
+  const consent = await store.grantNeedSharingConsent("user-two-admin", orgTwo, partnerNeed.id, {
+    sharingScope: "consortium",
+    purpose: "Allow the named lead organization to review this verified need for joint opportunity formation.",
+    expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+    audienceOrganizationIds: [orgOne]
+  }, "123e4567-e89b-42d3-a456-426614174703");
+  const invitation = await store.inviteNeedConsortiumPartner(
+    "user-two-admin", orgTwo, partnerNeed.id, consent.id, orgOne,
+    "123e4567-e89b-42d3-a456-426614174704"
+  );
+  await store.respondToNeedConsortiumInvitation(
+    "user-one", orgOne, invitation.invitation_id, "accepted",
+    "123e4567-e89b-42d3-a456-426614174705"
+  );
+
+  const candidateInput = {
+    title: "Community water resilience delivery coalition",
+    concept: {
+      problem: "Verified rural water access gaps require a coordinated infrastructure and local delivery response.",
+      proposedOutcome: "Improve reliable access to safe water across participating communities.",
+      deliveryApproach: ["local infrastructure", "community operations", "independent outcome verification"]
+    },
+    sourceNeedIds: [ownNeed.id, partnerNeed.id]
+  };
+  const candidate = await store.createFundingProgramConcept(
+    "user-one", orgOne, candidateInput, "123e4567-e89b-42d3-a456-426614174706"
+  );
+  assert.equal(candidate.lifecycle_state, "awaiting_consent");
+  assert.equal(candidate.approvalSummary.total_originators, 2);
+  assert.equal(candidate.approvalSummary.approved_originators, 0);
+  assert.equal(candidate.approvalSummary.source_access_valid, true);
+  assert.equal(candidate.readyForPartnerOutreach, false);
+  assert.equal(candidate.snapshot_sha256.length, 64);
+
+  const replay = await store.createFundingProgramConcept(
+    "user-one", orgOne, candidateInput, "123e4567-e89b-42d3-a456-426614174706"
+  );
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.id, candidate.id);
+
+  await assert.rejects(
+    () => store.recordFundingProgramConceptApproval("user-three", orgThree, {
+      candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+      version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+    }, "123e4567-e89b-42d3-a456-426614174707"),
+    error => error.code === "42501"
+  );
+  await assert.rejects(
+    () => store.recordFundingProgramConceptApproval("user-one", orgOne, {
+      candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+      version: 1, snapshotSha256: "a".repeat(64), action: "approved"
+    }, "123e4567-e89b-42d3-a456-426614174708"),
+    error => error.code === "55000"
+  );
+
+  const firstApproval = await store.recordFundingProgramConceptApproval("user-one", orgOne, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174709");
+  assert.equal(firstApproval.all_originators_approved, false);
+  const firstApprovalReplay = await store.recordFundingProgramConceptApproval("user-one", orgOne, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174709");
+  assert.equal(firstApprovalReplay.replayed, true);
+  const originatorScopedEvents = await store.withTenant("user-one", orgOne, "read", client =>
+    client.query("SELECT organization_id FROM funding_program_concept_approval_events WHERE concept_id = $1", [candidate.id])
+  );
+  assert.deepEqual(originatorScopedEvents.rows.map(row => row.organization_id), [orgOne]);
+
+  const secondApproval = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174710");
+  assert.equal(secondApproval.all_originators_approved, true);
+
+  const approvedPage = await store.listFundingProgramConcepts("user-one", orgOne);
+  const approvedCandidate = approvedPage.data.find(item => item.id === candidate.id);
+  assert.equal(approvedCandidate.readyForPartnerOutreach, true,
+    JSON.stringify(approvedCandidate.approvalSummary));
+  assert.equal(approvedCandidate.lifecycle_state, "approved");
+  assert.equal(approvedCandidate.approvalSummary.approved_originators, 2);
+  assert.equal(approvedCandidate.approvalSummary.source_access_valid, true);
+
+  const partnerProfile = await store.upsertPartnerProfile("user-two-admin", orgTwo, {
+    publicName: "Originator Two Delivery Cooperative",
+    legalName: "Originator Two Delivery Cooperative Ltd",
+    websiteUrl: "https://originator-two.example.org",
+    sectors: ["water"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "community delivery"],
+    networkVisibility: "discoverable",
+    evidence: [{
+      title: "Official delivery capability statement",
+      sourceUrl: "https://originator-two.example.org/capabilities",
+      contentHash: createHash("sha256").update("originator-two-partner-profile").digest("hex"),
+      sourceType: "official"
+    }]
+  });
+  assert.equal(partnerProfile.verification_status, "pending_review");
+  await admin.query("UPDATE partner_profiles SET verification_status = 'verified' WHERE organization_id = $1", [orgTwo]);
+  await store.createPartnerConflictDisclosure("user-one", orgOne, {
+    counterpartyOrganizationId: orgTwo,
+    conflictType: "prior_contract",
+    relationshipDescription: "The previously disclosed prior contract was reviewed and cleared for this candidate engagement.",
+    disposition: "cleared",
+    validUntil: null
+  }, "123e4567-e89b-42d3-a456-426614174739");
+  const invitationInput = {
+    candidateId: candidate.id,
+    partnerOrganizationId: orgTwo,
+    scopeSnapshot: {
+      workstream: "Community water treatment deployment",
+      deliverables: ["Site assessment", "Installation and commissioning", "Local operator training"],
+      geography: ["KE"],
+      acceptanceCriteria: ["Commissioned sites", "Independent water-quality verification"]
+    },
+    dueDiligenceSnapshot: { conflictReview: "no_known_conflict", reviewedAt: new Date().toISOString() },
+    message: "We invite your organization to review and join this verified community water resilience opportunity.",
+    expiresAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString()
+  };
+  const partnerInvitation = await store.createOpportunityPartnerInvitation(
+    "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174720"
+  );
+  assert.equal(partnerInvitation.status, "awaiting_partner_response");
+  const partnerInvitationReplay = await store.createOpportunityPartnerInvitation(
+    "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174720"
+  );
+  assert.equal(partnerInvitationReplay.replayed, true);
+  assert.equal(partnerInvitationReplay.id, partnerInvitation.id);
+  await assert.rejects(
+    () => store.createOpportunityPartnerInvitation(
+      "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174721"
+    ),
+    error => error.code === "OPPORTUNITY_PARTNER_INVITATION_ALREADY_ACTIVE"
+  );
+  const partnerInbox = await store.listOpportunityPartnerInvitations("user-two-admin", orgTwo);
+  assert.equal(partnerInbox.data.some(item => item.id === partnerInvitation.id), true);
+  const restrictedPartnerInbox = await store.listOpportunityPartnerInvitations("user-two", orgTwo);
+  assert.equal(restrictedPartnerInbox.data.some(item => item.id === partnerInvitation.id), false);
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-one", orgOne, partnerInvitation.id, "confirmed", {},
+      "123e4567-e89b-42d3-a456-426614174728"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_not_confirmable")
+  );
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, partnerInvitation.id, "accepted",
+      { responseSnapshot: {} }, "123e4567-e89b-42d3-a456-426614174729"
+    ),
+    error => error instanceof TypeError
+  );
+  await store.createPartnerConflictDisclosure("user-two-admin", orgTwo, {
+    counterpartyOrganizationId: orgOne,
+    conflictType: "financial_interest",
+    relationshipDescription: "A declared financial interest requires documented review before this engagement.",
+    disposition: "declared",
+    validUntil: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString()
+  }, "123e4567-e89b-42d3-a456-426614174733");
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, partnerInvitation.id, "accepted",
+      { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+      "123e4567-e89b-42d3-a456-426614174734"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_recipient_conflict_review_required")
+  );
+  await store.createPartnerConflictDisclosure("user-two-admin", orgTwo, {
+    counterpartyOrganizationId: orgOne,
+    conflictType: "financial_interest",
+    relationshipDescription: "The declared financial interest is cleared after independent review and no longer affects this engagement.",
+    disposition: "cleared",
+    validUntil: null
+  }, "123e4567-e89b-42d3-a456-426614174735");
+  const partnerAcceptance = await store.transitionOpportunityPartnerInvitation(
+    "user-two-admin", orgTwo, partnerInvitation.id, "accepted",
+    { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+    "123e4567-e89b-42d3-a456-426614174722"
+  );
+  assert.equal(partnerAcceptance.action, "accepted");
+  const ownerConfirmation = await store.transitionOpportunityPartnerInvitation(
+    "user-one", orgOne, partnerInvitation.id, "confirmed", {},
+    "123e4567-e89b-42d3-a456-426614174723"
+  );
+  assert.equal(ownerConfirmation.action, "confirmed");
+  const confirmedInvitations = await store.listOpportunityPartnerInvitations("user-one", orgOne);
+  assert.equal(confirmedInvitations.data.find(item => item.id === partnerInvitation.id).status, "confirmed");
+
+  let pendingRevalidationInvitation = await store.createOpportunityPartnerInvitation(
+    "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174724"
+  );
+  await store.createPartnerConflictDisclosure("user-one", orgOne, {
+    counterpartyOrganizationId: orgTwo,
+    conflictType: "prior_contract",
+    relationshipDescription: "A prior contract creates a potential conflict requiring formal mitigation review.",
+    disposition: "declared",
+    validUntil: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString()
+  }, "123e4567-e89b-42d3-a456-426614174736");
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, pendingRevalidationInvitation.id, "accepted",
+      { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+      "123e4567-e89b-42d3-a456-426614174737"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_originator_conflict_review_required")
+  );
+  await store.createPartnerConflictDisclosure("user-one", orgOne, {
+    counterpartyOrganizationId: orgTwo,
+    conflictType: "prior_contract",
+    relationshipDescription: "The prior contract has been independently reviewed and the potential conflict is cleared.",
+    disposition: "cleared",
+    validUntil: null
+  }, "123e4567-e89b-42d3-a456-426614174738");
+  const changedPartnerProfile = await store.upsertPartnerProfile("user-two-admin", orgTwo, {
+    publicName: "Originator Two Delivery Cooperative",
+    legalName: "Originator Two Delivery Cooperative Ltd",
+    websiteUrl: "https://originator-two.example.org",
+    sectors: ["water"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "community delivery", "field maintenance"],
+    networkVisibility: "discoverable",
+    evidence: [{
+      title: "Updated official delivery capability statement",
+      sourceUrl: "https://originator-two.example.org/capabilities",
+      contentHash: createHash("sha256").update("originator-two-partner-profile-v2").digest("hex"),
+      sourceType: "official"
+    }]
+  });
+  assert.equal(changedPartnerProfile.verification_status, "pending_review");
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, pendingRevalidationInvitation.id, "accepted",
+      { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+      "123e4567-e89b-42d3-a456-426614174730"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_partner_profile_stale")
+  );
+  await store.transitionOpportunityPartnerInvitation(
+    "user-one", orgOne, pendingRevalidationInvitation.id, "withdrawn",
+    { reason: "Partner profile changed and requires a fresh invitation snapshot." },
+    "123e4567-e89b-42d3-a456-426614174731"
+  );
+  await admin.query("UPDATE partner_profiles SET verification_status = 'verified' WHERE organization_id = $1", [orgTwo]);
+  pendingRevalidationInvitation = await store.createOpportunityPartnerInvitation(
+    "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174732"
+  );
+  await store.revokeNeedSharingConsent(
+    "user-two-admin", orgTwo, partnerNeed.id, "consortium",
+    "123e4567-e89b-42d3-a456-426614174712"
+  );
+  const consentRevokedPage = await store.listFundingProgramConcepts("user-one", orgOne);
+  const consentRevokedCandidate = consentRevokedPage.data.find(item => item.id === candidate.id);
+  assert.equal(consentRevokedCandidate.readyForPartnerOutreach, false);
+  assert.equal(consentRevokedCandidate.approvalSummary.source_access_valid, false);
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerInvitation(
+      "user-two-admin", orgTwo, pendingRevalidationInvitation.id, "accepted",
+      { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+      "123e4567-e89b-42d3-a456-426614174725"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_invitation_candidate_source_access_stale")
+  );
+
+  const approvalRevokedWithoutSourceAccess = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "revoked"
+  }, "123e4567-e89b-42d3-a456-426614174716");
+  assert.equal(approvalRevokedWithoutSourceAccess.all_originators_approved, false);
+  await assert.rejects(
+    () => store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+      candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+      version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+    }, "123e4567-e89b-42d3-a456-426614174717"),
+    error => error.code === "55000"
+  );
+
+  const renewedConsent = await store.grantNeedSharingConsent("user-two-admin", orgTwo, partnerNeed.id, {
+    sharingScope: "consortium",
+    purpose: "Renew access for the approved opportunity candidate and its source evidence.",
+    expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+    audienceOrganizationIds: [orgOne]
+  }, "123e4567-e89b-42d3-a456-426614174713");
+  const renewedInvitation = await store.inviteNeedConsortiumPartner(
+    "user-two-admin", orgTwo, partnerNeed.id, renewedConsent.id, orgOne,
+    "123e4567-e89b-42d3-a456-426614174714"
+  );
+  await store.respondToNeedConsortiumInvitation(
+    "user-one", orgOne, renewedInvitation.invitation_id, "accepted",
+    "123e4567-e89b-42d3-a456-426614174715"
+  );
+  const consentRestoredPage = await store.listFundingProgramConcepts("user-one", orgOne);
+  const consentRestoredCandidate = consentRestoredPage.data.find(item => item.id === candidate.id);
+  assert.equal(consentRestoredCandidate.readyForPartnerOutreach, false);
+  assert.equal(consentRestoredCandidate.approvalSummary.source_access_valid, true);
+  const approvalRestored = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "approved"
+  }, "123e4567-e89b-42d3-a456-426614174718");
+  assert.equal(approvalRestored.all_originators_approved, true);
+  const revalidatedAcceptance = await store.transitionOpportunityPartnerInvitation(
+    "user-two-admin", orgTwo, pendingRevalidationInvitation.id, "accepted",
+    { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+    "123e4567-e89b-42d3-a456-426614174726"
+  );
+  assert.equal(revalidatedAcceptance.action, "accepted");
+  const revalidatedConfirmation = await store.transitionOpportunityPartnerInvitation(
+    "user-one", orgOne, pendingRevalidationInvitation.id, "confirmed", {},
+    "123e4567-e89b-42d3-a456-426614174727"
+  );
+  assert.equal(revalidatedConfirmation.action, "confirmed");
+
+  const revoked = await store.recordFundingProgramConceptApproval("user-two-admin", orgTwo, {
+    candidateOwnerOrganizationId: orgOne, conceptId: candidate.id,
+    version: 1, snapshotSha256: candidate.snapshot_sha256, action: "revoked"
+  }, "123e4567-e89b-42d3-a456-426614174719");
+  assert.equal(revoked.all_originators_approved, false);
+
+  const revokedPage = await store.listFundingProgramConcepts("user-one", orgOne);
+  const revokedCandidate = revokedPage.data.find(item => item.id === candidate.id);
+  assert.equal(revokedCandidate.readyForPartnerOutreach, false);
+  assert.equal(revokedCandidate.lifecycle_state, "awaiting_consent");
+  assert.equal(revokedCandidate.approvalSummary.pending_originators, 1);
+
+  await assert.rejects(
+    () => runtime.query("UPDATE funding_program_concept_approval_events SET action = 'approved'"),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("DELETE FROM funding_program_concept_revisions"),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("UPDATE funding_program_concepts SET lifecycle_state = 'approved' WHERE id = $1", [candidate.id]),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("INSERT INTO funding_program_concept_approval_events DEFAULT VALUES"),
+    /permission denied/
+  );
+  const governor = await admin.query(
+    "SELECT rolcanlogin, rolbypassrls FROM pg_roles WHERE rolname = 'opengrant_concept_governor'"
+  );
+  assert.equal(governor.rows[0].rolcanlogin, false);
+  assert.equal(governor.rows[0].rolbypassrls, true);
+  const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
+  assert.ok(audit.some(event => event.action === "opportunity_candidate.created"));
+  assert.ok(audit.some(event => event.action === "opportunity_candidate.originator_approved"));
 });

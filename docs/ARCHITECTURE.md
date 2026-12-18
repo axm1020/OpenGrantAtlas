@@ -59,6 +59,12 @@ Compliance evidence references can be linked from an organization's existing pro
 
 The organization header is only a selector. It is never treated as proof of membership.
 
+## Delivery partner capability ranking
+
+The pure domain function `rankDeliveryPartners` accepts a candidate cluster and a bounded list of partner profiles supplied by a caller that has already enforced tenant authorization. It uses a versioned, deterministic 100-point score: declared capability alignment (40), sector alignment (25), geography alignment (25), and independently verified evidence strength (10). Inactive profiles, organizations already participating in the cluster, profiles without an explicit no-conflict declaration, and profiles without verified HTTPS evidence are excluded with machine-readable reasons.
+
+The ranking output preserves evidence URLs, content hashes, and source types, and explicitly requires human review of legal eligibility, procurement, capacity/availability, conflicts, and participant consent. It does not read the database, discover cross-tenant organizations, send invitations, or establish an endorsement. A tenant-scoped partner registry and invitation lifecycle remain separate release gates.
+
 ## Match provenance and decision integrity
 
 The matcher returns criterion-level reasons and explicit review blockers. Persisted tenant match runs record:
@@ -114,3 +120,51 @@ The HTTP process does not implicitly trust `X-Forwarded-For`. `TRUSTED_PROXY_IPS
 The source monitor stores a normalized-text SHA-256 fingerprint and a bounded set of deterministic candidate signals alongside each immutable HTTP snapshot. The current extractor recognizes selected date, funding amount, programme status, and applicant-eligibility patterns. Each candidate includes a short source excerpt, extraction method, and an explicit human-review requirement.
 
 This is triage assistance, not semantic understanding or factual verification. Candidates do not update opportunity amounts, deadlines, eligibility, programme status, or verification labels. Unsupported content is not parsed. The extractor is bounded to 1 MB of input and 20 candidates per snapshot; source snapshots remain untrusted data and must be inspected by an authorized curator.
+
+## Evidence-backed opportunity formation
+
+`buildOpportunityFormationCandidates` composes a multi-organization candidate cluster with current verified funder signals and the separately evidence-ranked delivery-partner list. It validates unique stable signal IDs, preserves funder source provenance and partner evidence references, and produces stable candidate IDs derived from the cluster members and funder signal. Funder alignment and partner capability are shown as separate components; the combined readiness score remains null when no qualifying partner evidence exists.
+
+The lifecycle is deliberately non-committal: `candidate_for_human_review`, `not_funded`, `funderEngagement: not_contacted`, and `partnerEngagement: not_contacted`. Every candidate carries explicit legal, programme freshness, budget, partner due-diligence, and consent review gates. This pure domain function does not contact external parties, grant eligibility, imply funding availability, or substitute for the tenant-scoped partner registry and invitation workflow.
+
+
+## Tenant-scoped partner registry and conflict governance
+
+Migration 020 introduces one partner profile per tenant organization. Profiles contain bounded capability, sector, geography, and evidence metadata; visibility defaults to private. The base profile table remains tenant-private under forced RLS. Cross-tenant discovery uses a security-barrier view that exposes only a reduced public projection (public name, website, sectors, geographies, capabilities, verification state, and update time) for explicitly discoverable, verified profiles. The view is owned by a dedicated NOLOGIN, non-superuser, SELECT-only BYPASSRLS role; the application runtime role is not a member and cannot query private cross-tenant columns through the base table. Discovery queries use GIN indexes for sector, geography, and capability filters.
+
+Only organization owners/admins can create or update profiles. The application always creates profiles in `pending_review`; material identity, capability, geography, sector, or evidence changes reset the state to `pending_review`. The runtime role has column-scoped insert/update privileges and cannot write the verification column. A separate privileged verification workflow is still required before real profiles can enter the discoverable set.
+
+Conflict-of-interest declarations are immutable tenant-private events. Owner/admin access is checked in the application transaction and again in row-level security. Each event includes a globally unique idempotency key, canonical request fingerprint, actor subject, counterparty, conflict taxonomy, narrative, disposition, optional validity end, and request correlation ID. The runtime role can select/insert but cannot update/delete the ledger. The application appends a linked tenant audit event in the same transaction. These declarations support governance review; they do not make legal determinations or imply a conflict has been resolved merely because a disposition was entered.
+
+Implemented endpoints are `GET/PUT /api/partner-profile`, `GET /api/partners/discoverable`, and `GET/POST /api/partner-conflicts`. They require a verified OIDC subject, tenant header, and owner/admin capability except partner discovery, which requires tenant membership. Discovery is opt-in and verification-gated. Consortium invitation/acceptance remains a separate, consent-bound lifecycle and is not automatically triggered by a match.
+
+The migration and integration tests cover tenant isolation, opt-in discovery, verification gating, self-verification prevention, conflict idempotency, and immutable disclosure history. Candidate-bound partner invitations, capacity/availability declarations, explicit engagement acceptance, and production PostgreSQL/OIDC deployment validation remain release gates.
+
+
+## Independent partner evidence verification
+
+Partner profile verification uses the existing exact-subject OIDC curator allowlist and a separate `DATABASE_REVIEW_URL` pool. The reviewer queue returns only pending profiles and a deterministic SHA-256 fingerprint of the profile identity, taxonomy, visibility, and evidence metadata. A decision must include the fingerprint the reviewer inspected; the service locks the profile row and rejects a stale fingerprint before changing verification state. Decisions are idempotent and append an immutable event containing the reviewer subject, decision, note, request ID, profile fingerprint, and exact JSON evidence/profile snapshot.
+
+The reviewer database role can read partner profiles and update only `verification_status` and `updated_at`; it cannot edit profile facts or evidence. Its event ledger is SELECT/INSERT only and protected by forced RLS and an immutable trigger. The tenant runtime role cannot set verification status. A material profile/evidence change automatically returns the profile to `pending_review`. A revoke decision changes the current profile state to `stale` while preserving the historical decision event.
+
+
+## Partner capacity and availability boundaries
+
+Partner capacity is declared as an append-only, tenant-private event with a capability, sector, geography, quantity/unit, and bounded time window. Owners/admins can withdraw a declaration only by appending a reasoned event. The database rejects invalid windows, cross-tenant actor context, mismatched withdrawal snapshots, and repeated withdrawal. Capacity is not inferred from partner profiles and does not imply a booking, reservation, or commitment. A `shareWithNetwork` flag records explicit intent only; it does not expose capacity externally. Cross-tenant capacity discovery and engagement acceptance remain separate release gates requiring consent-aware projection and explicit bilateral acceptance.
+
+## Persisted opportunity candidates
+
+`POST /api/opportunity-candidates` creates a tenant-owned candidate from 2–30 accessible, submitted needs with independently verified evidence. It stores an immutable first revision and records every source-owning organization. `GET /api/opportunity-candidates` returns revision provenance, per-originator approval coverage, and a computed outreach-readiness gate.
+
+Each source-owning organization approves or revokes the exact revision through `POST /api/opportunity-candidates/{candidateId}/approvals`, authenticated in that organization's tenant context. Only owners/admins may decide. Decisions are append-only and idempotent. The approval hash binds the decision to the exact candidate snapshot; a changed revision will require a new version and new approvals. The current implementation persists revision 1; revision editing/supersession remains a separate roadmap item.
+
+Readiness is computed from both unanimous active originator approvals and live source access. Revoked/expired consent or missing verified evidence blocks readiness. No partner invitation or outreach is emitted by this workflow.
+
+## Candidate-bound partner engagement
+
+- `POST /api/opportunity-candidates/{candidateId}/partner-invitations` creates a candidate-revision-bound invitation only after unanimous originator approval and live source-consent/evidence validation. The recipient must have a verified, discoverable partner profile.
+- `GET /api/partner-invitations` returns the authenticated organization's sent or received invitations.
+- `POST /api/partner-invitations/{invitationId}/respond` lets the invited partner accept or decline. Acceptance includes a conflict declaration; mitigated conflicts require a mitigation plan.
+- `POST /api/partner-invitations/{invitationId}/confirm` records the candidate owner's second-side confirmation. `/withdraw` records an append-only withdrawal before confirmation.
+- Invitations bind immutable scope, due diligence, candidate revision hash, and partner profile timestamp. Acceptance revalidates candidate approval, source evidence/consent, and partner verification to reject stale invitations.
+- No email or external contact is sent; the invitation appears in the recipient organization's authenticated inbox. Scope negotiation and counter-proposals remain separate work.

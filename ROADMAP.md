@@ -46,12 +46,21 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Add fixed-scope public-demand aggregation with a five-organization minimum cohort, per-organization median rollups, coarse beneficiary/urgency bands, and no exact counts or identifiers.
 - [ ] Expand privacy-preserving network analytics with formal disclosure review, temporal differencing controls, and independently reviewed suppression thresholds.
 - [ ] Expand aggregate analytics beyond fixed public category/geography buckets only after formal disclosure and temporal differencing review.
-- [ ] Add partner capability discovery, invitations, acceptance, and conflict-of-interest declarations.
+- [x] Add a versioned deterministic partner capability ranking kernel with verified-evidence, active-status, participant-exclusion, and conflict-disclosure gates.
+- [x] Compose verified funder signals and evidenced delivery-partner capabilities into reviewable opportunity-formation candidates with stable IDs, provenance, and explicit no-contact/no-funding lifecycle states.
+- [x] Add tenant-scoped partner profiles, opt-in verified discovery, and persisted conflict-of-interest declarations; expose them only through authenticated organization membership.
+- [ ] Persist candidate opportunity snapshots, provenance, lifecycle versions, and idempotent creation.
+- [ ] Require explicit approval from every originating organization before candidate partner outreach.
+- [ ] Complete candidate-bound partner invitations, scope negotiation, evidence-linked due diligence, bilateral acceptance, expiry, and withdrawal.
 - [x] Persist deterministic funding-signal candidates against immutable source snapshots and require independent, field-specific curator verification before publication.
 - [ ] Add human review UI for candidate clusters and draft program concepts.
 - [x] Add curated Arabic, English, and Turkish category/capability alias normalization (`need-cluster-v2`); general translation and semantic equivalence remain out of scope.
 - [ ] Evaluate clustering precision/recall on a reviewed multilingual benchmark before enabling automated recommendations.
 - [ ] Validate market demand with funders, public agencies, universities, delivery organizations, and beneficiaries.
+- [ ] Build an outcomes evidence graph linking needs, approved coalitions, delivery milestones, beneficiaries, and independently supported results.
+- [x] Add an evidence-preserving IATI activity adapter that distinguishes publisher-reported commitments, disbursements, and expenditures without inferring grant availability or funded needs.
+- [ ] Add scheduled IATI ingestion, immutable raw snapshots, revision tracking, FX evidence, and reviewable need-to-activity relationship candidates.
+- [ ] Add funder interest and commitment lifecycle, keeping exploratory interest, signed commitment, award, and disbursement as distinct states.
 
 ## Funding intelligence
 
@@ -90,3 +99,19 @@ Do not market a roadmap item as shipped until code, automated tests, operational
 
 
 - Curator evidence inspection endpoint for retrieving the exact immutable source snapshot associated with a review event.
+
+
+## Partner network and trust governance
+
+- [x] Persist tenant-owned partner profiles with bounded capability, sector, geography, and evidence metadata.
+- [x] Default profiles to private visibility; require explicit owner/admin opt-in for network discovery.
+- [x] Restrict discovery to verified, discoverable profiles and reset verification after material profile/evidence changes.
+- [x] Expose authenticated profile read/update and bounded partner discovery APIs with OpenAPI contract.
+- [x] Persist tenant-private append-only conflict-of-interest disclosures with idempotency, audit events, and least-privilege database grants.
+- [x] Implement allowlisted curator verification/rejection/revocation with stale-snapshot protection, idempotency, reviewer notes, and immutable evidence snapshots.
+- [x] Add candidate- and revision-bound partner invitations with immutable scope/due-diligence snapshots, verified partner profile binding, explicit partner conflict attestation, partner acceptance, owner confirmation, decline, withdrawal, expiry enforcement, idempotency, audit events, and tenant isolation.
+- [ ] Add structured negotiation rounds, counter-proposals, due-diligence evidence exchange, and explicit amendment/re-approval of invitation scope.
+- [x] Add tenant-private, append-only capacity declarations with bounded windows, explicit network-sharing intent, idempotency, and withdrawal history.
+- [ ] Expose capacity to other organizations only through a separately consented, verified, privacy-reviewed discovery projection.
+- [ ] Add conflict-aware partner recommendations and explicit capacity reservation/consumption after bilateral engagement acceptance.
+- [ ] Add explicit engagement acceptance, reservations, and capacity consumption; never infer them from profile metadata.

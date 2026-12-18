@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 const NEED_CATEGORIES = Object.freeze([
   "agriculture", "climate", "digital_inclusion", "education", "energy",
   "governance", "health", "housing", "humanitarian", "mobility",
@@ -386,3 +388,255 @@ export const needIntelligenceLimits = Object.freeze({
   algorithmVersion: "need-cluster-v2-multilingual-aliases",
   supportedAliasLanguages: ["ar", "en", "tr"]
 });
+
+
+function verifiedPartnerEvidence(evidence) {
+  if (!Array.isArray(evidence) || evidence.length === 0 || evidence.length > 50) return [];
+  return evidence.filter(item => {
+    if (!isRecord(item) || item.reviewStatus !== "verified" || !SHA256.test(item.contentHash || "")
+      || !["official", "research", "first_party"].includes(item.sourceType)) return false;
+    try {
+      const url = new URL(item.sourceUrl);
+      const observedAtValid = item.observedAt == null
+        || (typeof item.observedAt === "string" && Number.isFinite(Date.parse(item.observedAt)));
+      return url.protocol === "https:" && !url.username && !url.password && observedAtValid;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Ranks independently evidenced delivery-partner profiles against a reviewed
+ * candidate cluster. This is capability fit only: it does not establish legal
+ * eligibility, procurement suitability, availability, endorsement, or consent.
+ *
+ * Profiles must be supplied by an authenticated, tenant-authorized registry;
+ * this pure function deliberately performs no cross-tenant data access.
+ */
+export function rankDeliveryPartners(cluster, partners) {
+  if (!isRecord(cluster) || cluster.status !== "candidate_cluster"
+    || !canonicalCategory(cluster.category)
+    || !Array.isArray(cluster.geographies)
+    || !Array.isArray(cluster.requestedCapabilities)
+    || !Array.isArray(cluster.participatingOrganizations)
+    || cluster.participatingOrganizations.length < 2
+    || !Array.isArray(partners) || partners.length > 500) {
+    return { ok: false, errors: ["candidate_cluster_and_bounded_partner_list_required"] };
+  }
+
+  const requiredCapabilities = uniqueStrings(cluster.requestedCapabilities);
+  const targetGeographies = [...new Set(cluster.geographies.map(value => cleanText(value).toUpperCase()))];
+  const participating = new Set(cluster.participatingOrganizations);
+  const ranked = [];
+  const excluded = [];
+  const seenOrganizations = new Set();
+
+  for (const partner of partners) {
+    if (!isRecord(partner) || typeof partner.id !== "string" || !partner.id
+      || typeof partner.organizationId !== "string" || !partner.organizationId
+      || typeof partner.name !== "string" || cleanText(partner.name).length < 2
+      || !Array.isArray(partner.capabilities) || !Array.isArray(partner.sectors)
+      || !Array.isArray(partner.geographies)
+      || partner.capabilities.length > MAX_TAGS || partner.sectors.length > MAX_TAGS
+      || partner.geographies.length > MAX_GEOGRAPHIES || partner.id.length > 128
+      || partner.organizationId.length > 128 || cleanText(partner.name).length > 180
+      || partner.capabilities.some(value => typeof value !== "string" || cleanText(value).length === 0 || cleanText(value).length > 64)
+      || partner.sectors.some(value => !canonicalCategory(value))
+      || partner.geographies.some(value => {
+        const geography = cleanText(value).toUpperCase();
+        return geography !== "GLOBAL" && !ISO_COUNTRY.test(geography);
+      })
+      || partner.id.trim() !== partner.id || partner.organizationId.trim() !== partner.organizationId) {
+      excluded.push({ partnerId: isRecord(partner) && typeof partner.id === "string" ? partner.id : null, reason: "invalid_partner_profile" });
+      continue;
+    }
+    let reason = null;
+    if (seenOrganizations.has(partner.organizationId)) reason = "duplicate_organization_profile";
+    else seenOrganizations.add(partner.organizationId);
+    if (!reason && partner.operationalStatus !== "active") reason = "partner_not_active";
+    if (!reason && participating.has(partner.organizationId)) reason = "already_participating";
+    if (!reason && partner.conflictStatus !== "declared_none") reason = "conflict_disclosure_required";
+    const evidence = verifiedPartnerEvidence(partner.evidence);
+    if (!reason && evidence.length === 0) reason = "verified_capability_evidence_required";
+    if (reason) {
+      excluded.push({ partnerId: partner.id, reason });
+      continue;
+    }
+
+    const capabilityFit = overlapRatio(requiredCapabilities, partner.capabilities);
+    const sectorFit = (partner.sectors || []).some(value => canonicalCategory(value) === canonicalCategory(cluster.category)) ? 1 : 0;
+    const partnerGeographies = partner.geographies.map(value => cleanText(value).toUpperCase());
+    const geographyFit = partnerGeographies.includes("GLOBAL")
+      ? 1
+      : overlapRatio(targetGeographies, partnerGeographies);
+    const evidenceQuality = Math.min(1, evidence.reduce((score, item) =>
+      score + (item.sourceType === "official" ? 1 : item.sourceType === "research" ? 0.8 : 0.6), 0) / 2);
+    const components = {
+      capabilityAlignment: round(capabilityFit * 40),
+      sectorAlignment: round(sectorFit * 25),
+      geographyAlignment: round(geographyFit * 25),
+      evidenceStrength: round(evidenceQuality * 10)
+    };
+    const fitScore = Object.values(components).reduce((sum, value) => sum + value, 0);
+    ranked.push({
+      partnerId: partner.id,
+      organizationId: partner.organizationId,
+      name: cleanText(partner.name),
+      fitScore,
+      components,
+      matchedCapabilities: requiredCapabilities.filter(value => uniqueStrings(partner.capabilities).includes(value)),
+      evidenceCount: evidence.length,
+      evidenceSources: evidence.map(item => ({
+        sourceUrl: new URL(item.sourceUrl).toString(),
+        contentHash: item.contentHash.toLowerCase(),
+        sourceType: item.sourceType,
+        observedAt: item.observedAt ?? null
+      })),
+      reviewRequired: ["legal_eligibility", "procurement", "capacity_and_availability", "conflict_of_interest", "participant_consent"],
+      interpretation: fitScore >= 75 ? "strong_capability_alignment"
+        : fitScore >= 50 ? "partial_capability_alignment" : "limited_capability_alignment",
+      disclaimer: "A prioritisation signal based on supplied, verified evidence; not an endorsement, eligibility decision, procurement assessment, or confirmation of availability."
+    });
+  }
+
+  ranked.sort((a, b) => b.fitScore - a.fitScore || a.partnerId.localeCompare(b.partnerId));
+  return {
+    ok: true,
+    algorithmVersion: "delivery-partner-fit-v1",
+    ranked,
+    excluded,
+    scoring: {
+      capabilityAlignment: 40,
+      sectorAlignment: 25,
+      geographyAlignment: 25,
+      evidenceStrength: 10
+    },
+    disclaimer: "Partner fit scores rank declared capabilities and evidence only. Human due diligence and explicit participant consent remain mandatory."
+  };
+}
+
+
+/**
+ * Composes verified funder signals and evidenced delivery capabilities into
+ * reviewable opportunity-formation candidates. No funding commitment,
+ * eligibility decision, or partner consent is inferred by this function.
+ */
+export function buildOpportunityFormationCandidates(cluster, fundingSignals, partners, {
+  maxCandidates = 20,
+  minimumFunderAlignment = 35,
+  minimumPartnerFit = 35
+} = {}) {
+  if (!isRecord(cluster) || cluster.status !== "candidate_cluster"
+    || !canonicalCategory(cluster.category)
+    || !Array.isArray(cluster.memberNeedIds) || cluster.memberNeedIds.length < 2
+    || !Array.isArray(cluster.participatingOrganizations) || cluster.participatingOrganizations.length < 2
+    || !Array.isArray(cluster.geographies) || !Array.isArray(cluster.requestedCapabilities)
+    || !Array.isArray(fundingSignals) || fundingSignals.length > 1000
+    || !Array.isArray(partners) || partners.length > 500
+    || !Number.isInteger(maxCandidates) || maxCandidates < 1 || maxCandidates > 100
+    || !Number.isFinite(minimumFunderAlignment) || minimumFunderAlignment < 0 || minimumFunderAlignment > 100
+    || !Number.isFinite(minimumPartnerFit) || minimumPartnerFit < 0 || minimumPartnerFit > 100) {
+    return { ok: false, errors: ["invalid_opportunity_formation_inputs"] };
+  }
+
+  const signalIds = fundingSignals.map(signal => isRecord(signal) ? signal.id : null);
+  if (signalIds.some(id => typeof id !== "string" || !id.trim() || id.length > 128)
+    || new Set(signalIds).size !== signalIds.length) {
+    return { ok: false, errors: ["funding_signal_ids_must_be_unique_and_valid"] };
+  }
+
+  const needProjection = {
+    category: cluster.category,
+    geographies: cluster.geographies,
+    requestedCapabilities: cluster.requestedCapabilities
+  };
+  const funderResult = rankFundingSignals(needProjection, fundingSignals);
+  const partnerResult = rankDeliveryPartners(cluster, partners);
+  if (!funderResult.ok || !partnerResult.ok) {
+    return { ok: false, errors: ["opportunity_formation_scoring_failed"] };
+  }
+
+  const funders = funderResult.ranked.filter(item => item.alignmentScore >= minimumFunderAlignment);
+  const deliveryPartners = partnerResult.ranked.filter(item => item.fitScore >= minimumPartnerFit);
+  const warnings = [];
+  if (funders.length === 0) warnings.push("no_verified_funder_signal_meets_threshold");
+  if (deliveryPartners.length === 0) warnings.push("no_evidenced_delivery_partner_meets_threshold");
+  if (cluster.budgetEnvelope?.currency == null) warnings.push("budget_currency_or_estimate_is_incomplete");
+  if (cluster.needCount !== cluster.memberNeedIds.length) warnings.push("cluster_member_count_requires_review");
+
+  const candidates = funders.map(funder => {
+    const topPartners = deliveryPartners.slice(0, 10);
+    const partnerFit = topPartners.length
+      ? round(topPartners.slice(0, 3).reduce((sum, partner) => sum + partner.fitScore, 0) / Math.min(3, topPartners.length))
+      : null;
+    const readiness = partnerFit === null ? null : round((funder.alignmentScore * 0.5) + (partnerFit * 0.5));
+    return {
+      candidateId: createHash("sha256").update(JSON.stringify([
+        "opportunity-formation-v1",
+        cluster.memberNeedIds.slice().sort(),
+        String(funder.signalId)
+      ])).digest("hex"),
+      cluster: {
+        category: canonicalCategory(cluster.category),
+        memberNeedIds: [...cluster.memberNeedIds].sort(),
+        participatingOrganizations: [...cluster.participatingOrganizations].sort(),
+        geographies: [...cluster.geographies].sort(),
+        requiredCapabilities: uniqueStrings(cluster.requestedCapabilities),
+        indicativeBudget: cluster.budgetEnvelope
+      },
+      funder,
+      deliveryPartners: topPartners,
+      readiness: {
+        score: readiness,
+        interpretation: readiness === null ? "partner_evidence_missing"
+          : readiness >= 75 ? "strong_candidate_for_human_review"
+          : readiness >= 50 ? "partial_candidate_for_human_review" : "limited_candidate_for_human_review",
+        components: {
+          verifiedFunderAlignment: funder.alignmentScore,
+          evidencedPartnerCapability: partnerFit
+        },
+        disclaimer: "A discovery and coordination signal only. It is not funding availability, eligibility, an award probability, procurement approval, partner endorsement, or consent."
+      },
+      lifecycle: {
+        status: "candidate_for_human_review",
+        fundingStatus: "not_funded",
+        participantApproval: "required_from_each_organization",
+        funderEngagement: "not_contacted",
+        partnerEngagement: "not_contacted"
+      },
+      requiredReviews: [
+        "confirm_need_cluster_with_each_originating_organization",
+        "verify_funder_programme_is_current_and_open",
+        "assess_legal_and_geographic_eligibility",
+        "validate_budget_currency_and_cost_basis",
+        "complete_partner_due_diligence_and_conflict_checks",
+        "obtain_explicit_consent_before_any_external_engagement"
+      ]
+    };
+  }).sort((a, b) =>
+    (b.readiness.score ?? -1) - (a.readiness.score ?? -1)
+    || b.funder.alignmentScore - a.funder.alignmentScore
+    || a.funder.signalId.localeCompare(b.funder.signalId)
+  );
+
+  return {
+    ok: true,
+    algorithmVersion: "opportunity-formation-v1",
+    candidateCount: Math.min(maxCandidates, candidates.length),
+    candidates: candidates.slice(0, maxCandidates),
+    excluded: {
+      funderSignalsBelowThreshold: funderResult.ranked.length - funders.length,
+      deliveryPartnersBelowThreshold: partnerResult.ranked.length - deliveryPartners.length,
+      unverifiedFunderSignals: fundingSignals.length - funderResult.ranked.length,
+      ineligiblePartnerProfiles: partnerResult.excluded
+    },
+    warnings,
+    policy: {
+      noAutomaticFundingClaims: true,
+      noAutomaticEligibilityClaims: true,
+      noExternalContact: true,
+      consentRequiredBeforeEngagement: true
+    }
+  };
+}

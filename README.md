@@ -1,8 +1,8 @@
-# OpenGrant Atlas
+# OpenGrantAtlas — The Unfunded Opportunity Exchange
 
-Evidence-first funding intelligence for open-source and public-interest technology.
+An evidence-governed exchange for unmet needs, funders, delivery partners, and new coalitions.
 
-OpenGrant Atlas helps teams discover funding programmes, assess project fit, retain evidence, and monitor opportunity information. It deliberately separates **project-fit scoring** from **legal eligibility**: the platform does not claim that a project is eligible merely because a score is high.
+OpenGrantAtlas discovers underfunded problems before they become conventional projects, then helps organizations form reviewable opportunity candidates around verified funding signals and evidenced delivery capabilities. It connects needs, funders, implementers, researchers, and partners through explicit consent and accountable human review. It is not a grant-writing assistant or an automated eligibility predictor.
 
 ## Current platform baseline
 
@@ -85,3 +85,47 @@ AGPL-3.0-or-later.
 ### Reverse proxy and rate-limit identity
 
 By default, the service ignores `X-Forwarded-For` and keys its in-process rate limiter to the TCP peer address. If the service is behind a reverse proxy, set `TRUSTED_PROXY_IPS` to a comma-separated allowlist of the proxy's exact IP addresses (IPv4 or IPv6). The resolver walks the forwarded chain from the trusted socket peer toward the client and selects the nearest untrusted hop; it ignores forwarding headers from untrusted peers and rejects malformed or oversized chains. Do not list client-controlled networks as trusted proxies. The rate limiter remains process-local; multi-instance deployments should enforce a shared edge/API-gateway rate limit as well.
+
+
+### Delivery partner capability ranking
+
+The `rankDeliveryPartners` domain function ranks a bounded set of tenant-authorized partner profiles against a candidate need cluster using declared capability, sector, geography, and independently verified evidence. It excludes inactive partners, participating organizations, undisclosed conflicts, and profiles without verified evidence. The versioned score is a discovery aid only: it does not establish legal eligibility, procurement suitability, capacity, availability, endorsement, or participant consent. The function is a domain kernel; tenant-owned partner profiles, opt-in discovery APIs, and tenant-private conflict disclosure APIs are now persisted behind PostgreSQL RLS. Consortium invitations remain governed by separate explicit consent and acceptance.
+
+### Opportunity formation engine
+
+The `buildOpportunityFormationCandidates` domain function composes independently verified funder signals with evidence-ranked delivery partners for a multi-organization candidate need cluster. It returns stable candidate identifiers, separate funder/partner score components, explicit lifecycle states (`candidate_for_human_review`, `not_funded`, no external engagement), source provenance, and mandatory due-diligence gates. It refuses missing or duplicate funding-signal identifiers and never invents a combined readiness score when partner evidence is absent. The output is a review queue candidate, not a funding offer, eligibility result, partner endorsement, or consent.
+
+
+### Tenant partner registry and conflict governance
+
+The PostgreSQL tenant API exposes `GET/PUT /api/partner-profile`, `GET /api/partners/discoverable`, and `GET/POST /api/partner-conflicts`. Profiles are private by default; owners/admins explicitly opt into discoverability. Network discovery returns only profiles whose visibility is discoverable and whose verification state is verified. Any material profile/evidence change resets verification to pending review. The runtime database role cannot set verification status directly.
+
+Conflict disclosures are append-only, idempotent, audit-linked, and tenant-private to owners/admins. They record relationship type, description, disposition, counterparty, and optional validity end date. They are governance declarations, not automated legal determinations. Partner availability, endorsement, or consent to an engagement is never inferred.
+
+
+### Independent partner verification
+
+Partner evidence verification uses the existing curator boundary: an exact OIDC subject in `SOURCE_REVIEWER_SUBJECTS` and a dedicated `DATABASE_REVIEW_URL` connection. `GET /api/partner-review-queue` returns pending profiles with a deterministic profile fingerprint. Curators submit `verified`, `rejected`, or `revoked` decisions to `POST /api/partner-profiles/{organizationId}/review`, including the fingerprint they inspected and an idempotency key. A stale profile snapshot is rejected; each accepted decision stores an immutable profile/evidence snapshot and reviewer note. Verification requires at least one HTTPS evidence reference with a SHA-256 content hash.
+
+
+### Partner capacity governance
+
+Organizations can maintain tenant-private, time-bounded delivery capacity declarations through `/api/partner-capacity`. Each record includes a capability, sector, geography, quantity/unit, and availability window; owners/admins can withdraw it with an auditable reason. Declarations are append-only and idempotent. Explicit network-sharing intent is recorded but is not published or treated as a reservation. Cross-tenant capacity discovery and engagement acceptance remain gated on separate consent and verification work.
+
+
+## Product strategy
+
+See [docs/PRODUCT_STRATEGY.md](docs/PRODUCT_STRATEGY.md) for the market boundary, differentiators, remaining release gaps, and the product thesis behind The Unfunded Opportunity Exchange.
+
+
+### Development-finance interoperability
+
+The IATI activity adapter is documented in [docs/IATI_INTEROPERABILITY.md](docs/IATI_INTEROPERABILITY.md). It preserves publisher-reported activity and transaction facts, distinguishes commitments from disbursements and expenditures, and explicitly prevents treating an activity as an open grant or proof that a need is funded. Scheduled ingestion and persistent funding-flow analytics remain future integration gates.
+
+## Opportunity candidate governance
+
+Verified needs can now be combined into a persistent opportunity candidate. Each candidate stores an immutable revision and the organizations that originated its source needs. Every originator must approve the exact revision through an owner/admin decision before the candidate is marked ready for partner outreach. Approval and revocation are auditable, idempotent, and tenant-scoped. Current source consent and verified evidence are rechecked continuously when readiness is read; revoked or expired consent blocks readiness. This does not yet send partner invitations or contact external organizations.
+
+## Candidate-bound partner engagement
+
+After every originating organization approves the same candidate revision, the candidate owner can invite a verified, discoverable delivery partner. The invitation freezes its scope and due-diligence snapshot, binds the candidate and partner profile revisions, and has an expiry. The invited partner must accept or decline with an explicit conflict declaration; the candidate owner must then confirm acceptance. Source consent, verified evidence, candidate approvals, and partner verification are rechecked at acceptance. Invitations are tenant-scoped and append-only. This records bilateral acceptance; it does not send external messages, reserve capacity, or claim delivery has started.
