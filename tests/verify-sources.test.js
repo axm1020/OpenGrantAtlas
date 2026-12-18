@@ -365,3 +365,46 @@ test("keeps a successful source check healthy when advisory extraction cannot de
   assert.equal(storedSnapshot.candidateExtraction.skippedReason, "extraction_failed");
   assert.equal(storedSnapshot.candidateExtraction.candidateCount, 0);
 });
+
+
+test("discards an out-of-order source response after a newer immutable snapshot has committed", async () => {
+  const calls = [];
+  const client = {
+    async query(sql, params = []) {
+      calls.push({ sql, params });
+      if (sql.includes("SELECT captured_at FROM opportunity_snapshots")) {
+        return { rows: [{ captured_at: new Date(Date.now() + 60_000).toISOString() }] };
+      }
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("SELECT id, source_url")) {
+        return { rows: [{ id: "opp-stale-check", source_url: "https://funding.example.org" }] };
+      }
+      if (sql.includes("SELECT content_hash, source_url, extracted_content")) return { rows: [] };
+      return { rows: [] };
+    },
+    async connect() { return client; }
+  };
+  const result = await verifyDueSources(pool, {
+    fetcher: async () => ({
+      status: 200,
+      contentType: "text/html",
+      body: Buffer.from("<html><p>Applications close 2027-06-30.</p></html>"),
+      finalUrl: "https://funding.example.org",
+      reachable: true,
+      unchanged: false,
+      unsupportedContent: false,
+      headers: {}
+    })
+  });
+  assert.equal(result.checked, 1);
+  assert.equal(result.results[0].skipped, true);
+  assert.equal(result.results[0].reason, "superseded_source_check");
+  assert.ok(calls.some(call => call.sql.includes("opportunity-source-refresh:opp-stale-check")));
+  assert.equal(calls.some(call => call.sql.includes("INSERT INTO opportunity_snapshots")), false);
+  assert.equal(calls.some(call => call.sql.includes("UPDATE opportunities")), false);
+});
