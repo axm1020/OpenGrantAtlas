@@ -2112,7 +2112,8 @@ export class PostgresStore {
     });
   }
 
-  async recordFundingProgramConceptSourceAmendmentDecision(principalId, organizationId, amendmentId, input, idempotencyKey, requestId = null) {
+  async recordFundingProgramConceptSourceAmendmentDecision(principalId, organizationId, candidateId, amendmentId, input, idempotencyKey, requestId = null) {
+    assertUuid(candidateId, "candidate");
     assertUuid(amendmentId, "source amendment");
     assertUuid(idempotencyKey, "idempotency key");
     if (!input || typeof input !== "object" || Array.isArray(input)
@@ -2124,6 +2125,15 @@ export class PostgresStore {
       amendmentId, snapshotSha256: input.snapshotSha256, action: input.action
     })).digest("hex");
     return this.withTenant(principalId, organizationId, "administer", async client => {
+      const proposal = await client.query(
+        "SELECT id FROM funding_program_concept_source_amendments WHERE id = $1 AND concept_id = $2",
+        [amendmentId, candidateId]
+      );
+      if (!proposal.rows[0]) {
+        const error = new Error("candidate_source_amendment_not_found");
+        error.code = "CANDIDATE_SOURCE_AMENDMENT_NOT_FOUND";
+        throw error;
+      }
       const result = await client.query(
         "SELECT * FROM record_funding_program_concept_source_amendment_decision($1,$2,$3,$4,$5,$6)",
         [amendmentId, input.snapshotSha256, input.action, idempotencyKey, fingerprint, requestId]
