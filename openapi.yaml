@@ -901,6 +901,40 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: "Source needs are not accessible and evidence-verified, or the idempotency key was reused." }
+  /api/opportunity-candidates/{candidateId}/revisions:
+    post:
+      tags: [Opportunity Candidates]
+      operationId: reviseOpportunityCandidate
+      summary: Supersede a candidate with a new immutable revision
+      description: The candidate owner organization may revise the title and structured concept against an expected current version. Source-need membership is immutable in this operation; source-set changes require a separately governed amendment. Every new revision invalidates prior originator approvals and returns the candidate to awaiting_consent. No partner invitation or external notification is sent.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion, title, concept]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+                title: { type: string, minLength: 8, maxLength: 240 }
+                concept: { type: object, maxProperties: 100 }
+      responses:
+        '201': { description: New immutable revision created; unanimous originator approval is required again. }
+        '200': { description: Idempotent replay of the original revision result. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Caller is not an owner, admin, or editor of the candidate-owning organization. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Stale expected version, inactive source consent/evidence, non-editable lifecycle, or idempotency-key reuse. }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '422': { description: Candidate revision input is invalid or exceeds the snapshot size limit. }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/opportunity-candidates/{candidateId}/approvals:
     post:
       tags: [Opportunity Candidates]
