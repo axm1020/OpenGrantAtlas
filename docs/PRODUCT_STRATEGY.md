@@ -93,3 +93,7 @@ Funder interest is a non-binding event tied to a specific approved candidate rev
 ## Product boundary and remaining proof
 
 The product now connects the path from independently evidenced unmet need through candidate approval, partner negotiation, governed execution, funder commitment, and disbursement evidence. The remaining gates are source-set amendments, independent impact verification, scheduled global ingestion, commercial administration, and production security/recovery assurance. These gates must be implemented and verified before describing the platform as production-complete.
+
+## Demand-readiness intelligence
+
+OpenGrantAtlas distinguishes the quality of a need record from its urgency. The deterministic need-readiness-v1 assessment explains evidence corroboration, evidence age, problem specificity, delivery-scope definition, and budget/beneficiary transparency. Curator queues can use this signal to prioritise evidence work without presenting a readiness score as a funding prediction or social-impact ranking.
