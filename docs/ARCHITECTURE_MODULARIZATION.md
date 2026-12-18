@@ -67,6 +67,7 @@ src/
 - `src/api/domains/opportunities/handlers.js` owns the read-only opportunity signals route; PostgreSQL access remains delegated to the existing signal service.
 - `src/api/domains/compliance/handlers.js` owns the pure compliance assessment endpoint; assessment logic and bounded JSON parsing are injected from the existing services.
 - `src/api/domains/needs/handlers.js` owns need-evidence curator review queue and decision routes; storage availability, bearer authentication, reviewer authorization, pagination, idempotency validation, and decision services remain injected and execute in their original order.
+- `src/api/domains/partners/handlers.js` owns partner-profile review queue, verification history, and review decisions. The enclosing source-review gate retains storage configuration checks, bearer authentication, and reviewer authorization before dispatch.
 - Opportunity signal handler regression coverage includes storage-unavailable behavior, route fallthrough, response compatibility, and URL-encoded identifiers.
 - `src/postgres-store.js` imports canonical serialization and re-exports `verifyAuditEvents` from its historical path.
 - No SQL queries, transaction scopes, schemas, or API contracts have been changed in these extraction slices.
