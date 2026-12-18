@@ -89,8 +89,15 @@ By default, the service ignores `X-Forwarded-For` and keys its in-process rate l
 
 ### Delivery partner capability ranking
 
-The `rankDeliveryPartners` domain function ranks a bounded set of tenant-authorized partner profiles against a candidate need cluster using declared capability, sector, geography, and independently verified evidence. It excludes inactive partners, participating organizations, undisclosed conflicts, and profiles without verified evidence. The versioned score is a discovery aid only: it does not establish legal eligibility, procurement suitability, capacity, availability, endorsement, or participant consent. The function is a domain kernel; a tenant-scoped partner registry, invitations, acceptance, and conflict-of-interest workflow remain separate release work.
+The `rankDeliveryPartners` domain function ranks a bounded set of tenant-authorized partner profiles against a candidate need cluster using declared capability, sector, geography, and independently verified evidence. It excludes inactive partners, participating organizations, undisclosed conflicts, and profiles without verified evidence. The versioned score is a discovery aid only: it does not establish legal eligibility, procurement suitability, capacity, availability, endorsement, or participant consent. The function is a domain kernel; tenant-owned partner profiles, opt-in discovery APIs, and tenant-private conflict disclosure APIs are now persisted behind PostgreSQL RLS. Consortium invitations remain governed by separate explicit consent and acceptance.
 
 ### Opportunity formation engine
 
 The `buildOpportunityFormationCandidates` domain function composes independently verified funder signals with evidence-ranked delivery partners for a multi-organization candidate need cluster. It returns stable candidate identifiers, separate funder/partner score components, explicit lifecycle states (`candidate_for_human_review`, `not_funded`, no external engagement), source provenance, and mandatory due-diligence gates. It refuses missing or duplicate funding-signal identifiers and never invents a combined readiness score when partner evidence is absent. The output is a review queue candidate, not a funding offer, eligibility result, partner endorsement, or consent.
+
+
+### Tenant partner registry and conflict governance
+
+The PostgreSQL tenant API exposes `GET/PUT /api/partner-profile`, `GET /api/partners/discoverable`, and `GET/POST /api/partner-conflicts`. Profiles are private by default; owners/admins explicitly opt into discoverability. Network discovery returns only profiles whose visibility is discoverable and whose verification state is verified. Any material profile/evidence change resets verification to pending review. The runtime database role cannot set verification status directly.
+
+Conflict disclosures are append-only, idempotent, audit-linked, and tenant-private to owners/admins. They record relationship type, description, disposition, counterparty, and optional validity end date. They are governance declarations, not automated legal determinations. Partner availability, endorsement, or consent to an engagement is never inferred.
