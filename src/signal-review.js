@@ -184,7 +184,7 @@ export async function decideOpportunitySignal(pool, input) {
     const selected = await client.query(
       `SELECT candidate.id, candidate.opportunity_id, candidate.source_snapshot_id,
               candidate.field, candidate.source_content_hash, candidate.review_status,
-              opportunity.source_health_status, snapshot.source_url, snapshot.captured_at
+              opportunity.source_health_status, snapshot.source_url, snapshot.captured_at::text AS captured_at
          FROM opportunity_signal_candidates candidate
          JOIN opportunities opportunity ON opportunity.id = candidate.opportunity_id
          JOIN opportunity_snapshots snapshot ON snapshot.id = candidate.source_snapshot_id
