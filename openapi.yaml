@@ -1968,6 +1968,74 @@ components:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Evidence was already reviewed, submitted by the reviewer party, or source content changed. }
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
+  /api/coalition-execution-workspaces/{workspaceId}/milestones:
+    get:
+      tags: [Coalition Execution]
+      operationId: listCoalitionExecutionMilestones
+      summary: List coalition milestones with their latest state events
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Ordered milestone list and latest lifecycle event, scoped to the coalition parties. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/coalition-execution-workspaces/{workspaceId}/outcomes:
+    post:
+      tags: [Coalition Execution]
+      operationId: reportCoalitionExecutionOutcome
+      summary: Report a measured outcome linked to accepted evidence
+      description: Stores a bounded, date-scoped measurement and its methodology. A report remains labelled reported; this endpoint does not claim independent verification or causal impact.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [evidenceId, metricCode, metricName, value, unit, measurementMethod, measurementPeriodStart, measurementPeriodEnd]
+              properties:
+                evidenceId: { type: string, format: uuid }
+                metricCode: { type: string, minLength: 2, maxLength: 100 }
+                metricName: { type: string, minLength: 3, maxLength: 240 }
+                value: { type: number }
+                unit: { type: string, minLength: 1, maxLength: 40 }
+                baselineValue: { type: number }
+                targetValue: { type: number }
+                measurementMethod: { type: string, minLength: 20, maxLength: 2000 }
+                measurementPeriodStart: { type: string, format: date }
+                measurementPeriodEnd: { type: string, format: date }
+      responses:
+        '201': { description: Evidence-linked outcome recorded with reported status. }
+        '200': { description: Idempotent replay. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Evidence is not accepted by the other party or the workspace is inactive. }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid metric, value, methodology or period. }
+  /api/coalition-execution-workspaces/{workspaceId}/evidence:
+    get:
+      tags: [Coalition Execution]
+      operationId: listCoalitionExecutionEvidence
+      summary: List coalition evidence with latest counterparty review decision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Party-scoped evidence list with immutable hash and latest review event. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/needs:
     get:
       tags: [Needs]
