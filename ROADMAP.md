@@ -58,6 +58,8 @@ This roadmap describes implementation status in the repository, not a promise of
 - [ ] Evaluate clustering precision/recall on a reviewed multilingual benchmark before enabling automated recommendations.
 - [ ] Validate market demand with funders, public agencies, universities, delivery organizations, and beneficiaries.
 - [ ] Build an outcomes evidence graph linking needs, approved coalitions, delivery milestones, beneficiaries, and independently supported results.
+- [x] Add an evidence-preserving IATI activity adapter that distinguishes publisher-reported commitments, disbursements, and expenditures without inferring grant availability or funded needs.
+- [ ] Add scheduled IATI ingestion, immutable raw snapshots, revision tracking, FX evidence, and reviewable need-to-activity relationship candidates.
 - [ ] Add funder interest and commitment lifecycle, keeping exploratory interest, signed commitment, award, and disbursement as distinct states.
 
 ## Funding intelligence
