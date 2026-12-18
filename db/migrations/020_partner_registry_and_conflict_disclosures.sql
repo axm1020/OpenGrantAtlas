@@ -170,3 +170,51 @@ SELECT organization_id, public_name, website_url, sectors, geographies,
 CREATE INDEX partner_profiles_sectors_gin_idx ON partner_profiles USING gin(sectors);
 CREATE INDEX partner_profiles_geographies_gin_idx ON partner_profiles USING gin(geographies);
 CREATE INDEX partner_profiles_capabilities_gin_idx ON partner_profiles USING gin(capabilities);
+
+
+-- Independent partner verification is performed only by the curator role.
+CREATE TABLE partner_profile_verification_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES partner_profiles(organization_id) ON DELETE RESTRICT,
+  reviewer_principal_id text NOT NULL CHECK (length(trim(reviewer_principal_id)) BETWEEN 1 AND 255),
+  decision text NOT NULL CHECK (decision IN ('verified', 'rejected', 'revoked')),
+  profile_fingerprint text NOT NULL CHECK (profile_fingerprint ~ '^[a-f0-9]{64}$'),
+  note text NOT NULL CHECK (length(trim(note)) BETWEEN 1 AND 2000),
+  idempotency_key uuid NOT NULL UNIQUE,
+  request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^[a-f0-9]{64}$'),
+  request_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX partner_profile_verification_queue_idx
+  ON partner_profiles(updated_at, organization_id)
+  WHERE verification_status = 'pending_review';
+
+CREATE INDEX partner_profile_verification_history_idx
+  ON partner_profile_verification_events(organization_id, created_at DESC, id DESC);
+
+ALTER TABLE partner_profile_verification_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE partner_profile_verification_events FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY partner_profile_verification_reviewer_read ON partner_profile_verification_events
+  FOR SELECT TO opengrant_reviewer USING (true);
+CREATE POLICY partner_profile_verification_reviewer_insert ON partner_profile_verification_events
+  FOR INSERT TO opengrant_reviewer WITH CHECK (
+    reviewer_principal_id = current_setting('app.reviewer_principal_id', true)
+  );
+
+CREATE POLICY partner_profiles_reviewer_read ON partner_profiles
+  FOR SELECT TO opengrant_reviewer USING (true);
+CREATE POLICY partner_profiles_reviewer_update ON partner_profiles
+  FOR UPDATE TO opengrant_reviewer USING (true) WITH CHECK (true);
+
+CREATE FUNCTION reject_partner_profile_verification_mutation() RETURNS trigger
+LANGUAGE plpgsql AS '
+BEGIN
+  RAISE EXCEPTION ''partner_profile_verification_events_are_append_only'' USING ERRCODE = ''55000'';
+END;
+';
+
+CREATE TRIGGER partner_profile_verification_events_immutable
+  BEFORE UPDATE OR DELETE ON partner_profile_verification_events
+  FOR EACH ROW EXECUTE FUNCTION reject_partner_profile_verification_mutation();
