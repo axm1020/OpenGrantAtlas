@@ -61,7 +61,7 @@ test("partner profile PUT requires JSON and validates bounded fields", async () 
   for (const body of [
     { ...validProfile, publicName: " " },
     { ...validProfile, sectors: ["Water", " water "] },
-    { ...validProfile, geographies: ["United Kingdom"] },
+    { ...validProfile, geographies: [" "] },
     { ...validProfile, networkVisibility: "public" },
     { ...validProfile, evidence: [{ ...validProfile.evidence[0], sourceUrl: "http://water.example/report" }] },
     { ...validProfile, evidence: [{ ...validProfile.evidence[0], contentHash: "bad" }] }
