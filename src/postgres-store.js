@@ -2753,7 +2753,7 @@ export class PostgresStore {
     const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
     return this.withTenant(principalId, organizationId, "administer", async client => {
       const agreementResult = await client.query(
-        "SELECT id, invitation_id, candidate_owner_organization_id, partner_organization_id, proposal_id FROM opportunity_partner_scope_agreements WHERE id = $1",
+        "SELECT id, invitation_id, candidate_owner_organization_id, partner_organization_id, candidate_id, candidate_version, candidate_snapshot_sha256, scope_snapshot, proposal_id FROM opportunity_partner_scope_agreements WHERE id = $1",
         [agreementId]
       );
       const agreement = agreementResult.rows[0];
