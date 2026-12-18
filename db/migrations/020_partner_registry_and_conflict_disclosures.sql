@@ -197,16 +197,18 @@ ALTER TABLE partner_profile_verification_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE partner_profile_verification_events FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY partner_profile_verification_reviewer_read ON partner_profile_verification_events
-  FOR SELECT TO opengrant_reviewer USING (true);
+  FOR SELECT USING (pg_has_role(current_user, 'opengrant_reviewer', 'member'));
 CREATE POLICY partner_profile_verification_reviewer_insert ON partner_profile_verification_events
-  FOR INSERT TO opengrant_reviewer WITH CHECK (
-    reviewer_principal_id = current_setting('app.reviewer_principal_id', true)
+  FOR INSERT WITH CHECK (
+    pg_has_role(current_user, 'opengrant_reviewer', 'member')
+    AND reviewer_principal_id = current_setting('app.reviewer_principal_id', true)
   );
 
 CREATE POLICY partner_profiles_reviewer_read ON partner_profiles
-  FOR SELECT TO opengrant_reviewer USING (true);
+  FOR SELECT USING (pg_has_role(current_user, 'opengrant_reviewer', 'member'));
 CREATE POLICY partner_profiles_reviewer_update ON partner_profiles
-  FOR UPDATE TO opengrant_reviewer USING (true) WITH CHECK (true);
+  FOR UPDATE USING (pg_has_role(current_user, 'opengrant_reviewer', 'member'))
+  WITH CHECK (pg_has_role(current_user, 'opengrant_reviewer', 'member'));
 
 CREATE FUNCTION reject_partner_profile_verification_mutation() RETURNS trigger
 LANGUAGE plpgsql AS '
