@@ -1995,6 +1995,7 @@ export class PostgresStore {
 
   async createFundingProgramConceptSourceAmendment(principalId, organizationId, candidateId, input, idempotencyKey, requestId = null) {
     assertUuid(candidateId, "candidate");
+    candidateId = candidateId.toLowerCase();
     assertUuid(idempotencyKey, "idempotency key");
     if (!input || typeof input !== "object" || Array.isArray(input)
       || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1
