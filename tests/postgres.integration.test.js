@@ -1276,6 +1276,19 @@ test("partner profiles are private by default, discoverable only after verificat
   assert.equal((await store.getPartnerProfile("user-two-admin", orgTwo)), null);
   const privateProfile = await store.getPartnerProfile("user-one", orgOne);
   assert.equal(privateProfile.public_name, "Verified Water Systems");
+
+  const changedProfile = await store.upsertPartnerProfile("user-one", orgOne, {
+    publicName: "Verified Water Systems",
+    legalName: "Verified Water Systems Ltd",
+    websiteUrl: "https://partners.example.org",
+    sectors: ["water", "health"],
+    geographies: ["KE"],
+    capabilities: ["water treatment", "rural infrastructure", "emergency logistics"],
+    networkVisibility: "discoverable",
+    evidence
+  }, "req-partner-profile-material-change");
+  assert.equal(changedProfile.verification_status, "pending_review");
+  assert.equal((await store.listDiscoverablePartnerProfiles("user-two", orgTwo)).data.some(row => row.organization_id === orgOne), false);
 });
 
 test("partner conflict disclosures are idempotent, admin-only, tenant-private, and immutable", { skip: !enabled }, async () => {
