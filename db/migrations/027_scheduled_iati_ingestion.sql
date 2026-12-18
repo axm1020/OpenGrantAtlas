@@ -4,10 +4,10 @@
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_ingestion_worker') THEN
-    CREATE ROLE opengrant_ingestion_worker NOLOGIN BYPASSRLS;
+    CREATE ROLE opengrant_ingestion_worker NOLOGIN;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'opengrant_ingestion_admin') THEN
-    CREATE ROLE opengrant_ingestion_admin NOLOGIN BYPASSRLS;
+    CREATE ROLE opengrant_ingestion_admin NOLOGIN;
   END IF;
 END
 $$;
@@ -148,6 +148,35 @@ CREATE POLICY iati_activity_snapshot_public_read ON iati_activity_snapshots
   FOR SELECT USING (true);
 CREATE POLICY iati_funding_transaction_public_read ON iati_funding_transactions
   FOR SELECT USING (true);
+
+-- FORCE RLS remains enabled for every ingestion table. Grant narrowly scoped
+-- policies to the two non-login service roles instead of bypassing RLS globally.
+CREATE POLICY iati_worker_sources_read ON iati_ingestion_sources
+  FOR SELECT TO opengrant_ingestion_worker USING (true);
+CREATE POLICY iati_worker_source_state_access ON iati_ingestion_source_state
+  FOR ALL TO opengrant_ingestion_worker USING (true) WITH CHECK (true);
+CREATE POLICY iati_worker_runs_access ON iati_ingestion_runs
+  FOR ALL TO opengrant_ingestion_worker USING (true) WITH CHECK (true);
+CREATE POLICY iati_worker_requests_access ON iati_ingestion_requests
+  FOR SELECT TO opengrant_ingestion_worker USING (true);
+CREATE POLICY iati_worker_requests_insert ON iati_ingestion_requests
+  FOR INSERT TO opengrant_ingestion_worker WITH CHECK (true);
+CREATE POLICY iati_worker_request_results_access ON iati_ingestion_request_results
+  FOR SELECT TO opengrant_ingestion_worker USING (true);
+CREATE POLICY iati_worker_request_results_insert ON iati_ingestion_request_results
+  FOR INSERT TO opengrant_ingestion_worker WITH CHECK (true);
+CREATE POLICY iati_worker_snapshots_access ON iati_activity_snapshots
+  FOR SELECT TO opengrant_ingestion_worker USING (true);
+CREATE POLICY iati_worker_snapshots_insert ON iati_activity_snapshots
+  FOR INSERT TO opengrant_ingestion_worker WITH CHECK (true);
+CREATE POLICY iati_worker_transactions_access ON iati_funding_transactions
+  FOR SELECT TO opengrant_ingestion_worker USING (true);
+CREATE POLICY iati_worker_transactions_insert ON iati_funding_transactions
+  FOR INSERT TO opengrant_ingestion_worker WITH CHECK (true);
+CREATE POLICY iati_admin_sources_access ON iati_ingestion_sources
+  FOR ALL TO opengrant_ingestion_admin USING (true) WITH CHECK (true);
+CREATE POLICY iati_admin_source_state_access ON iati_ingestion_source_state
+  FOR ALL TO opengrant_ingestion_admin USING (true) WITH CHECK (true);
 
 CREATE FUNCTION reject_iati_ingestion_fact_mutation() RETURNS trigger
 LANGUAGE plpgsql AS $$
