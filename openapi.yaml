@@ -932,7 +932,8 @@ paths:
         '403': { description: The caller is not an owner/admin of a recorded originator organization. }
         '409': { description: Candidate revision conflict, stale snapshot, source consent/evidence invalid, duplicate decision, or invalid revocation. }
   /api/needs:
-
+    get:
+      tags: [Needs]
       operationId: listUnfundedNeeds
       summary: List the authenticated organization's own unfunded needs
       description: Need submissions are always private. Explicit, expiring owner/admin consent is recorded separately; cross-tenant discovery remains disabled until invitations and privacy-preserving aggregation are implemented.
