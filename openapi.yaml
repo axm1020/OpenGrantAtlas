@@ -1342,9 +1342,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Workspace is not active or evidence preconditions fail. }
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '503': { $ref: '#/components/responses/Unavailable' }
     post:
       tags: [Needs]
       operationId: createUnfundedNeed
