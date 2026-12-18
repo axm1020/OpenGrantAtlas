@@ -775,31 +775,38 @@ CREATE TRIGGER coalition_execution_outcome_guard
 CREATE FUNCTION guard_coalition_execution_workspace_insert() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
 DECLARE
-  latest_proposal_action text;
+  agreement opportunity_partner_scope_agreements%ROWTYPE;
   invitation opportunity_partner_invitations%ROWTYPE;
   candidate funding_program_concepts%ROWTYPE;
 BEGIN
-  SELECT * INTO invitation FROM opportunity_partner_invitations WHERE id = NEW.agreement_id;
-  IF NOT FOUND THEN
-    SELECT * INTO invitation FROM opportunity_partner_invitations WHERE id =
-      (SELECT invitation_id FROM opportunity_partner_scope_agreements WHERE id = NEW.agreement_id);
-  END IF;
+  SELECT * INTO agreement FROM opportunity_partner_scope_agreements WHERE id = NEW.agreement_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION ''coalition_execution_agreement_not_found'' USING ERRCODE = ''P0002'';
   END IF;
+  SELECT * INTO invitation FROM opportunity_partner_invitations WHERE id = agreement.invitation_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION ''coalition_execution_invitation_not_found'' USING ERRCODE = ''P0002'';
+  END IF;
   SELECT * INTO candidate FROM funding_program_concepts
     WHERE organization_id = invitation.candidate_owner_organization_id AND id = invitation.candidate_id;
-  IF candidate.lifecycle_state <> ''approved'' OR candidate.version <> invitation.candidate_version THEN
+  IF candidate.lifecycle_state <> ''approved'' OR candidate.version <> invitation.candidate_version
+     OR agreement.candidate_version <> invitation.candidate_version
+     OR agreement.candidate_snapshot_sha256 <> invitation.candidate_snapshot_sha256 THEN
     RAISE EXCEPTION ''coalition_execution_candidate_snapshot_stale'' USING ERRCODE = ''55000'';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM opportunity_partner_scope_agreements a WHERE a.id = NEW.agreement_id
-      AND a.candidate_owner_organization_id = invitation.candidate_owner_organization_id
-      AND a.partner_organization_id = invitation.partner_organization_id)
-     OR (SELECT count(DISTINCT actor_organization_id)
-         FROM opportunity_partner_scope_agreement_events
-         WHERE agreement_id = NEW.agreement_id AND action IN (''originator_approved'', ''partner_approved'')) <> 2
+  IF NEW.candidate_owner_organization_id <> invitation.candidate_owner_organization_id
+     OR NEW.partner_organization_id <> invitation.partner_organization_id
+     OR NEW.candidate_id <> invitation.candidate_id
+     OR NEW.candidate_version <> invitation.candidate_version
+     OR NEW.scope_snapshot <> agreement.scope_snapshot THEN
+    RAISE EXCEPTION ''coalition_execution_agreement_scope_mismatch'' USING ERRCODE = ''55000'';
+  END IF;
+  IF (SELECT count(DISTINCT actor_organization_id)
+        FROM opportunity_partner_scope_agreement_events
+       WHERE agreement_id = NEW.agreement_id
+         AND action IN (''originator_approved'', ''partner_approved'')) <> 2
      OR (SELECT count(*) FROM opportunity_partner_scope_agreement_events
-         WHERE agreement_id = NEW.agreement_id AND action = ''revoked'') > 0 THEN
+        WHERE agreement_id = NEW.agreement_id AND action = ''revoked'') > 0 THEN
     RAISE EXCEPTION ''coalition_execution_requires_dual_party_scope_approval'' USING ERRCODE = ''55000'';
   END IF;
   RETURN NEW;
