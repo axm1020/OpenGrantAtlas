@@ -25,19 +25,24 @@ function amendment(overrides = {}) {
     title: "Community water resilience",
     concept: { outcome: "Reliable water access" },
     sourceNeedIds: [needA, needB],
-    sourceOrganizationIds: [orgA, orgB]
+    persistedSourceNeedOrganizations: [
+      { needId: needA, organizationId: orgA },
+      { needId: needB, organizationId: orgB },
+      { needId: needC, organizationId: orgC }
+    ]
   });
 }
 
 test("creates deterministic immutable source-set snapshots and exact membership deltas", () => {
   const first = amendment();
-  const second = amendment({ sourceNeedIds: [needC, needA], sourceOrganizationIds: [orgC, orgA] });
+  const second = amendment({ sourceNeedIds: [needC, needA], sourceOrganizationIds: [orgB] });
   assert.equal(first.snapshotSha256, second.snapshotSha256);
   assert.deepEqual(first.addedNeedIds, [needC]);
   assert.deepEqual(first.removedNeedIds, [needB]);
   assert.deepEqual(first.addedOriginatorIds, [orgC]);
   assert.deepEqual(first.removedOriginatorIds, [orgB]);
   assert.deepEqual(first.requiredApproverOrganizationIds, [orgA, orgC]);
+  assert.notDeepEqual(first.requiredApproverOrganizationIds, [orgB]);
   assert.match(first.revisionSnapshotSha256, /^[a-f0-9]{64}$/);
   assert.equal(first.revisionSnapshotSha256, second.revisionSnapshotSha256);
   assert.equal(Object.isFrozen(first), true);
@@ -76,6 +81,28 @@ test("requires unanimous approval and honors the latest revocation or rejection"
   assert.equal(revoked.pendingApprovers, 1);
   events.push({ id: "4", organizationId: orgC, snapshotSha256: item.snapshotSha256, action: "rejected", createdAt: "2026-12-18T10:03:00Z" });
   assert.equal(summarizeSourceSetAmendmentApprovals(item, events).blocked, true);
+});
+
+
+test("derives approver organizations from server-loaded need ownership, never caller-supplied organization IDs", () => {
+  const item = amendment({ sourceOrganizationIds: [orgB] });
+  assert.deepEqual(item.requiredApproverOrganizationIds, [orgA, orgC]);
+  const current = {
+    conceptId: "323e4567-e89b-42d3-a456-426614174001", version: 3,
+    snapshotSha256: baseHash, title: "Community water resilience",
+    concept: { outcome: "Reliable water access" },
+    sourceNeedIds: [needA, needB],
+    persistedSourceNeedOrganizations: [
+      { needId: needA, organizationId: orgA },
+      { needId: needB, organizationId: orgB }
+    ]
+  };
+  assert.throws(() => createSourceSetAmendmentSnapshot({
+    expectedVersion: 3, baseSnapshotSha256: baseHash,
+    sourceNeedIds: [needA, needC], sourceOrganizationIds: [orgA, orgC],
+    persistedSourceNeedOrganizations: [{ needId: needA, organizationId: orgA }],
+    reason: "Add a newly verified source need and its originating organization."
+  }, current), /ownership must exactly cover/);
 });
 
 test("rejects malformed approval events and approver sets", () => {
