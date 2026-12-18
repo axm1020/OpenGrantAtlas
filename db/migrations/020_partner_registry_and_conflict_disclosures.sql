@@ -27,6 +27,28 @@ CREATE TABLE partner_profiles (
   CHECK (array_position(capabilities, '') IS NULL)
 );
 
+
+CREATE FUNCTION reset_partner_profile_verification() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
+BEGIN
+  IF OLD.public_name IS DISTINCT FROM NEW.public_name
+     OR OLD.legal_name IS DISTINCT FROM NEW.legal_name
+     OR OLD.website_url IS DISTINCT FROM NEW.website_url
+     OR OLD.sectors IS DISTINCT FROM NEW.sectors
+     OR OLD.geographies IS DISTINCT FROM NEW.geographies
+     OR OLD.capabilities IS DISTINCT FROM NEW.capabilities
+     OR OLD.evidence IS DISTINCT FROM NEW.evidence THEN
+    NEW.verification_status := ''pending_review'';
+  END IF;
+  RETURN NEW;
+END;
+';
+
+CREATE TRIGGER partner_profile_material_change_requires_review
+  BEFORE UPDATE OF public_name, legal_name, website_url, sectors, geographies,
+    capabilities, evidence ON partner_profiles
+  FOR EACH ROW EXECUTE FUNCTION reset_partner_profile_verification();
+
 CREATE INDEX partner_profiles_discovery_idx
   ON partner_profiles (verification_status, public_name)
   WHERE network_visibility = 'discoverable';
