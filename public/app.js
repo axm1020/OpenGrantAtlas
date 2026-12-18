@@ -318,11 +318,10 @@ exchangeNeedForm?.addEventListener("submit", async event => {
   submit.disabled = true;
   status.textContent = "Submitting a private need…";
   try {
-    const result = await exchangeRequest("/api/needs", { method: "POST", body: need, idempotency: true });
+    await exchangeRequest("/api/needs", { method: "POST", body: need, idempotency: true });
     status.textContent = "Need submitted. Evidence is pending independent review; the record remains private.";
     exchangeNeedForm.reset();
     await loadExchangeResource("needs");
-    exchangeData.textContent = JSON.stringify(result, null, 2) + "\\n\\n" + exchangeData.textContent;
   } catch (error) {
     status.textContent = `Submission failed: ${error.message}`;
   } finally {
