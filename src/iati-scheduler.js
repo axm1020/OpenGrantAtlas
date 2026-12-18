@@ -129,6 +129,8 @@ async function runClaimedSource(client, source, { apiKey, fetchImpl, now = () =>
   const globalMinIntervalSeconds = parseInteger(process.env.IATI_MIN_REQUEST_INTERVAL_SECONDS, 12, 1, 3600);
   try {
     while (pages < source.max_pages_per_run) {
+      const lease = await client.query("UPDATE iati_ingestion_source_state SET lease_expires_at = now() + ($3 * interval '1 second'), updated_at = now() WHERE source_id = $1 AND lease_owner = $2 AND lease_expires_at > now() RETURNING source_id", [source.id, source.workerId, WORKER_LEASE_SECONDS]);
+      if (!lease.rowCount) throw Object.assign(new Error("iati_source_lease_lost"), { code: "IATI_SOURCE_LEASE_LOST" });
       await client.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", ["iati-datastore-key:" + gatewayKeyFingerprint]);
       let page;
       let shouldDefer = false;
