@@ -11,6 +11,7 @@ test("scheduled IATI ingestion uses durable quota controls and immutable publish
     "iati_ingestion_source_state",
     "iati_ingestion_runs",
     "iati_ingestion_requests",
+    "iati_ingestion_request_results",
     "iati_activity_snapshots",
     "iati_funding_transactions"
   ];
@@ -22,6 +23,8 @@ test("scheduled IATI ingestion uses durable quota controls and immutable publish
   assert.match(sql, /weekly_request_limit integer NOT NULL DEFAULT 100/);
   assert.match(sql, /gateway_key_fingerprint text NOT NULL/);
   assert.match(sql, /iati_ingestion_requests_gateway_quota_idx/);
+  assert.match(sql, /CREATE TABLE iati_ingestion_request_results/);
+  assert.match(sql, /iati_ingestion_request_results_immutable/);
   assert.match(sql, /min_request_interval_seconds integer NOT NULL DEFAULT 12/);
   assert.match(sql, /page_size integer NOT NULL DEFAULT 250 CHECK \(page_size BETWEEN 1 AND 1000\)/);
   assert.match(sql, /CREATE ROLE opengrant_ingestion_worker NOLOGIN BYPASSRLS/);
