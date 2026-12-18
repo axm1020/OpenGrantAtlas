@@ -102,7 +102,7 @@ export function attachCatalogueRepository(PostgresStore) {
       hasMore: safeOffset + page.rows.length < count,
       sort: sortOrders[sort] ? sort : "deadline_asc"
     };
-  }
+  },
 
   async getOpportunity(id) {
     const result = await this.pool.query(
@@ -112,7 +112,7 @@ export function attachCatalogueRepository(PostgresStore) {
       [String(id).slice(0, 100)]
     );
     return mapOpportunity(result.rows[0] ?? null);
-  }
+  },
 
   async listAllOpportunities() {
     const result = await this.pool.query(
