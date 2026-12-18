@@ -139,3 +139,6 @@ GRANT SELECT, INSERT ON opportunity_funding_disbursement_events TO opengrant_run
 -- Partner scope negotiation ledger; runtime writes are insert-only.
 GRANT SELECT, INSERT ON opportunity_partner_scope_proposals TO opengrant_runtime;
 GRANT SELECT, INSERT ON opportunity_partner_scope_proposal_events TO opengrant_runtime;
+
+-- IATI Datastore snapshots are immutable publisher-reported evidence.
+GRANT SELECT, INSERT ON iati_activity_snapshots TO opengrant_runtime;
