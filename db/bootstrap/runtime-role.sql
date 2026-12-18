@@ -142,3 +142,7 @@ GRANT SELECT, INSERT ON opportunity_funding_disbursement_events TO opengrant_run
 -- Partner scope negotiation ledger; runtime writes are insert-only.
 GRANT SELECT, INSERT ON opportunity_partner_scope_proposals TO opengrant_runtime;
 GRANT SELECT, INSERT ON opportunity_partner_scope_proposal_events TO opengrant_runtime;
+
+-- Independent evaluator appointments and immutable verification findings.
+GRANT SELECT, INSERT ON coalition_execution_evaluator_authorization_events TO opengrant_runtime;
+GRANT SELECT, INSERT ON coalition_execution_independent_verifications TO opengrant_runtime;
