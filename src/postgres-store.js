@@ -2899,7 +2899,7 @@ export class PostgresStore {
       || typeof input.responsibleOrganizationId !== "string"
       || !Array.isArray(input.acceptanceCriteria) || input.acceptanceCriteria.length < 1 || input.acceptanceCriteria.length > 30
       || input.acceptanceCriteria.some(value => typeof value !== "string" || value.trim().length < 3 || value.length > 500)
-      || (targetDate !== null && !/^\\d{4}-\\d{2}-\\d{2}$/.test(targetDate))) {
+      || (targetDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(targetDate))) {
       throw new TypeError("A bounded milestone title, description, responsible coalition party, acceptance criteria, and optional target date are required");
     }
     const payload = { workspaceId, ...input, targetDate };
@@ -3116,8 +3116,8 @@ export class PostgresStore {
       || typeof input.value !== "number" || !Number.isFinite(input.value)
       || typeof input.unit !== "string" || input.unit.trim().length < 1 || input.unit.length > 40
       || typeof input.measurementMethod !== "string" || input.measurementMethod.trim().length < 20 || input.measurementMethod.length > 2000
-      || !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.measurementPeriodStart)
-      || !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.measurementPeriodEnd)
+      || !/^\d{4}-\d{2}-\d{2}$/.test(input.measurementPeriodStart)
+      || !/^\d{4}-\d{2}-\d{2}$/.test(input.measurementPeriodEnd)
       || input.measurementPeriodEnd < input.measurementPeriodStart) {
       throw new TypeError("A valid measured outcome, unit, methodology, and date-bounded reporting period are required");
     }
