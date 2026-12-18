@@ -135,3 +135,27 @@ test("candidate originator approval migration uses a narrowly privileged RLS gov
   assert.doesNotMatch(grants, /GRANT UPDATE[^;]*funding_program_concept_approval_events/);
   assert.doesNotMatch(grants, /GRANT DELETE[^;]*funding_program_concept_approval_events/);
 });
+
+test("candidate-bound partner invitations enforce bilateral, tenant-scoped, immutable governance", async () => {
+  const sql = await readFile(resolve("db/migrations/023_candidate_partner_invitations.sql"), "utf8");
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE opportunity_partner_invitations/);
+  assert.match(sql, /CREATE TABLE opportunity_partner_invitation_events/);
+  assert.match(sql, /candidate_snapshot_sha256/);
+  assert.match(sql, /partner_profile_updated_at/);
+  assert.match(sql, /scope_snapshot jsonb/);
+  assert.match(sql, /due_diligence_snapshot jsonb/);
+  assert.match(sql, /opportunity_partner_invitations_owner_insert/);
+  assert.match(sql, /opportunity_partner_invitations_party_read/);
+  assert.match(sql, /opportunity_partner_invitation_event_guard/);
+  assert.match(sql, /partner_invitation_conflict_declaration_required/);
+  assert.match(sql, /partner_invitation_candidate_source_access_stale/);
+  assert.match(sql, /partner_invitation_partner_profile_stale/);
+  assert.match(sql, /opportunity_partner_invitations_immutable/);
+  assert.match(sql, /opportunity_partner_invitation_events_immutable/);
+  assert.match(sql, /latest_action NOT IN \(''sent'', ''accepted''\)/);
+  assert.match(grants, /GRANT SELECT, INSERT ON opportunity_partner_invitations TO opengrant_runtime/);
+  assert.match(grants, /GRANT SELECT, INSERT ON opportunity_partner_invitation_events TO opengrant_runtime/);
+  assert.doesNotMatch(grants, /GRANT UPDATE[^;]*opportunity_partner_invitation/);
+  assert.doesNotMatch(grants, /GRANT DELETE[^;]*opportunity_partner_invitation/);
+});
