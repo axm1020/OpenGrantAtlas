@@ -61,7 +61,8 @@ Funding transparency remains incomplete. A December 2026 transparency review rep
 The current implementation has partner ranking, opportunity-formation logic, tenant-owned partner profiles, curator verification, conflict declarations, and private time-bounded capacity declarations. It does **not** yet constitute the complete exchange.
 
 Release-critical gaps:
-1. Candidate persistence, immutable initial revisions, and unanimous revision-bound approvals are implemented. Versioned title/concept supersession is now implemented with stale-write protection and renewed originator approval; governed source-need/originator-set amendments remain open.
+1. Candidate persistence, immutable initial revisions, unanimous revision-bound approvals, and versioned title/concept supersession are implemented. Source-need membership changes still require a separately governed amendment.
+2. Candidate-bound verified partner invitations and bilateral, append-only scope negotiation with immutable counter-proposals and conflict-declared acceptance are implemented. Versioned title/concept supersession is now implemented with stale-write protection and renewed originator approval; governed source-need/originator-set amendments remain open.
 2. Record approval from every originating organization before external partner engagement.
 3. Build candidate-bound partner invitations with scope, due diligence, accept/decline, revoke, and expiry.
 4. Create a consent-aware, privacy-minimized cross-tenant capacity projection.

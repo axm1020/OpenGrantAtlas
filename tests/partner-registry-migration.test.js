@@ -164,3 +164,28 @@ test("candidate-bound partner invitations enforce bilateral, tenant-scoped, immu
   assert.doesNotMatch(grants, /GRANT UPDATE[^;]*opportunity_partner_invitation/);
   assert.doesNotMatch(grants, /GRANT DELETE[^;]*opportunity_partner_invitation/);
 });
+
+test("partner scope negotiations are bilateral, append-only, versioned, and runtime least-privileged", async () => {
+  const sql = await readFile(resolve("db/migrations/025_partner_scope_negotiation.sql"), "utf8");
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  assert.match(sql, /CREATE TABLE opportunity_partner_scope_proposals/);
+  assert.match(sql, /CREATE TABLE opportunity_partner_scope_proposal_events/);
+  assert.match(sql, /UNIQUE \(invitation_id, proposal_version\)/);
+  assert.match(sql, /opportunity_partner_scope_proposals_party_read/);
+  assert.match(sql, /opportunity_partner_scope_proposals_party_insert/);
+  assert.match(sql, /proposer_organization_id IS DISTINCT FROM nullif/);
+  assert.match(sql, /partner_scope_negotiation_not_active/);
+  assert.match(sql, /partner_scope_counterproposal_required/);
+  assert.match(sql, /latest_proposal_actor IS DISTINCT FROM NEW.proposer_organization_id/);
+  assert.match(sql, /partner_scope_candidate_source_access_stale/);
+  assert.match(sql, /partner_scope_partner_profile_stale/);
+  assert.match(sql, /partner_scope_conflict_declaration_required/);
+  assert.match(sql, /partner_scope_conflict_review_required/);
+  assert.match(sql, /opportunity_partner_scope_proposals_immutable/);
+  assert.match(sql, /opportunity_partner_scope_events_immutable/);
+  assert.match(sql, /guard_opportunity_partner_scope_idempotency/);
+  assert.match(grants, /GRANT SELECT, INSERT ON opportunity_partner_scope_proposals TO opengrant_runtime/);
+  assert.match(grants, /GRANT SELECT, INSERT ON opportunity_partner_scope_proposal_events TO opengrant_runtime/);
+  assert.doesNotMatch(grants, /GRANT UPDATE[^;]*opportunity_partner_scope/);
+  assert.doesNotMatch(grants, /GRANT DELETE[^;]*opportunity_partner_scope/);
+});

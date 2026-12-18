@@ -1093,6 +1093,87 @@ paths:
         '201': { description: Withdrawal recorded. }
         '200': { description: Idempotent replay. }
         '409': { description: Invitation is not withdrawable. }
+  /api/partner-invitations/{invitationId}/scope-proposals:
+    get:
+      tags: [Partner Invitations]
+      operationId: listPartnerScopeProposals
+      summary: List immutable scope proposals visible to either invitation party
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Ordered bilateral proposal history and latest event for each version. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Partner Invitations]
+      operationId: submitPartnerScopeProposal
+      summary: Submit an initial or counter scope proposal
+      description: Only an owner/admin of either party may submit. The initial proposal is followed by a counter-proposal from the other party; subsequent versions alternate only after a counter event. Candidate approvals, source access, partner verification, invitation confirmation and invitation expiry are revalidated. Proposals and events are immutable.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [scopeSnapshot, rationale, expiresAt]
+              properties:
+                scopeSnapshot: { type: object, maxProperties: 100 }
+                rationale: { type: string, minLength: 20, maxLength: 2000 }
+                expiresAt: { type: string, format: date-time }
+      responses:
+        '201': { description: Immutable scope proposal submitted. }
+        '200': { description: Idempotent replay. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Negotiation closed, proposal order conflict, current counterparty response required, or underlying candidate/partner evidence changed.
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '422':
+          description: Invalid scope, rationale, expiry, or idempotency-key reuse.
+  /api/partner-scope-proposals/{proposalId}/{action}:
+    post:
+      tags: [Partner Invitations]
+      operationId: transitionPartnerScopeProposal
+      summary: Counter, accept, decline, or withdraw a scope proposal
+      description: Counter/accept/decline are performed by the other invitation party; withdrawal is limited to the proposing party. Acceptance records the accepting party's conflict declaration. No project contract or funding commitment is created by accepting a scope proposal.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [counter, accept, decline, withdraw] } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+                conflictStatus: { type: string, enum: [no_known_conflict, mitigated] }
+                mitigationPlan: { type: string, minLength: 20, maxLength: 2000 }
+      responses:
+        '201': { description: Immutable proposal event recorded. }
+        '200': { description: Idempotent replay. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Invalid party, transition, stale candidate evidence, or inactive negotiation.
+        '422': { description: Invalid reason or missing conflict declaration on acceptance. }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/needs:
     get:
       tags: [Needs]

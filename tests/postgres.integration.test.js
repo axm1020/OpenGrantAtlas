@@ -1717,6 +1717,87 @@ test("opportunity candidates require version-bound approval from every verified 
   const confirmedInvitations = await store.listOpportunityPartnerInvitations("user-one", orgOne);
   assert.equal(confirmedInvitations.data.find(item => item.id === partnerInvitation.id).status, "confirmed");
 
+  const initialScopeProposal = await store.createOpportunityPartnerScopeProposal(
+    "user-one", orgOne, partnerInvitation.id, {
+      scopeSnapshot: {
+        ...invitationInput.scopeSnapshot,
+        deliverables: ["Site assessment", "Installation and commissioning", "Operator training"],
+        acceptanceCriteria: ["Commissioned sites", "Independent quality verification"],
+        serviceWindowMonths: 18
+      },
+      rationale: "The originating institutions propose a measurable service scope with a defined operating period.",
+      expiresAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString()
+    }, "123e4567-e89b-42d3-a456-426614174750"
+  );
+  assert.equal(initialScopeProposal.proposal_version, 1);
+  assert.equal(initialScopeProposal.latest_action, "submitted");
+  const scopeInbox = await store.listOpportunityPartnerScopeProposals("user-two-admin", orgTwo, partnerInvitation.id);
+  assert.equal(scopeInbox.data.length, 1);
+  await assert.rejects(
+    () => store.listOpportunityPartnerScopeProposals("user-two", orgTwo, partnerInvitation.id),
+    error => error.code === "OPPORTUNITY_PARTNER_INVITATION_NOT_FOUND"
+  );
+  const scopeCounter = await store.transitionOpportunityPartnerScopeProposal(
+    "user-two-admin", orgTwo, initialScopeProposal.id, "countered",
+    { reason: "We require a longer operator handover and a clearer maintenance service-level commitment." },
+    "123e4567-e89b-42d3-a456-426614174751"
+  );
+  assert.equal(scopeCounter.latest_action, "countered");
+  const counterScopeProposal = await store.createOpportunityPartnerScopeProposal(
+    "user-two-admin", orgTwo, partnerInvitation.id, {
+      scopeSnapshot: {
+        ...initialScopeProposal.scope_snapshot,
+        deliverables: [
+          "Site assessment", "Installation and commissioning",
+          "Local operator training", "Twelve-month maintenance and handover support"
+        ],
+        serviceWindowMonths: 24,
+        serviceLevel: { criticalResponseHours: 24, routineResponseBusinessDays: 3 }
+      },
+      rationale: "The delivery partner counters with explicit maintenance coverage and measurable response times.",
+      expiresAt: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString()
+    }, "123e4567-e89b-42d3-a456-426614174752"
+  );
+  assert.equal(counterScopeProposal.proposal_version, 2);
+  assert.equal(counterScopeProposal.latest_action, "submitted");
+  await assert.rejects(
+    () => store.transitionOpportunityPartnerScopeProposal(
+      "user-two-admin", orgTwo, counterScopeProposal.id, "accepted",
+      { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+      "123e4567-e89b-42d3-a456-426614174753"
+    ),
+    error => error.code === "55000" && error.message.includes("partner_scope_response_invalid")
+  );
+  await assert.rejects(
+    () => store.createOpportunityPartnerScopeProposal(
+      "user-one", orgOne, partnerInvitation.id, {
+        scopeSnapshot: initialScopeProposal.scope_snapshot,
+        rationale: "The original party cannot submit consecutive proposals without a counter-event.",
+        expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString()
+      }, "123e4567-e89b-42d3-a456-426614174754"
+    ),
+    error => error.code === "PARTNER_SCOPE_PRECONDITION_CONFLICT"
+      && error.message.includes("partner_scope_counterproposal_required")
+  );
+  const scopeAcceptance = await store.transitionOpportunityPartnerScopeProposal(
+    "user-one", orgOne, counterScopeProposal.id, "accepted",
+    { responseSnapshot: { conflictStatus: "no_known_conflict" } },
+    "123e4567-e89b-42d3-a456-426614174755"
+  );
+  assert.equal(scopeAcceptance.latest_action, "accepted");
+  const finalScopeHistory = await store.listOpportunityPartnerScopeProposals("user-one", orgOne, partnerInvitation.id);
+  assert.deepEqual(finalScopeHistory.data.map(proposal => proposal.proposal_version), [1, 2]);
+  assert.deepEqual(finalScopeHistory.data.map(proposal => proposal.latest_action), ["countered", "accepted"]);
+  await assert.rejects(
+    () => runtime.query("UPDATE opportunity_partner_scope_proposals SET rationale = 'tampered' WHERE id = $1", [initialScopeProposal.id]),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("DELETE FROM opportunity_partner_scope_proposal_events"),
+    /permission denied/
+  );
+  assert.equal(confirmedInvitations.data.find(item => item.id === partnerInvitation.id).status, "confirmed");
+
   let pendingRevalidationInvitation = await store.createOpportunityPartnerInvitation(
     "user-one", orgOne, invitationInput, "123e4567-e89b-42d3-a456-426614174724"
   );
