@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   normalizeSignalValue,
   listOpportunitySignalReviewQueue,
-  decideOpportunitySignal
+  decideOpportunitySignal,
+  listOpportunitySignalReviewHistory
 } from "../src/signal-review.js";
 
 test("normalizes dates, funding ranges, programme status, and eligibility without accepting ambiguous values", () => {
