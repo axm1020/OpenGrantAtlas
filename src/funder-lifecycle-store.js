@@ -73,7 +73,7 @@ export function attachFunderLifecycle(PostgresStore) {
       const safeOffset = Number.isSafeInteger(offset) ? Math.min(1000000, Math.max(0, offset)) : 0;
       return this.withTenant(principalId, organizationId, "read", async client => {
         const result = await client.query(
-          "SELECT e.*, latest.action AS latest_action, latest.note AS latest_note, latest.created_at AS latest_event_at, (SELECT count(*)::int FROM opportunity_funding_commitments c WHERE c.engagement_id = e.id) AS commitment_count FROM opportunity_funder_engagements e LEFT JOIN LATERAL (SELECT action, note, created_at FROM opportunity_funder_engagement_events WHERE engagement_id = e.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true ORDER BY e.created_at DESC, e.id ASC LIMIT $1 OFFSET $2",
+          "SELECT e.*, coalesce(latest.action, 'interest_declared') AS latest_action, latest.note AS latest_note, latest.created_at AS latest_event_at, (SELECT count(*)::int FROM opportunity_funding_commitments c WHERE c.engagement_id = e.id) AS commitment_count FROM opportunity_funder_engagements e LEFT JOIN LATERAL (SELECT action, note, created_at FROM opportunity_funder_engagement_events WHERE engagement_id = e.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true ORDER BY e.created_at DESC, e.id ASC LIMIT $1 OFFSET $2",
           [safeLimit, safeOffset]);
         const total = await client.query("SELECT count(*)::int AS count FROM opportunity_funder_engagements");
         return { data: result.rows, count: total.rows[0]?.count ?? 0, limit: safeLimit, offset: safeOffset };
@@ -243,7 +243,7 @@ export function attachFunderLifecycle(PostgresStore) {
 
     async getFundingDisbursement(client, disbursementId, replayed = false) {
       const result = await client.query(
-        "SELECT d.*, latest.action AS latest_action, latest.paid_at, latest.transfer_reference, latest.evidence_url, latest.evidence_sha256, latest.reason FROM opportunity_funding_disbursements d LEFT JOIN LATERAL (SELECT action, paid_at, transfer_reference, evidence_url, evidence_sha256, reason FROM opportunity_funding_disbursement_events WHERE disbursement_id = d.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true WHERE d.id = $1",
+        "SELECT d.*, coalesce(latest.action, 'scheduled') AS latest_action, latest.paid_at, latest.transfer_reference, latest.evidence_url, latest.evidence_sha256, latest.reason FROM opportunity_funding_disbursements d LEFT JOIN LATERAL (SELECT action, paid_at, transfer_reference, evidence_url, evidence_sha256, reason FROM opportunity_funding_disbursement_events WHERE disbursement_id = d.id ORDER BY created_at DESC, id DESC LIMIT 1) latest ON true WHERE d.id = $1",
         [disbursementId]);
       return result.rows[0] ? { ...result.rows[0], replayed } : null;
     }
