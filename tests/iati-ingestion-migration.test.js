@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+test("scheduled IATI ingestion uses durable quota controls and immutable publisher evidence", async () => {
+  const sql = await readFile(resolve("db/migrations/027_scheduled_iati_ingestion.sql"), "utf8");
+  const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
+  const tables = [
+    "iati_ingestion_sources",
+    "iati_ingestion_source_state",
+    "iati_ingestion_runs",
+    "iati_ingestion_requests",
+    "iati_activity_snapshots",
+    "iati_funding_transactions"
+  ];
+  for (const table of tables) {
+    assert.match(sql, new RegExp("CREATE TABLE " + table));
+    assert.match(sql, new RegExp("ALTER TABLE %I ENABLE ROW LEVEL SECURITY"));
+    assert.match(sql, new RegExp("ALTER TABLE %I FORCE ROW LEVEL SECURITY"));
+  }
+  assert.match(sql, /weekly_request_limit integer NOT NULL DEFAULT 100/);
+  assert.match(sql, /min_request_interval_seconds integer NOT NULL DEFAULT 12/);
+  assert.match(sql, /page_size integer NOT NULL DEFAULT 250 CHECK \(page_size BETWEEN 1 AND 1000\)/);
+  assert.match(sql, /CREATE ROLE opengrant_ingestion_worker NOLOGIN BYPASSRLS/);
+  assert.match(sql, /CREATE ROLE opengrant_ingestion_admin NOLOGIN BYPASSRLS/);
+  assert.match(sql, /iati_ingestion_facts_are_immutable/);
+  assert.match(sql, /GRANT SELECT, INSERT ON iati_activity_snapshots TO opengrant_ingestion_worker/);
+  assert.match(sql, /GRANT SELECT, INSERT ON iati_funding_transactions TO opengrant_ingestion_worker/);
+  assert.match(grants, /GRANT SELECT ON iati_activity_snapshots, iati_funding_transactions TO opengrant_runtime/);
+  assert.doesNotMatch(grants, /GRANT (?:INSERT|UPDATE|DELETE)[^;]*iati_(?:activity_snapshots|funding_transactions)/);
+});
