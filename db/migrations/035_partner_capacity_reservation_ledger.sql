@@ -15,7 +15,6 @@ CREATE TABLE partner_capacity_reservations (
   request_fingerprint text NOT NULL CHECK (request_fingerprint ~ '^[a-f0-9]{64}$'),
   request_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (declaration_id) REFERENCES partner_capacity_events(declaration_id) DEFERRABLE INITIALLY DEFERRED,
   CHECK (provider_organization_id <> requester_organization_id),
   CHECK (window_end > window_start),
   CHECK (expires_at > created_at AND expires_at <= created_at + interval '14 days'),
