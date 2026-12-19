@@ -114,3 +114,8 @@ src/
 - `src/store/domains/partners/repository.js` also owns partner invitation creation, recipient/owner transitions, invitation reads, scope proposal negotiation, and scope-agreement creation/approval/revocation. The `PostgresStore` compatibility facade retains all eleven methods; candidate approval snapshots, verified-partner checks, conflict gates, cross-tenant context restoration, advisory locks, idempotency replay protection, execution-workspace creation, transaction boundaries, and append-only audit events remain in their original flows.
 
 - `src/store/domains/compliance/repository.js` owns compliance assessment creation/listing/retrieval, task updates, evidence linking/review, and organization-level compliance operations summaries. The `PostgresStore` facade retains all eight methods; organization scoping, role checks, optimistic task versions, idempotent assessment creation, transactional audit events, and evidence-review controls remain intact.
+
+
+### Funding program concept persistence
+
+Funding program concept persistence is isolated in `src/store/domains/funding-programs/repository.js`. The repository owns candidate creation and revision snapshots, source-set amendments, originator approval decisions, and candidate listing. The `PostgresStore` facade retains the existing method contract while injecting UUID validation, canonical fingerprinting, transactional audit writing, and source-set amendment snapshot helpers. Tenant authorization, idempotency, advisory locking, version checks, and database decision functions remain within the existing transaction boundaries.
