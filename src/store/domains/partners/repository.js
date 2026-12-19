@@ -1064,7 +1064,7 @@ export function attachPartnerRepository(PostgresStore, { assertUuid, appendAudit
           }
           const declaration = await client.query(
             `SELECT declaration_id, organization_id, capacity_quantity, capacity_unit,
-                    window_start, window_end, action
+                    window_start, window_end
                FROM partner_capacity_directory_public
               WHERE declaration_id = $1 AND organization_id = $2`,
             [input.declarationId, input.providerOrganizationId]
