@@ -179,3 +179,14 @@ The HTTP entrypoint composes the application runtime and delegates three cross-c
 - `src/api/static-assets.js` serves files only from the resolved public root, rejects traversal and symlink escapes, preserves security headers, and supports GET/HEAD semantics.
 
 Focused tests cover the route allowlist, stable error mapping, static asset headers, traversal rejection, symlink isolation, and HEAD responses. These modules are composed by `src/server.js`; tenant authentication, organization context selection, PostgreSQL RLS, rate limiting, health/readiness checks, and graceful shutdown remain in the application entrypoint.
+
+
+## Modular repository, browser, and API contract boundaries
+
+Partner persistence is composed from focused modules under `src/store/domains/partners/`: profile and capacity, invitation and conflict disclosure, scope negotiation and agreements, and capacity reservations. `repository.js` is the composition entrypoint; the extracted methods are attached to the same `PostgresStore` prototype so tenant transaction semantics and cross-domain method calls remain unchanged.
+
+The browser entrypoint `public/app.js` owns public catalogue search and imports `public/exchange.js` for the authenticated tenant workspace and its lifecycle forms. The modules execute as ES modules and keep access tokens in page memory only.
+
+The OpenAPI contract keeps metadata and reusable components in `openapi.yaml`; path operations are grouped into bounded external YAML fragments under `openapi/paths/`. `scripts/validate-openapi.js` resolves and validates the complete contract, including operation identifiers and protected-route security requirements.
+
+PostgreSQL integration scenarios are registered by `tests/postgres.integration.test.js` and grouped under `tests/postgres.integration/`, sharing one fixture lifecycle so database roles, tenant setup, and teardown are not duplicated.
