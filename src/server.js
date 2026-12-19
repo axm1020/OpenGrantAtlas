@@ -187,18 +187,6 @@ if (await handleFunderEngagements({ req, res, url, requestId, postgresStore, pri
         if (await handleNeedSubmission({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson, validateNeedSubmission, assessNeedReadiness })) return;
         if (await handleComplianceWorkflow({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson, assessGrantCompliance })) return;
         if (await handleProjectRoutes({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson, validateProject, listCatalogue, scoreOpportunity })) return;
-if (url.pathname === "/api/audit/verify" && req.method === "GET") {
-          const result = await postgresStore.verifyAuditChain(principal.subject, organizationId, {
-            maxEvents: queryInteger(url.searchParams.get("maxEvents"), 10_000, 1, 10_000)
-          });
-          return send(res, 200, { data: result, requestId });
-        }
-        if (url.pathname === "/api/audit" && req.method === "GET") {
-          const limit = Number(url.searchParams.get("limit") || 50);
-          const offset = Number(url.searchParams.get("offset") || 0);
-          const data = await postgresStore.listAuditEvents(principal.subject, organizationId, { limit, offset });
-          return send(res, 200, { data, count: data.length, requestId });
-        }
 return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
       }
     }
