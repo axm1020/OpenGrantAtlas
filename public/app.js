@@ -484,3 +484,88 @@ document.querySelector("#invitationConfirmForm")?.addEventListener("submit", asy
   } catch (error) { status.textContent = `Confirmation failed: ${error.message}`; }
   finally { submit.disabled = false; }
 });
+
+
+// Candidate approvals and bilateral scope negotiation are explicit, revision-bound workflows.
+function parseJsonObject(value, label) {
+  let parsed;
+  try { parsed = JSON.parse(String(value || "")); } catch { throw new Error(label + " must be valid JSON."); }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(label + " must be a JSON object.");
+  return parsed;
+}
+function bindWorkflowForm(id, handler) {
+  document.querySelector("#" + id)?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const status = document.querySelector("#" + id.replace("Form", "Status"));
+    const submit = formElement.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await handler(form, status);
+    } catch (error) {
+      status.textContent = error.message || "The requested workflow action failed.";
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+bindWorkflowForm("candidateApprovalForm", async (form, status) => {
+  const candidateId = String(form.get("candidateId") || "").trim();
+  const ownerId = String(form.get("candidateOwnerOrganizationId") || "").trim();
+  const version = Number(form.get("version"));
+  const snapshotSha256 = String(form.get("snapshotSha256") || "").trim().toLowerCase();
+  const action = String(form.get("action"));
+  if (!Number.isSafeInteger(version) || version < 1 || !/^[a-f0-9]{64}$/.test(snapshotSha256)) throw new Error("Enter a valid revision version and 64-character SHA-256 snapshot hash.");
+  await exchangeRequest(`/api/opportunity-candidates/${encodeURIComponent(candidateId)}/approvals`, {
+    method: "POST", body: { candidateOwnerOrganizationId: ownerId, version, snapshotSha256, action }, idempotency: true
+  });
+  status.textContent = action === "approved" ? "Originator approval recorded against this exact immutable revision." : "Approval revocation recorded.";
+  await loadExchangeResource("candidates");
+});
+bindWorkflowForm("scopeProposalForm", async (form, status) => {
+  const invitationId = String(form.get("invitationId") || "").trim();
+  const scopeSnapshot = parseJsonObject(form.get("scopeSnapshot"), "Scope snapshot");
+  const rationale = String(form.get("rationale") || "").trim();
+  const expiresAt = new Date(String(form.get("expiresAt") || ""));
+  if (rationale.length < 20 || !Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()) throw new Error("Provide a rationale of at least 20 characters and a future expiry.");
+  await exchangeRequest(`/api/partner-invitations/${encodeURIComponent(invitationId)}/scope-proposals`, {
+    method: "POST", body: { scopeSnapshot, rationale, expiresAt: expiresAt.toISOString() }, idempotency: true
+  });
+  status.textContent = "Scope proposal submitted and stored in the invitation's auditable negotiation history.";
+  await refreshPartnerInvitations();
+});
+bindWorkflowForm("scopeTransitionForm", async (form, status) => {
+  const proposalId = String(form.get("proposalId") || "").trim();
+  const action = String(form.get("action"));
+  const reason = String(form.get("reason") || "").trim();
+  const conflictStatus = String(form.get("conflictStatus"));
+  const mitigationPlan = String(form.get("mitigationPlan") || "").trim();
+  if (action === "accept" && conflictStatus === "mitigated" && mitigationPlan.length < 20) throw new Error("A mitigation plan of at least 20 characters is required.");
+  if (action === "counter" && reason.length < 20) throw new Error("A counter-proposal requires at least 20 characters of rationale.");
+  const body = { ...(reason ? { reason } : {}), ...(action === "accept" ? { conflictStatus, ...(conflictStatus === "mitigated" ? { mitigationPlan } : {}) } : {}) };
+  await exchangeRequest(`/api/partner-scope-proposals/${encodeURIComponent(proposalId)}/${action}`, {
+    method: "POST", body, idempotency: true
+  });
+  status.textContent = "Scope proposal lifecycle event recorded. Party permissions and negotiation preconditions were enforced by the API.";
+  await refreshPartnerInvitations();
+});
+bindWorkflowForm("scopeAgreementForm", async (form, status) => {
+  const invitationId = String(form.get("invitationId") || "").trim();
+  const proposalId = String(form.get("proposalId") || "").trim();
+  await exchangeRequest(`/api/partner-invitations/${encodeURIComponent(invitationId)}/scope-agreement`, {
+    method: "POST", body: { proposalId }, idempotency: true
+  });
+  status.textContent = "Scope agreement created from the accepted proposal. Each party must still record its own approval.";
+  await refreshPartnerInvitations();
+});
+bindWorkflowForm("scopeAgreementTransitionForm", async (form, status) => {
+  const agreementId = String(form.get("agreementId") || "").trim();
+  const action = String(form.get("action"));
+  const reason = String(form.get("reason") || "").trim();
+  await exchangeRequest(`/api/scope-agreements/${encodeURIComponent(agreementId)}/${action}`, {
+    method: "POST", body: reason ? { reason } : {}, idempotency: true
+  });
+  status.textContent = "Scope agreement lifecycle event recorded.";
+  await refreshPartnerInvitations();
+});
