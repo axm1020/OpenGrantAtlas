@@ -62,13 +62,16 @@ export async function handlePartnerCapacityReservations({
       return true;
     }
     const body = await readJson(req, 2048);
+    const routeAction = match[2].toLowerCase();
+    const reasonRequired = ["decline", "release", "expire"].includes(routeAction);
     if (!body || typeof body !== "object" || Array.isArray(body)
+      || (reasonRequired && (typeof body.reason !== "string" || body.reason.trim().length < 3))
       || (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.trim().length < 3 || body.reason.length > 1000))) {
       send(res, 422, { error: "invalid_partner_capacity_reservation_transition", requestId });
       return true;
     }
     const action = ({ approve: "provider_approved", confirm: "requester_confirmed",
-      decline: "declined", release: "released", consume: "consumed", expire: "expired" })[match[2].toLowerCase()];
+      decline: "declined", release: "released", consume: "consumed", expire: "expired" })[routeAction];
     const data = await postgresStore.transitionPartnerCapacityReservation(
       principal.subject, organizationId, match[1], action, body.reason, key, requestId
     );
