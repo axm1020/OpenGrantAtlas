@@ -120,4 +120,4 @@ Do not market a roadmap item as shipped until code, automated tests, operational
 - [x] Add a separate tenant-isolated append-only capacity reservation ledger with idempotent requests, provider approval, requester confirmation, decline, release, expiry and consumption events.
 - [x] Serialize overlapping reservations per declaration and reject aggregate active/committed quantities above the declared capacity.
 - [x] Restrict cross-tenant reservation requests to verified, discoverable, explicitly shared capacity declarations.
-- [ ] Validate the reservation migration and concurrent overbooking behavior on staging PostgreSQL; add an operational expiry worker and end-to-end bilateral workflow UI.
+- [ ] Validate the reservation migration and concurrent overbooking behavior on staging PostgreSQL; add an operational expiry worker and validate the bilateral reservation workspace in staging.
