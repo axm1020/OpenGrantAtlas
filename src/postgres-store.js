@@ -2599,4 +2599,4 @@ attachCoalitionExecutionRepository(PostgresStore, {
 
 attachProjectRepository(PostgresStore, { assertUuid, appendAuditEvent });
 
-attachNeedSharingConsentRepository(PostgresStore, { assertUuid, appendAuditEvent });
+attachNeedRepository(PostgresStore, { assertUuid, appendAuditEvent });
