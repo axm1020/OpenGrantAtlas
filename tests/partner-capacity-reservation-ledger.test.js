@@ -16,6 +16,9 @@ test("capacity reservation schema is tenant isolated and append-only", () => {
   assert.match(migration, /partner_capacity_reservation_ledger_is_append_only/);
   assert.match(migration, /partner_capacity_reservation_party_required/);
   assert.ok(runtimeRole.includes("GRANT SELECT, INSERT ON partner_capacity_reservations," + String.fromCharCode(10) + "  partner_capacity_reservation_events TO opengrant_runtime"));
+  for (const action of ["requested", "provider_approved", "requester_confirmed", "declined", "released", "consumed", "expired"]) {
+    assert.ok(migration.includes("'" + action + "'"), "missing lifecycle action " + action);
+  }
 });
 
 test("reservation accounting serializes overlapping holds and counts committed consumption", () => {
