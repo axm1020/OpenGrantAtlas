@@ -162,7 +162,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/opportunities") {
         return send(res, 403, { error: "maintainer_authentication_required", requestId });
       }
-      if (isTenantApiRoute(url.pathname)) { {
+      if (isTenantApiRoute(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);
         if (!principal) return send(res, 401, { error: "authentication_required", requestId }, { "www-authenticate": 'Bearer realm="opengrant-atlas"' });
@@ -208,8 +208,6 @@ if (url.pathname === "/api/audit/verify" && req.method === "GET") {
         }
 return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
       }
-      return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
-    }
 
     return await serveStaticAsset({ req, res, url, requestId, publicRoot, send });
   } catch (error) {
