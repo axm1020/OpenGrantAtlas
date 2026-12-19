@@ -15,7 +15,7 @@ test("capacity reservation schema is tenant isolated and append-only", () => {
   assert.match(migration, /FORCE ROW LEVEL SECURITY/);
   assert.match(migration, /partner_capacity_reservation_ledger_is_append_only/);
   assert.match(migration, /partner_capacity_reservation_party_required/);
-  assert.ok(runtimeRole.split(/\\s+/).join(" ").includes("GRANT SELECT, INSERT ON partner_capacity_reservations, partner_capacity_reservation_events TO opengrant_runtime"));
+  assert.ok(runtimeRole.includes("GRANT SELECT, INSERT ON partner_capacity_reservations," + String.fromCharCode(10) + "  partner_capacity_reservation_events TO opengrant_runtime"));
 });
 
 test("reservation accounting serializes overlapping holds and counts committed consumption", () => {
