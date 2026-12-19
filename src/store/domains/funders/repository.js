@@ -1,12 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-
-function canonicalJson(value) {
-  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
-  if (value && typeof value === "object") {
-    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
-  }
-  return JSON.stringify(value);
-}
+import { canonicalJson } from "../../shared/audit-chain.js";
 
 function assertUuid(value, label) {
   if (typeof value !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
@@ -14,23 +7,13 @@ function assertUuid(value, label) {
   }
 }
 
-async function audit(client, organizationId, principalId, action, resourceType, resourceId, requestId, payload = {}) {
-  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [organizationId]);
-  const previous = await client.query("SELECT sequence_no, event_hash FROM audit_events WHERE organization_id = $1 ORDER BY sequence_no DESC LIMIT 1", [organizationId]);
-  const sequence = BigInt(previous.rows[0]?.sequence_no ?? 0) + 1n;
-  const previousHash = previous.rows[0]?.event_hash ?? null;
-  const occurredAt = new Date().toISOString();
-  const event = { organizationId, sequence: sequence.toString(), principalId, action, resourceType,
-    resourceId: String(resourceId), requestId, payload, previousHash, occurredAt };
-  const eventHash = createHash("sha256").update(canonicalJson(event)).digest("hex");
-  await client.query(
-    "INSERT INTO audit_events (organization_id, sequence_no, actor_principal_id, action, resource_type, resource_id, request_id, payload, previous_hash, event_hash, occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11)",
-    [organizationId, sequence.toString(), principalId, action, resourceType, String(resourceId),
-      requestId, JSON.stringify(payload), previousHash, eventHash, occurredAt]
-  );
-}
+export function attachFunderLifecycle(PostgresStore, { appendAuditEvent }) {
+  async function audit(client, organizationId, principalId, action, resourceType, resourceId, requestId, payload = {}) {
+    return appendAuditEvent(client, {
+      organizationId, principalId, action, resourceType, resourceId, requestId, payload
+    });
+  }
 
-export function attachFunderLifecycle(PostgresStore) {
   Object.assign(PostgresStore.prototype, {
     async createFunderEngagement(principalId, organizationId, input, idempotencyKey, requestId = null) {
       assertUuid(organizationId, "funder organization");
