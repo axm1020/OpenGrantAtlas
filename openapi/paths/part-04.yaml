@@ -1,0 +1,545 @@
+  /api/needs:
+    get:
+      tags: [Needs]
+      operationId: listUnfundedNeeds
+      summary: List the authenticated organization's own unfunded needs
+      description: Need submissions are always private. Each tenant-scoped record includes a deterministic documentary-readiness assessment with evidence gaps; urgency is separate and cross-tenant discovery remains governed by explicit consent.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: 'Tenant-scoped demand records, evidence review status, and a need-readiness-v1 assessment. The score measures documentation quality only, not social importance, funding availability, funder intent, eligibility, implementation feasibility, or impact.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Needs]
+      operationId: createUnfundedNeed
+      summary: Submit an evidence-referenced unfunded need
+      description: Evidence is always stored as pending and cannot be self-verified by the submitting organization. Requires a UUID Idempotency-Key header.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, problemStatement, category, geographies]
+              properties:
+                title: { type: string, minLength: 8, maxLength: 180 }
+                problemStatement: { type: string, minLength: 40, maxLength: 4000 }
+                category: { type: string, enum: [agriculture, climate, digital_inclusion, education, energy, governance, health, housing, humanitarian, mobility, research, water, other] }
+                geographies: { type: array, minItems: 1, maxItems: 30, items: { type: string, maxLength: 6, pattern: '^(GLOBAL|[A-Z]{2})' } }
+                requestedCapabilities: { type: array, maxItems: 30, items: { type: string, maxLength: 64 } }
+                urgency: { type: integer, minimum: 1, maximum: 5, default: 3 }
+                beneficiaryEstimate: { type: integer, minimum: 1, nullable: true }
+                budget:
+                  type: object
+                  nullable: true
+                  required: [currency, minimum, maximum, basis]
+                  properties:
+                    currency: { type: string, minLength: 3, maxLength: 3, pattern: '^[A-Z]{3}' }
+                    minimum: { type: number, minimum: 0 }
+                    maximum: { type: number, minimum: 0 }
+                    basis: { type: string, minLength: 8, maxLength: 1000 }
+                sharingScope: { type: string, enum: [private], default: private }
+                evidence:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [sourceUrl, contentHash, sourceType]
+                    properties:
+                      sourceUrl: { type: string, format: uri }
+                      contentHash: { type: string, minLength: 64, maxLength: 64, pattern: '^[a-fA-F0-9]{64}' }
+                      sourceType: { type: string, enum: [official, research, first_party, other] }
+                      observedAt: { type: string, format: date-time, nullable: true }
+      responses:
+        '201': { description: Need created; evidence remains pending verification. }
+        '200': { description: Idempotent replay of the original submission. }
+        '400': { description: Missing or invalid idempotency key. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Idempotency key was reused with a different payload. }
+        '422': { description: Need submission failed validation. }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/needs/{needId}/delivery-partners:
+    get:
+      tags: [Needs, Partners]
+      operationId: matchNeedDeliveryPartners
+      summary: Rank verified partner capacity against an organization's submitted need
+      description: Returns an explainable delivery-fit shortlist using explicitly network-shared capacity declarations from verified, discoverable partner profiles. The deterministic delivery-fit-v1 score weights capability coverage (45; split equally between verified profile capabilities and explicitly declared capacity), sector alignment (15), geographic fit (25), and capacity timing (15). Only active or near-term shared capacity is considered. A match is not a reservation, contract, procurement decision, or endorsement.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200': { description: "Explainable delivery matches, score components, matched/missing capabilities, capacity windows, and documentary-readiness context. If the need is not submitted, lacks verified evidence, or has no requested capabilities, the response contains an explicit blocker and no matches." }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/compliance/summary:
+    get:
+      tags: [Compliance]
+      operationId: getComplianceOperationsSummary
+      summary: Get organization compliance workload, upcoming deadlines, and overdue tasks
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: Tenant-scoped compliance workload metrics and overdue work items. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/compliance/assessments:
+    get:
+      tags: [Compliance]
+      operationId: listComplianceAssessments
+      summary: List the authenticated organization's saved compliance workspaces
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: Tenant-scoped assessment page. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Compliance]
+      operationId: createComplianceAssessment
+      summary: Create and persist a compliance workspace from a versioned ruleset
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: UUID that makes retries safe; reusing the key with a different request conflicts.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jurisdiction, actor]
+              properties:
+                jurisdiction: { type: string, enum: [US_FEDERAL, UK_GOVERNMENT] }
+                actor: { type: string, enum: [recipient, grant_maker] }
+                projectId: { type: string, format: uuid }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                context: { type: object, additionalProperties: true }
+                taskStatuses: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Persisted tenant compliance workspace and initial task records. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Idempotency key was reused with a different payload. }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '422': { description: Ruleset scope or assessment input validation failed. }
+  /api/compliance/assessments/{assessmentId}:
+    get:
+      tags: [Compliance]
+      operationId: getComplianceAssessment
+      summary: Retrieve a saved assessment and its current task state
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: assessmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Saved assessment and tenant-scoped task records. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/compliance/assessments/{assessmentId}/tasks/{taskId}/status:
+    patch:
+      tags: [Compliance]
+      operationId: updateComplianceTask
+      summary: Update task status using optimistic concurrency
+      description: Marking a task not applicable requires owner/admin reviewer approval. Every update appends a tenant audit event.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: assessmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, expectedVersion]
+              properties:
+                status: { type: string, enum: [complete, in_progress, missing, not_applicable] }
+                expectedVersion: { type: integer, minimum: 1 }
+                reviewerApprovedNotApplicable: { type: boolean }
+                owner: { type: string, maxLength: 120, nullable: true }
+                dueDate: { type: string, format: date, nullable: true }
+                estimatedHours: { type: number, minimum: 0, nullable: true }
+                estimatedEffortCost: { type: number, minimum: 0, nullable: true }
+                currency: { type: string, pattern: '^[A-Z]{3}$', nullable: true }
+      responses:
+        '200': { description: Updated task and incremented version. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Optimistic concurrency conflict. }
+        '422': { description: 'Invalid task status, metadata, or reviewer approval.' }
+  /api/projects:
+    get:
+      tags: [Tenant]
+      operationId: listProjects
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Organization-scoped project page.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      tags: [Tenant]
+      operationId: createProject
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectInput' }
+      responses:
+        '201':
+          description: Project created.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '422':
+          description: Project validation failed.
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/projects/{projectId}:
+    get:
+      tags: [Tenant]
+      operationId: getProject
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Project details. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/projects/{projectId}/evidence:
+    post:
+      tags: [Tenant]
+      operationId: addProjectEvidence
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, reference]
+              properties:
+                type: { type: string, maxLength: 40 }
+                title: { type: string, maxLength: 200 }
+                reference: { type: string, format: uri }
+                contentHash: { type: string, maxLength: 128 }
+      responses:
+        '200': { description: Evidence registered or existing evidence returned. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/projects/{projectId}/matches:
+    post:
+      tags: [Tenant, Matching]
+      operationId: createProjectMatchRun
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201': { description: Persisted match run and ranked results. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/audit:
+    get:
+      tags: [Tenant, Audit]
+      operationId: listAuditEvents
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: Organization-scoped append-only audit events. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/audit/verify:
+    get:
+      tags: [Tenant, Audit]
+      operationId: verifyAuditChain
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - name: maxEvents
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 10000 }
+      responses:
+        '200': { description: Hash-chain integrity verification result. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/source-reviews:
+    get:
+      tags: [Curator]
+      operationId: listSourceReviews
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+        - name: reason
+          in: query
+          schema: { type: string }
+        - name: sourceHealth
+          in: query
+          schema: { type: string }
+        - name: verification
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string, minLength: 2, maxLength: 120 }
+      responses:
+        '200': { description: Filtered curator review queue and matching count. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/source-reviews/summary:
+    get:
+      tags: [Curator]
+      operationId: getSourceReviewSummary
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Read-only review workload and source health aggregates. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/source-reviews/{opportunityId}/history:
+    get:
+      tags: [Curator]
+      operationId: getSourceReviewHistory
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OpportunityId'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 }
+      responses:
+        '200': { description: Append-only review decisions with immutable snapshot provenance. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/source-reviews/{opportunityId}/snapshots/{snapshotId}:
+    get:
+      tags: [Curator]
+      operationId: getSourceReviewSnapshot
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OpportunityId'
+        - name: snapshotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Immutable captured source evidence for the specified opportunity and snapshot. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/source-reviews/{opportunityId}/decision:
+    post:
+      tags: [Curator]
+      operationId: decideSourceReview
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OpportunityId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: UUID persisted with the append-only review event. Repeating the same payload replays the original outcome; reusing the key for a different payload conflicts.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, expectedSnapshotId]
+              properties:
+                decision:
+                  type: string
+                  enum: [reviewed, dismissed, reopened]
+                expectedSnapshotId: { type: string, format: uuid }
+                notes: { type: string, maxLength: 4000 }
+      responses:
+        '200': { description: Decision recorded or original idempotent result replayed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Stale source snapshot, invalid review transition, or idempotency key reuse.
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+  /api/opportunity-partner-scope-agreements:
+    post:
+      tags: [Coalition Execution]
+      operationId: createOpportunityPartnerScopeAgreement
+      summary: Create an immutable agreement from an accepted partner scope proposal
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [invitationId, proposalId]
+              properties:
+                invitationId: { type: string, format: uuid }
+                proposalId: { type: string, format: uuid }
+      responses:
+        '201': { description: Immutable scope agreement created. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Proposal or candidate state is no longer valid. }
+  /api/opportunity-partner-scope-agreements/{agreementId}/{action}:
+    post:
+      tags: [Coalition Execution]
+      operationId: transitionOpportunityPartnerScopeAgreement
+      summary: Record one party's approval or revoke a scope agreement
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: agreementId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [originator_approved, partner_approved, revoked] } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Immutable approval event recorded. Workspace activates only after both parties approve. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Invalid approval order or agreement state. }
+  /api/coalition-execution-workspaces/{workspaceId}/milestones:
+    get:
+      tags: [Coalition Execution]
+      operationId: listCoalitionExecutionMilestones
+      summary: List milestones and latest lifecycle events
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Party-scoped milestones. }
+  /api/coalition-execution-workspaces/{workspaceId}/evidence:
+    get:
+      tags: [Coalition Execution]
+      operationId: listCoalitionExecutionEvidence
+      summary: List evidence with the latest counterparty review decision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Party-scoped evidence records and review events. }
+  /api/coalition-execution-workspaces/{workspaceId}/outcomes:
+    post:
+      tags: [Coalition Execution]
+      operationId: reportCoalitionExecutionOutcome
+      summary: Report an outcome linked to counterparty-accepted evidence
+      description: Records a reported measurement, not independent verification or causal attribution.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [evidenceId, metricCode, metricName, value, unit, measurementMethod, measurementPeriodStart, measurementPeriodEnd]
+              properties:
+                evidenceId: { type: string, format: uuid }
+                metricCode: { type: string, minLength: 2, maxLength: 100 }
+                metricName: { type: string, minLength: 3, maxLength: 240 }
+                value: { type: number }
+                unit: { type: string, minLength: 1, maxLength: 40 }
+                baselineValue: { type: number }
+                targetValue: { type: number }
+                measurementMethod: { type: string, minLength: 20, maxLength: 2000 }
+                measurementPeriodStart: { type: string, format: date }
+                measurementPeriodEnd: { type: string, format: date }
+      responses:
+        '201': { description: Evidence-linked outcome stored with reported status. }
+        '200': { description: Idempotent replay. }
+        '409': { description: Evidence has not been accepted by the counterparty or workspace is inactive. }
+
