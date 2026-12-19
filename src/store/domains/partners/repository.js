@@ -1048,7 +1048,7 @@ export function attachPartnerRepository(PostgresStore, { assertUuid, appendAudit
         const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
         return this.withTenant(principalId, organizationId, "administer", async client => {
           await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-            `partner-capacity-reservation:${input.declarationId}`
+            `partner-capacity:${input.providerOrganizationId}:${input.declarationId}`
           ]);
           const prior = await client.query(
             "SELECT id, request_fingerprint FROM partner_capacity_reservations WHERE idempotency_key = $1",
