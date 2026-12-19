@@ -94,3 +94,50 @@ test("assessment detail and unrelated paths preserve not-found and fallthrough b
     url: new URL("http://local/api/unrelated"), postgresStore: {}
   }), false);
 });
+
+test("audit verification and event reads remain tenant-scoped with the existing response shape", async () => {
+  let verifyArgs, listArgs;
+  const postgresStore = {
+    async verifyAuditChain(...args) { verifyArgs = args; return { valid: true, checked: 12 }; },
+    async listAuditEvents(...args) { listArgs = args; return [{ id: "event-1" }, { id: "event-2" }]; }
+  };
+  let res = response();
+  await handleComplianceWorkflow({
+    ...context, req: { method: "GET", headers: {} }, res,
+    url: new URL("http://local/api/audit/verify?maxEvents=20000"), postgresStore
+  });
+  assert.deepEqual(verifyArgs, ["compliance-user", "tenant-compliance", { maxEvents: 10_000 }]);
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { data: { valid: true, checked: 12 }, requestId: "req-compliance" });
+
+  res = response();
+  await handleComplianceWorkflow({
+    ...context, req: { method: "GET", headers: {} }, res,
+    url: new URL("http://local/api/audit?limit=25&offset=5"), postgresStore
+  });
+  assert.deepEqual(listArgs, ["compliance-user", "tenant-compliance", { limit: 25, offset: 5 }]);
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, {
+    data: [{ id: "event-1" }, { id: "event-2" }], count: 2, requestId: "req-compliance"
+  });
+});
+
+test("audit read handler preserves defaults and falls through for unsupported methods", async () => {
+  let listArgs;
+  const postgresStore = {
+    async listAuditEvents(...args) { listArgs = args; return []; },
+    async verifyAuditChain(...args) { return { valid: true, args }; }
+  };
+  const res = response();
+  await handleComplianceWorkflow({
+    ...context, req: { method: "GET", headers: {} }, res,
+    url: new URL("http://local/api/audit"), postgresStore
+  });
+  assert.deepEqual(listArgs, ["compliance-user", "tenant-compliance", { limit: 50, offset: 0 }]);
+  assert.deepEqual(res.body, { data: [], count: 0, requestId: "req-compliance" });
+
+  assert.equal(await handleComplianceWorkflow({
+    ...context, req: { method: "POST", headers: {} }, res: response(),
+    url: new URL("http://local/api/audit"), postgresStore
+  }), false);
+});
