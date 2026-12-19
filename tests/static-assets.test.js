@@ -34,7 +34,7 @@ test("static asset handler serves files with security headers and HEAD semantics
 test("static asset handler rejects traversal and unsupported methods", async () => {
   await withRoot(async root => {
     const traversal = response();
-    await serveStaticAsset({ req: { method: "GET" }, res: traversal, url: new URL("http://local/%2e%2e/secret"), requestId: "r3", publicRoot: root, send });
+    await serveStaticAsset({ req: { method: "GET" }, res: traversal, url: new URL("http://local/..%2Fsecret"), requestId: "r3", publicRoot: root, send });
     assert.equal(traversal.status, 404);
     const method = response();
     await serveStaticAsset({ req: { method: "POST" }, res: method, url: new URL("http://local/"), requestId: "r4", publicRoot: root, send });
@@ -45,11 +45,15 @@ test("static asset handler rejects traversal and unsupported methods", async () 
 
 test("static asset handler rejects symlinks escaping the public root", async () => {
   await withRoot(async root => {
-    const outside = join(root, "..", "outside-secret");
+    const outside = join(tmpdir(), root.split("/").pop() + "-outside-secret");
     await writeFile(outside, "private");
-    await symlink(outside, join(root, "leak.txt"));
-    const res = response();
-    await assert.rejects(() => serveStaticAsset({ req: { method: "GET" }, res, url: new URL("http://local/leak.txt"), requestId: "r5", publicRoot: root, send }));
-    await rm(outside, { force: true });
+    try {
+      await symlink(outside, join(root, "leak.txt"));
+      const res = response();
+      await serveStaticAsset({ req: { method: "GET" }, res, url: new URL("http://local/leak.txt"), requestId: "r5", publicRoot: root, send });
+      assert.equal(res.status, 404);
+    } finally {
+      await rm(outside, { force: true });
+    }
   });
 });
