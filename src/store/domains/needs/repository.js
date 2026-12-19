@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { canonicalJson } from "../../shared/audit-chain.js";
 
 export function attachNeedRepository(PostgresStore, { assertUuid, appendAuditEvent }) {
-  class NeedSharingConsentRepository extends PostgresStore {
+  class NeedRepository extends PostgresStore {
       async createUnfundedNeed(principalId, organizationId, input, idempotencyKey, requestId = null) {
         assertUuid(idempotencyKey, "idempotency key");
         return this.withTenant(principalId, organizationId, "write", async client => {
@@ -292,12 +292,12 @@ export function attachNeedRepository(PostgresStore, { assertUuid, appendAuditEve
         });
       }
   }
-  for (const name of Object.getOwnPropertyNames(NeedSharingConsentRepository.prototype)) {
+  for (const name of Object.getOwnPropertyNames(NeedRepository.prototype)) {
     if (name === "constructor") continue;
     Object.defineProperty(
       PostgresStore.prototype,
       name,
-      Object.getOwnPropertyDescriptor(NeedSharingConsentRepository.prototype, name)
+      Object.getOwnPropertyDescriptor(NeedRepository.prototype, name)
     );
   }
 }
