@@ -124,3 +124,7 @@ Funding program concept persistence is isolated in `src/store/domains/funding-pr
 ### Network discovery and matching persistence
 
 Shared-need discovery, delivery-partner matching, privacy-preserving public network insights, and match-run persistence are isolated in `src/store/domains/network/repository.js`. The `PostgresStore` facade retains the established method signatures. Tenant context remains enforced by the inherited `withTenant` transaction boundary; need-readiness assessment and partner ranking are injected from their domain services. Match-run audit events remain in the same write transaction as persistence.
+
+### Need-intelligence domain decomposition
+
+The former `src/need-intelligence.js` implementation is retained as a backward-compatible export facade. Its existing algorithms and validation behavior are organized by responsibility under `src/need-intelligence/`: shared normalization and evidence primitives, need submission validation, need clustering, documentary readiness, funder-signal alignment, funding-program concept drafting, delivery-partner capability ranking, and opportunity-formation composition. The extraction preserves the original public exports and keeps scoring, evidence requirements, thresholds, disclaimers, and deterministic candidate identifiers in their original implementations. No persistence, API, authorization, or database behavior is changed by this source-only decomposition.
