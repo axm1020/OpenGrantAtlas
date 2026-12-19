@@ -1,39 +1,7 @@
 import test from "node:test";
-import { assert, Pool, spawn, spawnSync, createServer, readFile, createHash, PostgresStore, importCatalogue, verifyDueSources, countSourceReviewQueue, decideSourceReview, listSourceReviewQueue, listSourceReviewHistory, getSourceReviewSummary, getSourceReviewSnapshot, validateNeedSubmission, listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview, listNeedEvidenceReviewQueue, decideNeedEvidence, decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewQueue, listOpportunitySignalReviewHistory, databaseUrl, enabled, admin, runtime, monitorPool, reviewerPool, store, freePort, orgOne, orgTwo, orgThree, orgFour, orgFive, orgSix, orgSeven } from "./setup.js";
+import { assert, Pool, spawn, spawnSync, createServer, readFile, createHash, PostgresStore, importCatalogue, verifyDueSources, countSourceReviewQueue, decideSourceReview, listSourceReviewQueue, listSourceReviewHistory, getSourceReviewSummary, getSourceReviewSnapshot, validateNeedSubmission, listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview, listNeedEvidenceReviewQueue, decideNeedEvidence, decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewQueue, listOpportunitySignalReviewHistory, databaseUrl, enabled, admin, runtime, monitorPool, reviewerPool, store, freePort, createVerifiedNeed, orgOne, orgTwo, orgThree, orgFour, orgFive, orgSix, orgSeven } from "./setup.js";
 
 test("opportunity candidates require version-bound approval from every verified source organization", { skip: !enabled }, async () => {
-  async function createVerifiedNeed(principalId, organizationId, suffix, base) {
-    const submission = validateNeedSubmission({
-      title: `Verified need ${suffix} for resilient water access`,
-      problemStatement: `Communities require a documented and independently verified water resilience intervention for ${suffix}.`,
-      category: "water",
-      geographies: ["KE"],
-      requestedCapabilities: ["water treatment", "community delivery"],
-      urgency: 4,
-      beneficiaryEstimate: 1200,
-      budget: null,
-      sharingScope: "private",
-      evidence: [{
-        sourceUrl: `https://evidence.example.org/need-${suffix.toLowerCase()}`,
-        contentHash: createHash("sha256").update(`candidate-source-${suffix}`).digest("hex"),
-        sourceType: "official"
-      }]
-    });
-    assert.equal(submission.ok, true);
-    const created = await store.createUnfundedNeed(
-      principalId, organizationId, submission.value,
-      `123e4567-e89b-42d3-a456-4266141746${base}`
-    );
-    await decideNeedEvidence(reviewerPool, {
-      evidenceId: created.evidence[0].id,
-      reviewer: "curator-one",
-      decision: "verified",
-      note: "Official originating evidence independently checked for this integration scenario.",
-      idempotencyKey: `123e4567-e89b-42d3-a456-4266141747${base}`
-    });
-    return created;
-  }
-
   const ownNeed = await createVerifiedNeed("user-one", orgOne, "Originator One", "01");
   const partnerNeed = await createVerifiedNeed("user-two-admin", orgTwo, "Originator Two", "02");
 
