@@ -65,6 +65,10 @@ test("capacity reservation transitions map bilateral actions and preserve idempo
     headers:{"idempotency-key":key},body:{reason:"x"}});
   await handlePartnerCapacityReservations(invalid);
   assert.equal(invalid.res.statusCode,422);
+  const missingReason=context({method:"POST",path:`/api/partner-capacity-reservations/${reservation}/release`,
+    headers:{"idempotency-key":key},body:{}});
+  await handlePartnerCapacityReservations(missingReason);
+  assert.equal(missingReason.res.statusCode,422);
 });
 
 test("capacity reservation handler leaves unrelated routes untouched",async()=>{
