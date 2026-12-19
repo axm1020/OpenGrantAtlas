@@ -68,9 +68,7 @@ BEGIN
      OR declaration.capacity_unit <> reservation.capacity_unit
      OR reservation.window_start < declaration.window_start
      OR reservation.window_end > declaration.window_end
-     OR declaration.window_end <= now()
-     OR EXISTS (SELECT 1 FROM partner_capacity_events w
-       WHERE w.declaration_id = declaration.declaration_id AND w.action = ''withdrawn'') THEN
+     OR declaration.window_end <= now() THEN
     RAISE EXCEPTION ''partner_capacity_reservation_declaration_inactive'' USING ERRCODE = ''55000'';
   END IF;
   SELECT action INTO latest_action FROM partner_capacity_reservation_events
@@ -78,7 +76,8 @@ BEGIN
 
   IF NEW.action = ''requested'' THEN
     IF latest_action IS NOT NULL OR NEW.actor_organization_id <> reservation.requester_organization_id
-       OR reservation.expires_at <= now() THEN
+       OR reservation.expires_at <= now() OR reservation.window_start < now()
+       OR EXISTS (SELECT 1 FROM partner_capacity_events w WHERE w.declaration_id = declaration.declaration_id AND w.action = ''withdrawn'') THEN
       RAISE EXCEPTION ''partner_capacity_reservation_request_invalid'' USING ERRCODE = ''55000'';
     END IF;
     SELECT COALESCE(sum(r.quantity),0) INTO active_quantity
@@ -95,7 +94,8 @@ BEGIN
   ELSIF NEW.action = ''provider_approved'' THEN
     IF latest_action IS DISTINCT FROM ''requested''
        OR NEW.actor_organization_id <> reservation.provider_organization_id
-       OR reservation.expires_at <= now() THEN
+       OR reservation.expires_at <= now()
+       OR EXISTS (SELECT 1 FROM partner_capacity_events w WHERE w.declaration_id = declaration.declaration_id AND w.action = ''withdrawn'') THEN
       RAISE EXCEPTION ''partner_capacity_reservation_provider_approval_invalid'' USING ERRCODE = ''55000'';
     END IF;
   ELSIF NEW.action = ''requester_confirmed'' THEN
