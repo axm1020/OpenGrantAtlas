@@ -209,6 +209,75 @@
         </div>
         <p class="workspace-hint">Every action uses the authenticated tenant API and a fresh idempotency key. The database remains authoritative for party permissions, expiry, stale revisions, conflict controls and lifecycle preconditions.</p>
       </details>
+          <details class="need-create">
+        <summary>Coalition execution workspace</summary>
+        <p class="workspace-hint">Approved scope agreements govern delivery. Evidence references and reported outcomes are not independently verified impact. File storage is not provided by these metadata forms.</p>
+        <div class="workspace-result-head"><h4>Execution workspaces</h4><button type="button" id="refreshExecution">Refresh</button></div>
+        <pre id="executionData" class="workspace-data" tabindex="0" aria-live="polite">Refresh to load workspaces.</pre>
+        <form id="executionReadForm" class="need-form">
+          <h4>Load milestones and evidence</h4><label>Workspace UUID <input name="workspaceId" required></label>
+          <button>Load execution details →</button><p id="executionReadStatus" class="workspace-status" role="status"></p>
+          <pre id="executionDetailData" class="workspace-data" tabindex="0"></pre>
+        </form>
+        <form id="executionMilestoneForm" class="need-form">
+          <h4>Create milestone</h4><label>Workspace UUID <input name="workspaceId" required></label>
+          <label>Title <input name="title" minlength="5" maxlength="240" required></label>
+          <label>Description <textarea name="description" minlength="20" maxlength="3000" required></textarea></label>
+          <div class="need-form-grid"><label>Responsible organization UUID <input name="responsibleOrganizationId" required></label><label>Target date <input name="targetDate" type="date"></label></div>
+          <label>Acceptance criteria (JSON array) <textarea name="acceptanceCriteria" required placeholder='["Inspection report","Commissioning certificate"]'></textarea></label>
+          <button>Create milestone →</button><p id="executionMilestoneStatus" class="workspace-status" role="status"></p>
+        </form>
+        <form id="executionMilestoneTransitionForm" class="need-form">
+          <h4>Milestone lifecycle</h4><label>Milestone UUID <input name="milestoneId" required></label>
+          <label>Action <select name="action"><option value="start">Start</option><option value="block">Block</option><option value="submit">Submit</option><option value="accept">Accept</option><option value="reject">Reject</option><option value="reopen">Reopen</option><option value="cancel">Cancel</option></select></label>
+          <label>Note <textarea name="note" minlength="3" maxlength="2000"></textarea></label>
+          <button>Record milestone event →</button><p id="executionMilestoneTransitionStatus" class="workspace-status" role="status"></p>
+        </form>
+        <form id="executionEvidenceForm" class="need-form">
+          <h4>Submit evidence reference</h4><label>Workspace UUID <input name="workspaceId" required></label>
+          <label>Milestone UUID (optional) <input name="milestoneId"></label>
+          <div class="need-form-grid"><label>Evidence type <input name="evidenceType" required maxlength="80"></label><label>Title <input name="title" required maxlength="240"></label></div>
+          <label>Description <textarea name="description" required maxlength="3000"></textarea></label>
+          <label>HTTPS source URL <input name="sourceUrl" type="url" pattern="https://.*" required></label>
+          <label>Content SHA-256 <input name="contentSha256" minlength="64" maxlength="64" pattern="[a-fA-F0-9]{64}" required></label>
+          <label>Metric snapshot JSON <textarea name="metricSnapshot">{}</textarea></label>
+          <p class="workspace-hint">Only metadata, URL and digest are submitted. The underlying document is not uploaded or malware-scanned.</p>
+          <button>Submit evidence →</button><p id="executionEvidenceStatus" class="workspace-status" role="status"></p>
+        </form>
+        <form id="executionOutcomeForm" class="need-form">
+          <h4>Report outcome observation</h4>
+          <div class="need-form-grid">
+            <label>Workspace UUID <input name="workspaceId" required></label><label>Evidence UUID <input name="evidenceId" required></label>
+            <label>Metric code <input name="metricCode" required></label><label>Metric name <input name="metricName" required></label>
+            <label>Value <input name="value" type="number" step="any" required></label><label>Unit <input name="unit" required></label>
+            <label>Baseline (optional) <input name="baselineValue" type="number" step="any"></label><label>Target (optional) <input name="targetValue" type="number" step="any"></label>
+            <label>Period start <input name="measurementPeriodStart" type="date" required></label><label>Period end <input name="measurementPeriodEnd" type="date" required></label>
+          </div>
+          <label>Measurement method <textarea name="measurementMethod" minlength="5" maxlength="2000" required></textarea></label>
+          <button>Report outcome →</button><p id="executionOutcomeStatus" class="workspace-status" role="status"></p>
+        </form>
+        <form id="executionEvidenceReviewForm" class="need-form">
+          <h4>Review evidence</h4><label>Evidence UUID <input name="evidenceId" required></label>
+          <label>Decision <select name="decision"><option value="accepted">Accept</option><option value="rejected">Reject</option></select></label>
+          <label>Reason <textarea name="reason" minlength="10" maxlength="2000" required></textarea></label>
+          <button>Record evidence review →</button><p id="executionEvidenceReviewStatus" class="workspace-status" role="status"></p>
+        </form>
+        <form id="executionEvaluatorAuthorizationForm" class="need-form">
+          <h4>Independent evaluator authorization</h4><label>Workspace UUID <input name="workspaceId" required></label>
+          <label>Evaluator organization UUID <input name="evaluatorOrganizationId" required></label>
+          <label>Action <select name="action"><option value="authorized">Authorize</option><option value="revoked">Revoke</option></select></label>
+          <label>Independence declaration <textarea name="independenceDeclaration" minlength="30" maxlength="2000" required></textarea></label>
+          <label>Conflict disclosure JSON <textarea name="conflictDisclosure" required>{"declared":false}</textarea></label>
+          <button>Record evaluator authorization →</button><p id="executionEvaluatorAuthorizationStatus" class="workspace-status" role="status"></p>
+        </form>
+        <form id="executionIndependentVerificationForm" class="need-form">
+          <h4>Independent outcome verification</h4>
+          <div class="need-form-grid"><label>Workspace UUID <input name="workspaceId" required></label><label>Outcome UUID <input name="outcomeId" required></label><label>Evidence UUID <input name="evidenceId" required></label><label>Decision <select name="decision"><option value="verified">Verified</option><option value="not_verified">Not verified</option><option value="inconclusive">Inconclusive</option></select></label></div>
+          <label>Evidence SHA-256 <input name="evidenceSha256" minlength="64" maxlength="64" pattern="[a-fA-F0-9]{64}" required></label>
+          <label>Appointment snapshot SHA-256 <input name="appointmentSnapshotSha256" minlength="64" maxlength="64" pattern="[a-fA-F0-9]{64}" required></label>
+          <button>Record independent verification →</button><p id="executionIndependentVerificationStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
     </div>
   </div>
 </section>
