@@ -174,7 +174,8 @@ const exchangeViews = Object.freeze({
   commitments: { title: "Funding commitment ledger", path: "/api/funding-commitments?limit=50" },
   insights: { title: "Privacy-preserving network insights", path: "/api/network/insights" },
   capacity: { title: "Time-bounded partner capacity declarations", path: "/api/partner-capacity?limit=50" },
-  reservations: { title: "Bilateral capacity reservation ledger", path: "/api/partner-capacity-reservations?limit=50" }
+  reservations: { title: "Bilateral capacity reservation ledger", path: "/api/partner-capacity-reservations?limit=50" },
+  execution: { title: "Coalition execution workspaces", path: "/api/coalition-execution-workspaces" }
 });
 const exchangeConnectForm = document.querySelector("#exchangeConnect");
 const exchangeControls = document.querySelector("#exchangeControls");
@@ -652,4 +653,138 @@ bindWorkflowForm("capacityWithdrawForm", async (form, status) => {
   status.textContent = "Capacity withdrawal recorded. The original declaration remains in the immutable history.";
   document.querySelector("#capacityWithdrawForm").reset();
   await loadExchangeResource("capacity");
+});
+
+
+// Coalition execution forms call the existing agreement-bound, tenant-scoped APIs.
+const executionData = document.querySelector("#executionData");
+async function refreshExecutionWorkspaces() {
+  if (!executionData) return;
+  executionData.textContent = "Loading approved execution workspaces…";
+  try {
+    const payload = await exchangeRequest("/api/coalition-execution-workspaces");
+    executionData.textContent = JSON.stringify(payload, null, 2);
+  } catch (error) {
+    executionData.textContent = `Unable to load execution workspaces. ${error.message}`;
+  }
+}
+document.querySelector("#refreshExecution")?.addEventListener("click", refreshExecutionWorkspaces);
+
+bindWorkflowForm("executionReadForm", async (form, status) => {
+  const workspaceId = String(form.get("workspaceId") || "").trim();
+  const [milestones, evidence] = await Promise.all([
+    exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/milestones`),
+    exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evidence`)
+  ]);
+  document.querySelector("#executionDetailData").textContent = JSON.stringify({ milestones, evidence }, null, 2);
+  status.textContent = "Workspace milestones and evidence loaded.";
+});
+bindWorkflowForm("executionMilestoneForm", async (form, status) => {
+  const workspaceId = String(form.get("workspaceId") || "").trim();
+  let acceptanceCriteria;
+  try { acceptanceCriteria = JSON.parse(String(form.get("acceptanceCriteria") || "[]")); }
+  catch { throw new Error("Acceptance criteria must be a valid JSON array."); }
+  if (!Array.isArray(acceptanceCriteria) || acceptanceCriteria.length < 1 || acceptanceCriteria.length > 30
+    || acceptanceCriteria.some(value => typeof value !== "string" || value.trim().length < 3 || value.length > 500)) {
+    throw new Error("Provide 1–30 acceptance criteria, each a meaningful text value.");
+  }
+  const targetDate = String(form.get("targetDate") || "");
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/milestones`, {
+    method: "POST",
+    body: { title: String(form.get("title") || "").trim(), description: String(form.get("description") || "").trim(),
+      responsibleOrganizationId: String(form.get("responsibleOrganizationId") || "").trim(),
+      targetDate: targetDate || null, acceptanceCriteria },
+    idempotency: true
+  });
+  status.textContent = "Milestone created in the approved coalition execution workspace.";
+  document.querySelector("#executionMilestoneForm").reset();
+  await refreshExecutionWorkspaces();
+});
+bindWorkflowForm("executionMilestoneTransitionForm", async (form, status) => {
+  const milestoneId = String(form.get("milestoneId") || "").trim();
+  const action = String(form.get("action") || "");
+  const note = String(form.get("note") || "").trim();
+  await exchangeRequest(`/api/coalition-execution-milestones/${encodeURIComponent(milestoneId)}/${action}`, {
+    method: "POST", body: note ? { note } : {}, idempotency: true
+  });
+  status.textContent = "Milestone lifecycle event recorded; the server enforced state and party permissions.";
+  await refreshExecutionWorkspaces();
+});
+bindWorkflowForm("executionEvidenceForm", async (form, status) => {
+  const workspaceId = String(form.get("workspaceId") || "").trim();
+  const contentSha256 = String(form.get("contentSha256") || "").trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(contentSha256)) throw new Error("Provide a valid SHA-256 digest.");
+  const metricSnapshot = parseJsonObject(form.get("metricSnapshot"), "Metric snapshot");
+  const milestoneId = String(form.get("milestoneId") || "").trim();
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evidence`, {
+    method: "POST", body: { milestoneId: milestoneId || null,
+      evidenceType: String(form.get("evidenceType") || "").trim(),
+      title: String(form.get("title") || "").trim(),
+      description: String(form.get("description") || "").trim(),
+      sourceUrl: String(form.get("sourceUrl") || "").trim(), contentSha256, metricSnapshot },
+    idempotency: true
+  });
+  status.textContent = "Evidence reference and digest submitted. The underlying file remains external and requires separate secure storage and review.";
+  await refreshExecutionWorkspaces();
+});
+bindWorkflowForm("executionOutcomeForm", async (form, status) => {
+  const workspaceId = String(form.get("workspaceId") || "").trim();
+  const value = Number(form.get("value"));
+  if (!Number.isFinite(value)) throw new Error("Outcome value must be numeric.");
+  const optionalNumber = name => {
+    const raw = String(form.get(name) || "").trim();
+    if (!raw) return null;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) throw new Error(`${name} must be numeric.`);
+    return parsed;
+  };
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/outcomes`, {
+    method: "POST", body: { evidenceId: String(form.get("evidenceId") || "").trim(),
+      metricCode: String(form.get("metricCode") || "").trim(),
+      metricName: String(form.get("metricName") || "").trim(), value,
+      unit: String(form.get("unit") || "").trim(), baselineValue: optionalNumber("baselineValue"),
+      targetValue: optionalNumber("targetValue"),
+      measurementMethod: String(form.get("measurementMethod") || "").trim(),
+      measurementPeriodStart: String(form.get("measurementPeriodStart") || ""),
+      measurementPeriodEnd: String(form.get("measurementPeriodEnd") || "") },
+    idempotency: true
+  });
+  status.textContent = "Outcome observation reported and linked to evidence. It is not an independent verification.";
+  await refreshExecutionWorkspaces();
+});
+bindWorkflowForm("executionEvidenceReviewForm", async (form, status) => {
+  const evidenceId = String(form.get("evidenceId") || "").trim();
+  await exchangeRequest(`/api/coalition-execution-evidence/${encodeURIComponent(evidenceId)}/review`, {
+    method: "POST", body: { decision: String(form.get("decision")), reason: String(form.get("reason") || "").trim() },
+    idempotency: true
+  });
+  status.textContent = "Evidence review decision recorded in the immutable review ledger.";
+  await refreshExecutionWorkspaces();
+});
+bindWorkflowForm("executionEvaluatorAuthorizationForm", async (form, status) => {
+  const workspaceId = String(form.get("workspaceId") || "").trim();
+  const conflictDisclosure = parseJsonObject(form.get("conflictDisclosure"), "Conflict disclosure");
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evaluator-authorizations`, {
+    method: "POST", body: { evaluatorOrganizationId: String(form.get("evaluatorOrganizationId") || "").trim(),
+      action: String(form.get("action")), independenceDeclaration: String(form.get("independenceDeclaration") || "").trim(),
+      conflictDisclosure }, idempotency: true
+  });
+  status.textContent = "Evaluator authorization event recorded. Independence and conflict controls remain enforced by the server.";
+  await refreshExecutionWorkspaces();
+});
+bindWorkflowForm("executionIndependentVerificationForm", async (form, status) => {
+  const workspaceId = String(form.get("workspaceId") || "").trim();
+  const evidenceSha256 = String(form.get("evidenceSha256") || "").trim().toLowerCase();
+  const appointmentSnapshotSha256 = String(form.get("appointmentSnapshotSha256") || "").trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(evidenceSha256) || !/^[a-f0-9]{64}$/.test(appointmentSnapshotSha256)) {
+    throw new Error("Both evidence and evaluator appointment snapshot digests must be valid SHA-256 values.");
+  }
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/independent-verifications`, {
+    method: "POST", body: { outcomeId: String(form.get("outcomeId") || "").trim(),
+      evidenceId: String(form.get("evidenceId") || "").trim(),
+      decision: String(form.get("decision")), evidenceSha256, appointmentSnapshotSha256 },
+    idempotency: true
+  });
+  status.textContent = "Independent verification decision recorded against the authorized evaluator snapshot and evidence digest.";
+  await refreshExecutionWorkspaces();
 });
