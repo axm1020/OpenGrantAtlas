@@ -1,6 +1,11 @@
 import { queryInteger, send } from "../../http.js";
 
 export async function handleCatalogueRead({ req, res, url, requestId, storageDriver, postgresStore, store, queryOpportunities }) {
+  if (req.method === "POST" && url.pathname === "/api/opportunities") {
+    send(res, 403, { error: "maintainer_authentication_required", requestId });
+    return true;
+  }
+
   if (req.method === "GET" && url.pathname === "/api/opportunities") {
     if (storageDriver === "postgres") {
       const page = await postgresStore.listOpportunities({
