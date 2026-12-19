@@ -42,5 +42,5 @@ test("coalition execution workspace exposes milestones, evidence and independent
   assert.match(app, /execution: \{ title: "Coalition execution workspaces"/);
   assert.match(app, /evidenceSha256/);
   assert.match(app, /appointmentSnapshotSha256/);
-  assert.match(html, /underlying file is not uploaded or malware-scanned/);
+  assert.match(html, /underlying document is not uploaded or malware-scanned/);
 });
