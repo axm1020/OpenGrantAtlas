@@ -67,6 +67,15 @@
           <button type="submit">Publish capacity declaration →</button><p id="capacityStatus" class="workspace-status" role="status"></p>
         </form>
       </details>
+      <details class="need-create">
+        <summary>Withdraw a capacity declaration</summary>
+        <form id="capacityWithdrawForm" class="need-form">
+          <label>Capacity declaration UUID <input name="declarationId" required></label>
+          <label>Withdrawal reason <textarea name="reason" minlength="3" maxlength="500" rows="3" required></textarea></label>
+          <p class="workspace-hint">Withdrawal is an auditable lifecycle event. It does not erase the original declaration or its history.</p>
+          <button type="submit">Withdraw capacity declaration →</button><p id="capacityWithdrawStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
       <details class="need-create"><summary>Partner invitations and inbox</summary>
         <form id="invitationCreateForm" class="need-form">
           <h4>Invite a verified delivery partner</h4>
