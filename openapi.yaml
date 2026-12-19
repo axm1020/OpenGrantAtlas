@@ -729,7 +729,7 @@ paths:
         '403': { description: Organization owner/admin access required. }
         '409': { description: "Declaration unavailable or overlapping quantity exceeds remaining capacity." }
         '415': { $ref: '#/components/responses/UnsupportedMedia' }
-        '422': { description: Invalid reservation window, quantity, or expiry. }
+        '422': { description: "Invalid reservation window, quantity, or expiry." }
   /api/partner-capacity-reservations/{reservationId}/{action}:
     post:
       tags: [Partners]
