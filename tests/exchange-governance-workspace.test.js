@@ -43,7 +43,7 @@ test("coalition execution workspace exposes milestones, evidence and independent
   assert.match(app, /evidenceSha256/);
   assert.match(app, /appointmentSnapshotSha256/);
   assert.match(app, /independentVerifications/);
-  assert.match(app, /appointment snapshot SHA-256/);
+  assert.match(app, /Appointment snapshot SHA-256/);
   assert.match(html, /underlying document is not uploaded or malware-scanned/);
   assert.match(html, /name="evidenceType" required/);
   assert.match(html, /name="measurementMethod" minlength="20"/);
