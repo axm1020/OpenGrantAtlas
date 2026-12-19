@@ -29,7 +29,7 @@ test("capacity reservation list is tenant-scoped and paginated",async()=>{
   const c=context({path:"/api/partner-capacity-reservations?limit=20&offset=4"});
   assert.equal(await handlePartnerCapacityReservations(c),true);
   assert.equal(c.res.statusCode,200);
-  assert.deepEqual(c.res.body.data.received,["tenant-admin",org,{limit:20,offset:4}]);
+  assert.deepEqual(c.res.body.received,["tenant-admin",org,{limit:20,offset:4}]);
 });
 
 test("capacity reservation request validates declaration, quantity, time window and idempotency",async()=>{
