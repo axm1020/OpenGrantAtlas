@@ -86,5 +86,18 @@ if (complianceParts.length === 7 && complianceParts[0] === "api" && compliancePa
   return respond(res, 200, { data, requestId });
 }
 
+if (url.pathname === "/api/audit/verify" && req.method === "GET") {
+  const result = await postgresStore.verifyAuditChain(principal.subject, organizationId, {
+    maxEvents: parseInteger(url.searchParams.get("maxEvents"), 10_000, 1, 10_000)
+  });
+  return respond(res, 200, { data: result, requestId });
+}
+if (url.pathname === "/api/audit" && req.method === "GET") {
+  const limit = Number(url.searchParams.get("limit") || 50);
+  const offset = Number(url.searchParams.get("offset") || 0);
+  const data = await postgresStore.listAuditEvents(principal.subject, organizationId, { limit, offset });
+  return respond(res, 200, { data, count: data.length, requestId });
+}
+
   return false;
 }
