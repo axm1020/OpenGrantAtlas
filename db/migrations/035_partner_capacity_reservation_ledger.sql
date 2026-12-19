@@ -61,7 +61,7 @@ BEGIN
          AND m.principal_id = NEW.actor_principal_id AND m.role IN (''owner'',''admin'')) THEN
     RAISE EXCEPTION ''partner_capacity_reservation_party_required'' USING ERRCODE = ''42501'';
   END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended(''partner-capacity-reservation:'' || reservation.declaration_id::text, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(''partner-capacity:'' || declaration.organization_id::text || '':'' || reservation.declaration_id::text, 0));
   SELECT * INTO declaration FROM partner_capacity_events
    WHERE declaration_id = reservation.declaration_id AND action = ''declared'';
   IF NOT FOUND OR declaration.organization_id <> reservation.provider_organization_id
@@ -171,7 +171,11 @@ CREATE POLICY partner_capacity_reservation_events_party_read ON partner_capacity
     actor_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
     OR provider_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
     OR requester_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-  );
+  ) AND EXISTS (SELECT 1 FROM organization_memberships m
+    WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+      AND m.principal_id = current_setting('app.principal_id', true)
+      AND m.role IN ('owner','admin'));
+
 CREATE POLICY partner_capacity_reservation_events_party_insert ON partner_capacity_reservation_events
   FOR INSERT WITH CHECK (
     actor_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
