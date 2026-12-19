@@ -61,7 +61,7 @@ CREATE FUNCTION guard_partner_capacity_reservation_event() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
 DECLARE
   reservation partner_capacity_reservations%ROWTYPE;
-  declaration partner_capacity_events%ROWTYPE;
+  declaration record;
   latest_action text;
   active_quantity numeric(14,2);
 BEGIN
@@ -77,7 +77,8 @@ BEGIN
     RAISE EXCEPTION ''partner_capacity_reservation_party_required'' USING ERRCODE = ''42501'';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended(''partner-capacity:'' || reservation.provider_organization_id::text || '':'' || reservation.declaration_id::text, 0));
-  SELECT * INTO declaration FROM partner_capacity_events
+  SELECT declaration_id, organization_id, capacity_quantity, capacity_unit, window_start, window_end
+    INTO declaration FROM partner_capacity_events
    WHERE declaration_id = reservation.declaration_id AND action = ''declared'';
   IF NOT FOUND OR declaration.organization_id <> reservation.provider_organization_id
      OR declaration.capacity_unit <> reservation.capacity_unit
