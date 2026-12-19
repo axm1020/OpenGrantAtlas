@@ -253,6 +253,7 @@ return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET,
     if (error.code === "PARTNER_CAPACITY_ALREADY_WITHDRAWN") return send(res, 409, { error: "partner_capacity_already_withdrawn", requestId });
     if (error.code === "PARTNER_CAPACITY_RESERVATION_DECLARATION_NOT_FOUND" || error.code === "PARTNER_CAPACITY_RESERVATION_NOT_FOUND") return send(res, 404, { error: "partner_capacity_reservation_resource_not_found", requestId });
     if (error.code === "PARTNER_CAPACITY_RESERVATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "23514" && error.message?.includes("partner_capacity_reservation_initial_event_required")) return send(res, 409, { error: "partner_capacity_reservation_initial_event_required", requestId });
     if (error.code === "23P01" && error.message?.includes("partner_capacity_insufficient_available_quantity")) return send(res, 409, { error: "partner_capacity_insufficient_available_quantity", requestId });
     if (error.code === "55000" && /partner_capacity_reservation_/.test(error.message ?? "")) return send(res, 409, { error: "partner_capacity_reservation_state_conflict", requestId });
     if (error.code === "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
