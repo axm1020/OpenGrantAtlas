@@ -99,6 +99,29 @@
         </form>
       </details>
       <details class="need-create">
+        <summary>Form an opportunity candidate from shared needs</summary>
+        <form id="candidateCreateForm" class="need-form">
+          <label>Candidate title <input name="title" minlength="8" maxlength="240" required placeholder="Regional water resilience delivery coalition"></label>
+          <label>Source shared-need UUIDs (2–30, comma-separated) <textarea name="sourceNeedIds" rows="3" required placeholder="UUID from the consent-authorized shared needs view"></textarea></label>
+          <label>Opportunity concept (JSON object) <textarea name="concept" rows="7" required placeholder='{"problem":"...","intendedOutcomes":[],"deliveryApproach":"...","geographies":[],"capabilities":[],"evidenceSummary":"..."}'></textarea></label>
+          <p class="workspace-hint">Use only need records visible through the consent-authorized shared-needs view. The API validates organization consent, source membership and candidate invariants; formation does not grant permission to invite partners.</p>
+          <button type="submit">Create versioned opportunity candidate →</button><p id="candidateCreateStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
+      <details class="need-create">
+        <summary>Revise an existing opportunity candidate</summary>
+        <form id="candidateRevisionForm" class="need-form">
+          <label>Candidate UUID <input name="candidateId" required></label>
+          <div class="need-form-grid">
+            <label>Expected current version <input name="expectedVersion" type="number" min="1" step="1" required></label>
+            <label>New candidate title <input name="title" minlength="8" maxlength="240" required></label>
+          </div>
+          <label>Revised concept (JSON object) <textarea name="concept" rows="7" required></textarea></label>
+          <p class="workspace-hint">Optimistic version checking prevents silent overwrites. A revision changes the immutable snapshot and must receive fresh originator approval.</p>
+          <button type="submit">Save new candidate revision →</button><p id="candidateRevisionStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
+      <details class="need-create">
         <summary>Candidate governance and scope negotiation</summary>
         <div class="governance-grid">
           <form id="candidateApprovalForm" class="need-form">
