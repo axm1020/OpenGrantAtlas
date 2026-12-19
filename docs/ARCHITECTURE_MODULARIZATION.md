@@ -102,3 +102,5 @@ src/
 - `src/api/domains/execution/handlers.js` owns tenant-authenticated coalition execution workspace, milestone, evidence, outcome, evaluator authorization, and independent verification HTTP routes. Execution state machines, evidence integrity, evaluator independence, verification records, transaction boundaries, and audit history remain in the PostgreSQL store.
 
 - `src/store/domains/projects/repository.js` owns project CRUD and project-evidence persistence, attached to the existing `PostgresStore` compatibility facade. Tenant transactions, RLS context, evidence uniqueness, and append-only audit writes are preserved.
+
+- `src/store/domains/funders/repository.js` owns funder engagement, funding commitment, and installment disbursement persistence. It remains attached to the `PostgresStore` facade, with tenant transactions, financial state transitions, idempotency, and audit writes preserved; `src/funder-lifecycle-store.js` remains a compatibility re-export.

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { canonicalJson, verifyAuditEvents } from "./store/shared/audit-chain.js";
 export { verifyAuditEvents } from "./store/shared/audit-chain.js";
 import { attachCatalogueRepository } from "./store/domains/catalogue/repository.js";
-import { attachFunderLifecycle } from "./funder-lifecycle-store.js";
+import { attachFunderLifecycle } from "./store/domains/funders/repository.js";
 import { attachCoalitionExecutionRepository } from "./store/domains/execution/repository.js";
 import { attachProjectRepository } from "./store/domains/projects/repository.js";
 import { createEvaluatorAppointmentSnapshot, createIndependentVerificationRecord } from "./independent-outcome-verification.js";
