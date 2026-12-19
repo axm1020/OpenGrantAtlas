@@ -6,6 +6,7 @@ const migration = await readFile(new URL("../db/migrations/035_partner_capacity_
 const repository = await readFile(new URL("../src/store/domains/partners/repository.js", import.meta.url), "utf8");
 const server = await readFile(new URL("../src/server.js", import.meta.url), "utf8");
 const openapi = await readFile(new URL("../openapi.yaml", import.meta.url), "utf8");
+const runtimeRole = await readFile(new URL("../db/bootstrap/runtime-role.sql", import.meta.url), "utf8");
 
 test("capacity reservation schema is tenant isolated and append-only", () => {
   assert.match(migration, /CREATE TABLE partner_capacity_reservations/);
@@ -14,6 +15,7 @@ test("capacity reservation schema is tenant isolated and append-only", () => {
   assert.match(migration, /FORCE ROW LEVEL SECURITY/);
   assert.match(migration, /partner_capacity_reservation_ledger_is_append_only/);
   assert.match(migration, /partner_capacity_reservation_party_required/);
+  assert.match(runtimeRole, /GRANT SELECT, INSERT ON partner_capacity_reservations,[\\s\\S]*partner_capacity_reservation_events TO opengrant_runtime/);
 });
 
 test("reservation accounting serializes overlapping holds and counts committed consumption", () => {
