@@ -15,6 +15,8 @@ import { validateNeedSubmission } from "../../src/need-intelligence.js";
 import { listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview } from "../../src/partner-review.js";
 import { listNeedEvidenceReviewQueue, decideNeedEvidence } from "../../src/need-evidence-review.js";
 import { decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewQueue, listOpportunitySignalReviewHistory } from "../../src/signal-review.js";
+import { before, after } from "node:test";
+export { assert, Pool, spawn, spawnSync, createServer, readFile, createHash, PostgresStore, importCatalogue, verifyDueSources, countSourceReviewQueue, decideSourceReview, listSourceReviewQueue, listSourceReviewHistory, getSourceReviewSummary, getSourceReviewSnapshot, validateNeedSubmission, listPartnerProfileReviewQueue, listPartnerProfileVerificationHistory, decidePartnerProfileReview, listNeedEvidenceReviewQueue, decideNeedEvidence, decideOpportunitySignal, listOpportunitySignals, listOpportunitySignalReviewQueue, listOpportunitySignalReviewHistory };
 export const databaseUrl = process.env.DATABASE_URL_TEST;
 export const enabled = Boolean(databaseUrl);
 export let admin;
