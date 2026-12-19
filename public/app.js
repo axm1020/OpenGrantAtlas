@@ -664,6 +664,7 @@ async function refreshExecutionWorkspaces() {
   try {
     const payload = await exchangeRequest("/api/coalition-execution-workspaces");
     executionData.textContent = JSON.stringify(payload, null, 2);
+    if (exchangeSession.resource === "execution") exchangeData.textContent = executionData.textContent;
   } catch (error) {
     executionData.textContent = `Unable to load execution workspaces. ${error.message}`;
   }
@@ -672,12 +673,13 @@ document.querySelector("#refreshExecution")?.addEventListener("click", refreshEx
 
 bindWorkflowForm("executionReadForm", async (form, status) => {
   const workspaceId = String(form.get("workspaceId") || "").trim();
-  const [milestones, evidence] = await Promise.all([
+  const [milestones, evidence, independentVerifications] = await Promise.all([
     exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/milestones`),
-    exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evidence`)
+    exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evidence`),
+    exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/independent-verifications`)
   ]);
-  document.querySelector("#executionDetailData").textContent = JSON.stringify({ milestones, evidence }, null, 2);
-  status.textContent = "Workspace milestones and evidence loaded.";
+  document.querySelector("#executionDetailData").textContent = JSON.stringify({ milestones, evidence, independentVerifications }, null, 2);
+  status.textContent = "Workspace milestones, evidence and independent verification decisions loaded.";
 });
 bindWorkflowForm("executionMilestoneForm", async (form, status) => {
   const workspaceId = String(form.get("workspaceId") || "").trim();
