@@ -65,7 +65,7 @@ DECLARE
   latest_action text;
   active_quantity numeric(14,2);
 BEGIN
-  SELECT * INTO reservation FROM partner_capacity_reservations WHERE id = NEW.reservation_id FOR UPDATE;
+  SELECT * INTO reservation FROM partner_capacity_reservations WHERE id = NEW.reservation_id;
   IF NOT FOUND OR NEW.provider_organization_id <> reservation.provider_organization_id
      OR NEW.requester_organization_id <> reservation.requester_organization_id
      OR NEW.actor_organization_id NOT IN (reservation.provider_organization_id, reservation.requester_organization_id)
