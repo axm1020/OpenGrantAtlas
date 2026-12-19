@@ -147,6 +147,15 @@ CREATE TRIGGER partner_capacity_reservation_event_guard
   BEFORE INSERT ON partner_capacity_reservation_events
   FOR EACH ROW EXECUTE FUNCTION guard_partner_capacity_reservation_event();
 
+-- The trigger must inspect the provider's declaration and both parties across FORCE RLS.
+-- Use the existing NOLOGIN BYPASSRLS governor with narrowly scoped table privileges.
+GRANT SELECT ON partner_capacity_reservations, partner_capacity_reservation_events
+  TO opengrant_concept_governor;
+GRANT INSERT ON partner_capacity_reservation_events TO opengrant_concept_governor;
+ALTER FUNCTION guard_partner_capacity_reservation_event()
+  OWNER TO opengrant_concept_governor;
+
+
 CREATE FUNCTION reject_partner_capacity_reservation_mutation() RETURNS trigger
 LANGUAGE plpgsql AS '
 BEGIN
