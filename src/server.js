@@ -1,5 +1,6 @@
 import http from "node:http";
 import { isTenantApiRoute } from "./api/tenant-route-matcher.js";
+import { sendApiError } from "./api/error-response.js";
 import { queryInteger, send, readJson } from "./api/http.js";
 import { handleCatalogueRead } from "./api/domains/catalogue/handlers.js";
 import { handleMatchingRequest } from "./api/domains/matching/handlers.js";
@@ -205,7 +206,6 @@ if (url.pathname === "/api/audit/verify" && req.method === "GET") {
           const data = await postgresStore.listAuditEvents(principal.subject, organizationId, { limit, offset });
           return send(res, 200, { data, count: data.length, requestId });
         }
-                if (await handleProjectRoutes({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson, validateProject, listCatalogue, scoreOpportunity })) return;
 return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
       }
       return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
@@ -231,113 +231,7 @@ return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET,
     });
     return res.end(req.method === "HEAD" ? undefined : body);
   } catch (error) {
-    if (error instanceof URIError) return send(res, 400, { error: "malformed_path_encoding", requestId });
-    if (error.code === "ENOENT") return send(res, 404, { error: "not_found", requestId });
-    if (error.code === "ORGANIZATION_ACCESS_DENIED") return send(res, 403, { error: "organization_access_denied", requestId });
-    if (error.code === "OPPORTUNITY_NOT_FOUND") return send(res, 404, { error: "opportunity_not_found", requestId });
-    if (error.code === "OPPORTUNITY_SIGNAL_CANDIDATE_NOT_FOUND") return send(res, 404, { error: "signal_candidate_not_found", requestId });
-    if (error.code === "OPPORTUNITY_SIGNAL_CANDIDATE_ALREADY_REVIEWED") return send(res, 409, { error: "signal_candidate_already_reviewed", requestId });
-    if (error.code === "OPPORTUNITY_SIGNAL_REVIEW_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "OPPORTUNITY_SIGNAL_CANDIDATE_SUPERSEDED") return send(res, 409, { error: "signal_candidate_superseded", requestId });
-    if (error.code === "OPPORTUNITY_SIGNAL_SOURCE_NOT_REACHABLE") return send(res, 409, { error: "signal_source_not_reachable", requestId });
-    if (error.code === "SOURCE_SNAPSHOT_NOT_FOUND") return send(res, 404, { error: "source_snapshot_not_found", requestId });
-    if (error.code === "INVALID_REVIEW_TRANSITION") return send(res, 409, { error: "invalid_review_transition", requestId });
-    if (error.code === "SOURCE_SNAPSHOT_CHANGED") return send(res, 409, { error: "source_snapshot_changed", requestId });
-    if (error.code === "PARTNER_PROFILE_NOT_FOUND") return send(res, 404, { error: "partner_profile_not_found", requestId });
-    if (error.code === "PARTNER_PROFILE_REVIEW_STATE_CONFLICT") return send(res, 409, { error: "partner_profile_review_state_conflict", requestId });
-    if (error.code === "PARTNER_PROFILE_SNAPSHOT_CHANGED") return send(res, 409, { error: "partner_profile_snapshot_changed", requestId });
-    if (error.code === "PARTNER_PROFILE_EVIDENCE_REQUIRED") return send(res, 409, { error: "partner_profile_evidence_required", requestId });
-    if (error.code === "PARTNER_PROFILE_REVIEW_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "PARTNER_CAPACITY_NETWORK_SHARING_REQUIRES_VERIFIED_PROFILE") return send(res, 409, { error: "verified_discoverable_partner_profile_required", requestId });
-    if (error.code === "PARTNER_CAPACITY_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "PARTNER_CAPACITY_DECLARATION_NOT_FOUND") return send(res, 404, { error: "partner_capacity_declaration_not_found", requestId });
-    if (error.code === "PARTNER_CAPACITY_ALREADY_WITHDRAWN") return send(res, 409, { error: "partner_capacity_already_withdrawn", requestId });
-    if (error.code === "PARTNER_CAPACITY_RESERVATION_DECLARATION_NOT_FOUND" || error.code === "PARTNER_CAPACITY_RESERVATION_NOT_FOUND") return send(res, 404, { error: "partner_capacity_reservation_resource_not_found", requestId });
-    if (error.code === "PARTNER_CAPACITY_RESERVATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "23514" && error.message?.includes("partner_capacity_reservation_initial_event_required")) return send(res, 409, { error: "partner_capacity_reservation_initial_event_required", requestId });
-    if (error.code === "23P01" && error.message?.includes("partner_capacity_insufficient_available_quantity")) return send(res, 409, { error: "partner_capacity_insufficient_available_quantity", requestId });
-    if (error.code === "55000" && /partner_capacity_reservation_/.test(error.message ?? "")) return send(res, 409, { error: "partner_capacity_reservation_state_conflict", requestId });
-    if (error.code === "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "NEED_NOT_FOUND") return send(res, 404, { error: "need_not_found", requestId });
-    if (error.code === "NEED_CONSORTIUM_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "consortium_consent_not_active", requestId });
-    if (error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "consortium_invitation_already_active", requestId });
-    if (error.code === "NEED_CONSORTIUM_INVITATION_NOT_FOUND") return send(res, 404, { error: "consortium_invitation_not_found", requestId });
-    if (error.code === "NEED_CONSORTIUM_INVITATION_ALREADY_RESOLVED") return send(res, 409, { error: "consortium_invitation_already_resolved", requestId });
-    if (error.code === "NEED_CONSORTIUM_INVITATION_EXPIRED") return send(res, 409, { error: "consortium_invitation_expired", requestId });
-    if (error.code === "NEED_CONSORTIUM_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "CANDIDATE_REVISION_NOT_FOUND") return send(res, 404, { error: "candidate_not_found", requestId });
-    if (error.code === "CANDIDATE_SOURCE_AMENDMENT_NOT_FOUND" || error.code === "CANDIDATE_SOURCE_AMENDMENT_BASE_NOT_FOUND"
-      || (error.code === "P0002" && /candidate_source_amendment_(?:not_found|candidate_not_found)/.test(error.message || ""))) return send(res, 404, { error: "candidate_source_amendment_not_found", requestId });
-    if (error.code === "CANDIDATE_SOURCE_AMENDMENT_IDEMPOTENCY_KEY_REUSED"
-      || (error.code === "23505" && error.message?.includes("candidate_source_amendment_idempotency_key_reused"))) return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "40001" && error.message?.includes("candidate_source_amendment_stale_base_version")) return send(res, 409, { error: "candidate_source_amendment_stale_base_version", requestId });
-    if (error.code === "40001" && error.message?.includes("candidate_source_amendment_originator_snapshot_race")) return send(res, 409, { error: "candidate_source_amendment_originator_snapshot_changed", requestId });
-    if (error.code === "23505" && error.message?.includes("funding_program_concept_source_amendments_one_pending_idx")) return send(res, 409, { error: "candidate_source_amendment_already_pending", requestId });
-    if (error.code === "55000" && /candidate_source_amendment_(?:base_snapshot_mismatch|candidate_not_editable|requires_submitted_verified_needs|consent_or_invitation_required|consent_or_evidence_no_longer_active|not_pending|has_no_active_approval|already_approved_by_originator|approval_must_be_revoked|originator_integrity_failure)/.test(error.message || "")) return send(res, 409, { error: "candidate_source_amendment_state_conflict", requestId });
-    if (error.code === "42501" && /candidate_source_amendment_(?:editor_required|originator_admin_required)/.test(error.message || "")) return send(res, 403, { error: "candidate_source_amendment_access_denied", requestId });
-    if (error.code === "42501" && error.message?.includes("organization_is_not_a_proposed_source_originator")) return send(res, 403, { error: "organization_is_not_a_proposed_source_originator", requestId });
-    if (error.code === "22023" && error.message?.includes("candidate_source_amendment_no_source_change")) return send(res, 422, { error: "candidate_source_amendment_requires_source_change", requestId });
-
-    if (error.code === "40001" && error.message?.includes("candidate_revision_stale_expected_version")) return send(res, 409, { error: "candidate_revision_stale_expected_version", requestId });
-    if (error.code === "23505" && error.message?.includes("candidate_revision_idempotency_key_reused")) return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "55000" && error.message?.includes("candidate_revision_lifecycle_not_editable")) return send(res, 409, { error: "candidate_revision_lifecycle_not_editable", requestId });
-    if (error.code === "55000" && error.message?.includes("candidate_source_consent_or_evidence_no_longer_active")) return send(res, 409, { error: "candidate_source_consent_or_verified_evidence_not_active", requestId });
-    if (error.code === "FUNDING_PROGRAM_CONCEPT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "OPPORTUNITY_CANDIDATE_NOT_READY_FOR_PARTNER_OUTREACH") return send(res, 409, { error: "candidate_not_ready_for_partner_outreach", requestId });
-    if (error.code === "OPPORTUNITY_PARTNER_NOT_DISCOVERABLE") return send(res, 409, { error: "partner_not_verified_and_discoverable", requestId });
-    if (error.code === "OPPORTUNITY_PARTNER_CONFLICT_REVIEW_REQUIRED") return send(res, 409, { error: "partner_conflict_review_required", requestId });
-    if (error.code === "OPPORTUNITY_PARTNER_INVITATION_ALREADY_ACTIVE") return send(res, 409, { error: "partner_invitation_already_active", requestId });
-    if (error.code === "COALITION_AGREEMENT_IDEMPOTENCY_KEY_REUSED" || error.code === "COALITION_EXECUTION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "COALITION_AGREEMENT_NOT_FOUND") return send(res, 404, { error: "coalition_agreement_not_found", requestId });
-    if (error.code === "COALITION_EXECUTION_WORKSPACE_NOT_FOUND" || error.code === "COALITION_EXECUTION_MILESTONE_NOT_FOUND" || error.code === "COALITION_EXECUTION_EVIDENCE_NOT_FOUND") return send(res, 404, { error: "coalition_execution_resource_not_found", requestId });
-    if (error.code === "COALITION_AGREEMENT_SCOPE_NOT_ACCEPTED" || error.code === "COALITION_EXECUTION_NOT_APPROVED" || error.code === "COALITION_AGREEMENT_PRECONDITION_CONFLICT") return send(res, 409, { error: "coalition_execution_preconditions_not_met", requestId });
-    if (error.code === "COALITION_SCOPE_AGREEMENT_PARTY_REQUIRED") return send(res, 403, { error: "coalition_scope_agreement_party_required", requestId });
-    if (error.code === "COALITION_EXECUTION_WORKSPACE_NOT_ACTIVE") return send(res, 409, { error: "coalition_execution_workspace_not_active", requestId });
-    if (error.code === "PARTNER_SCOPE_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "PARTNER_SCOPE_PROPOSAL_NOT_FOUND") return send(res, 404, { error: "partner_scope_proposal_not_found", requestId });
-    if (error.code === "PARTNER_SCOPE_NEGOTIATION_NOT_ACTIVE") return send(res, 409, { error: "partner_scope_negotiation_not_active", requestId });
-    if (error.code === "PARTNER_SCOPE_PRECONDITION_CONFLICT" && /partner_scope_counterproposal_required/.test(error.message ?? "")) return send(res, 409, { error: "partner_scope_counterproposal_required", requestId });
-    if (error.code === "PARTNER_SCOPE_PRECONDITION_CONFLICT" && /partner_scope_candidate_or_partner_snapshot_stale/.test(error.message ?? "")) return send(res, 409, { error: "partner_scope_candidate_or_partner_snapshot_stale", requestId });
-    if (error.code === "PARTNER_SCOPE_PRECONDITION_CONFLICT" && /partner_scope_candidate_source_access_stale/.test(error.message ?? "")) return send(res, 409, { error: "partner_scope_candidate_source_access_stale", requestId });
-
-    if (error.code === "PARTNER_SCOPE_PROPOSAL_NOT_FOUND") return send(res, 404, { error: "partner_scope_proposal_not_found", requestId });
-    if (error.code === "55000" && error.message?.includes("partner_scope_counter_invalid")) return send(res, 409, { error: "partner_scope_counter_not_allowed", requestId });
-    if (error.code === "55000" && error.message?.includes("partner_scope_submission_invalid")) return send(res, 409, { error: "partner_scope_submission_not_allowed", requestId });
-    if (error.code === "55000" && error.message?.includes("partner_scope_event_party_required")) return send(res, 403, { error: "partner_scope_party_required", requestId });
-
-    if (error.code === "55000" && /partner_scope_(?:candidate_revision_stale|candidate_source_access_stale|partner_profile_stale|counterproposal_required|response_invalid|counter_invalid|withdrawal_invalid)/.test(error.message ?? "")) return send(res, 409, { error: "partner_scope_preconditions_changed", requestId });
-    if (error.code === "22023" && error.message?.includes("partner_scope_conflict_declaration_required")) return send(res, 422, { error: "partner_conflict_declaration_required", requestId });
-    if (error.code === "OPPORTUNITY_PARTNER_INVITATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "FUNDING_PROGRAM_CONCEPT_SOURCE_NEEDS_NOT_VERIFIED") return send(res, 409, { error: "candidate_source_needs_not_accessible_and_evidence_verified", requestId });
-    if (error.code === "55000" && /partner_invitation_(?:candidate_approval_stale|candidate_source_access_stale|partner_profile_stale)/.test(error.message ?? "")) return send(res, 409, { error: "partner_invitation_preconditions_changed", requestId });
-    if (error.code === "55000" && /partner_invitation_(?:originator|recipient)_conflict_review_required/.test(error.message ?? "")) return send(res, 409, { error: "partner_invitation_conflict_review_required", requestId });
-    if (error.code === "22023" && error.message?.includes("partner_invitation_conflict_declaration_required")) return send(res, 422, { error: "partner_conflict_declaration_required", requestId });
-    if (error.code === "55000" && error.message?.includes("candidate_source_consent_or_evidence_no_longer_active")) return send(res, 409, { error: "candidate_source_consent_or_verified_evidence_not_active", requestId });
-    if (error.code === "23505" && error.message?.includes("candidate_approval_idempotency_key_reused")) return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "NEED_NOT_FOUND") return send(res, 404, { error: "need_not_found", requestId });
-    if (error.code === "NEED_NOT_SHAREABLE") return send(res, 409, { error: "need_not_shareable", requestId });
-    if (error.code === "NEED_SHARING_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "need_sharing_consent_not_active", requestId });
-    if (error.code === "NEED_SHARING_CONSENT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "NEED_EVIDENCE_NOT_FOUND") return send(res, 404, { error: "need_evidence_not_found", requestId });
-    if (error.code === "NEED_EVIDENCE_ALREADY_REVIEWED") return send(res, 409, { error: "need_evidence_already_reviewed", requestId });
-    if (error.code === "NEED_EVIDENCE_REVIEW_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "NEED_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "COMPLIANCE_EVIDENCE_OR_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_evidence_or_task_not_found", requestId });
-    if (error.code === "COMPLIANCE_EVIDENCE_ALREADY_REVIEWED") return send(res, 409, { error: "compliance_evidence_already_reviewed", requestId });
-    if (error.code === "COMPLIANCE_TASK_NOT_FOUND") return send(res, 404, { error: "compliance_task_not_found", requestId });
-    if (error.code === "COMPLIANCE_PROJECT_NOT_FOUND") return send(res, 404, { error: "project_not_found", requestId });
-    if (error.code === "COMPLIANCE_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "COMPLIANCE_TASK_VERSION_CONFLICT") return send(res, 409, { error: "compliance_task_version_conflict", requestId });
-    if (error.code === "IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
-    if (error.code === "CATALOGUE_CAPACITY_EXCEEDED") return send(res, 503, { error: "catalogue_capacity_exceeded", requestId }, { "retry-after": "3600" });
-    if (error.code === "23503") return send(res, 404, { error: "related_resource_not_found", requestId });
-    if (error.code === "42501") return send(res, 403, { error: "database_policy_denied", requestId });
-    if (error.code === "55000") return send(res, 409, { error: "resource_state_conflict", requestId });
-    if (error.code === "23505") return send(res, 409, { error: "resource_conflict", requestId });
-    if (error instanceof TypeError) return send(res, 400, { error: "invalid_request", requestId });
-    if (error.status) return send(res, error.status, { error: error.message, requestId });
-    process.stderr.write(JSON.stringify({ level: "error", requestId, message: error.message }) + "\n");
-    return send(res, 500, { error: "internal_error", requestId });
+    return sendApiError(res, error, requestId, send);
   }
 });
 
