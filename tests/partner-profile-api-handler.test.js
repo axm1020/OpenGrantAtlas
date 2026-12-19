@@ -73,6 +73,34 @@ test("partner profile PUT requires JSON and validates bounded fields", async () 
   }
 });
 
+test("partner verification history uses bounded pagination in the profile handler", async () => {
+  let received;
+  const c = context({
+    path: "/api/partner-profile/verification-history?limit=500&offset=-10",
+    store: {
+      async listPartnerProfileVerificationHistory(...args) {
+        received = args;
+        return [{ decision: "verified" }];
+      }
+    }
+  });
+  c.queryInteger = (value, fallback, min, max) => {
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+  };
+  assert.equal(await handlePartnerProfile(c), true);
+  assert.deepEqual(received, [principal.subject, organizationId, { limit: 100, offset: 0 }]);
+  assert.equal(c.res.statusCode, 200);
+  assert.deepEqual(c.res.body, { data: [{ decision: "verified" }], requestId });
+});
+
+test("partner verification history ignores unsupported methods and unrelated paths", async () => {
+  const unsupported = context({ method: "POST", path: "/api/partner-profile/verification-history" });
+  unsupported.queryInteger = Number;
+  assert.equal(await handlePartnerProfile(unsupported), false);
+  assert.equal(unsupported.res.statusCode, null);
+});
+
 test("partner profile handler ignores unrelated routes and unsupported methods", async () => {
   assert.equal(await handlePartnerProfile(context({ path: "/api/partner-capacity" })), false);
   assert.equal(await handlePartnerProfile(context({ method: "POST" })), false);
