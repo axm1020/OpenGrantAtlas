@@ -665,7 +665,7 @@ async function refreshExecutionWorkspaces() {
     const payload = await exchangeRequest("/api/coalition-execution-workspaces");
     executionData.textContent = JSON.stringify(payload, null, 2);
   } catch (error) {
-    executionData.textContent = \`Unable to load execution workspaces. \${error.message}\`;
+    executionData.textContent = `Unable to load execution workspaces. ${error.message}`;
   }
 }
 document.querySelector("#refreshExecution")?.addEventListener("click", refreshExecutionWorkspaces);
@@ -673,8 +673,8 @@ document.querySelector("#refreshExecution")?.addEventListener("click", refreshEx
 bindWorkflowForm("executionReadForm", async (form, status) => {
   const workspaceId = String(form.get("workspaceId") || "").trim();
   const [milestones, evidence] = await Promise.all([
-    exchangeRequest(\`/api/coalition-execution-workspaces/\${encodeURIComponent(workspaceId)}/milestones\`),
-    exchangeRequest(\`/api/coalition-execution-workspaces/\${encodeURIComponent(workspaceId)}/evidence\`)
+    exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/milestones`),
+    exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evidence`)
   ]);
   document.querySelector("#executionDetailData").textContent = JSON.stringify({ milestones, evidence }, null, 2);
   status.textContent = "Workspace milestones and evidence loaded.";
@@ -689,7 +689,7 @@ bindWorkflowForm("executionMilestoneForm", async (form, status) => {
     throw new Error("Provide 1–30 acceptance criteria, each a meaningful text value.");
   }
   const targetDate = String(form.get("targetDate") || "");
-  await exchangeRequest(\`/api/coalition-execution-workspaces/\${encodeURIComponent(workspaceId)}/milestones\`, {
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/milestones`, {
     method: "POST",
     body: { title: String(form.get("title") || "").trim(), description: String(form.get("description") || "").trim(),
       responsibleOrganizationId: String(form.get("responsibleOrganizationId") || "").trim(),
@@ -704,7 +704,7 @@ bindWorkflowForm("executionMilestoneTransitionForm", async (form, status) => {
   const milestoneId = String(form.get("milestoneId") || "").trim();
   const action = String(form.get("action") || "");
   const note = String(form.get("note") || "").trim();
-  await exchangeRequest(\`/api/coalition-execution-milestones/\${encodeURIComponent(milestoneId)}/\${action}\`, {
+  await exchangeRequest(`/api/coalition-execution-milestones/${encodeURIComponent(milestoneId)}/${action}`, {
     method: "POST", body: note ? { note } : {}, idempotency: true
   });
   status.textContent = "Milestone lifecycle event recorded; the server enforced state and party permissions.";
@@ -716,7 +716,7 @@ bindWorkflowForm("executionEvidenceForm", async (form, status) => {
   if (!/^[a-f0-9]{64}$/.test(contentSha256)) throw new Error("Provide a valid SHA-256 digest.");
   const metricSnapshot = parseJsonObject(form.get("metricSnapshot"), "Metric snapshot");
   const milestoneId = String(form.get("milestoneId") || "").trim();
-  await exchangeRequest(\`/api/coalition-execution-workspaces/\${encodeURIComponent(workspaceId)}/evidence\`, {
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evidence`, {
     method: "POST", body: { milestoneId: milestoneId || null,
       evidenceType: String(form.get("evidenceType") || "").trim(),
       title: String(form.get("title") || "").trim(),
@@ -735,10 +735,10 @@ bindWorkflowForm("executionOutcomeForm", async (form, status) => {
     const raw = String(form.get(name) || "").trim();
     if (!raw) return null;
     const parsed = Number(raw);
-    if (!Number.isFinite(parsed)) throw new Error(\`\${name} must be numeric.\`);
+    if (!Number.isFinite(parsed)) throw new Error(`${name} must be numeric.`);
     return parsed;
   };
-  await exchangeRequest(\`/api/coalition-execution-workspaces/\${encodeURIComponent(workspaceId)}/outcomes\`, {
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/outcomes`, {
     method: "POST", body: { evidenceId: String(form.get("evidenceId") || "").trim(),
       metricCode: String(form.get("metricCode") || "").trim(),
       metricName: String(form.get("metricName") || "").trim(), value,
@@ -754,7 +754,7 @@ bindWorkflowForm("executionOutcomeForm", async (form, status) => {
 });
 bindWorkflowForm("executionEvidenceReviewForm", async (form, status) => {
   const evidenceId = String(form.get("evidenceId") || "").trim();
-  await exchangeRequest(\`/api/coalition-execution-evidence/\${encodeURIComponent(evidenceId)}/review\`, {
+  await exchangeRequest(`/api/coalition-execution-evidence/${encodeURIComponent(evidenceId)}/review`, {
     method: "POST", body: { decision: String(form.get("decision")), reason: String(form.get("reason") || "").trim() },
     idempotency: true
   });
@@ -764,7 +764,7 @@ bindWorkflowForm("executionEvidenceReviewForm", async (form, status) => {
 bindWorkflowForm("executionEvaluatorAuthorizationForm", async (form, status) => {
   const workspaceId = String(form.get("workspaceId") || "").trim();
   const conflictDisclosure = parseJsonObject(form.get("conflictDisclosure"), "Conflict disclosure");
-  await exchangeRequest(\`/api/coalition-execution-workspaces/\${encodeURIComponent(workspaceId)}/evaluator-authorizations\`, {
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evaluator-authorizations`, {
     method: "POST", body: { evaluatorOrganizationId: String(form.get("evaluatorOrganizationId") || "").trim(),
       action: String(form.get("action")), independenceDeclaration: String(form.get("independenceDeclaration") || "").trim(),
       conflictDisclosure }, idempotency: true
@@ -779,7 +779,7 @@ bindWorkflowForm("executionIndependentVerificationForm", async (form, status) =>
   if (!/^[a-f0-9]{64}$/.test(evidenceSha256) || !/^[a-f0-9]{64}$/.test(appointmentSnapshotSha256)) {
     throw new Error("Both evidence and evaluator appointment snapshot digests must be valid SHA-256 values.");
   }
-  await exchangeRequest(\`/api/coalition-execution-workspaces/\${encodeURIComponent(workspaceId)}/independent-verifications\`, {
+  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/independent-verifications`, {
     method: "POST", body: { outcomeId: String(form.get("outcomeId") || "").trim(),
       evidenceId: String(form.get("evidenceId") || "").trim(),
       decision: String(form.get("decision")), evidenceSha256, appointmentSnapshotSha256 },
