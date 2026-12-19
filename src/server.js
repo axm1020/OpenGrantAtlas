@@ -211,7 +211,7 @@ return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET,
       return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
     }
 
-    return serveStaticAsset({ req, res, url, requestId, publicRoot, send });
+    return await serveStaticAsset({ req, res, url, requestId, publicRoot, send });
   } catch (error) {
     return sendApiError(res, error, requestId, send);
   }
