@@ -2446,3 +2446,90 @@ test("delivery matching uses only verified profiles and explicitly shared active
   assert.equal(afterWithdrawal.matchCount, 0);
   assert.equal(privateCapacity.share_with_network, false);
 });
+
+
+test("bilateral capacity reservations enforce shared supply, overbooking locks, RLS and append-only lifecycle", { skip: !enabled }, async () => {
+  const now = Date.now();
+  const declaration = await store.declarePartnerCapacity("user-one", orgOne, {
+    capability: "water treatment",
+    sector: "water",
+    geography: "KE",
+    capacityQuantity: 10,
+    capacityUnit: "engineers",
+    windowStart: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+    windowEnd: new Date(now + 40 * 24 * 60 * 60 * 1000).toISOString(),
+    shareWithNetwork: true
+  }, "123e4567-e89b-42d3-a456-426614174150", "req-reservation-capacity-declare");
+
+  const requestInput = {
+    declarationId: declaration.declaration_id,
+    providerOrganizationId: orgOne,
+    quantity: 6,
+    capacityUnit: "engineers",
+    windowStart: new Date(now + 2 * 24 * 60 * 60 * 1000).toISOString(),
+    windowEnd: new Date(now + 12 * 24 * 60 * 60 * 1000).toISOString(),
+    expiresAt: new Date(now + 48 * 60 * 60 * 1000).toISOString()
+  };
+  const requestKey = "123e4567-e89b-42d3-a456-426614174151";
+  const requested = await store.createPartnerCapacityReservation(
+    "user-two-admin", orgTwo, requestInput, requestKey, "req-reservation-create"
+  );
+  assert.equal(requested.latest_action, "requested");
+  assert.equal(requested.provider_organization_id, orgOne);
+  const replay = await store.createPartnerCapacityReservation(
+    "user-two-admin", orgTwo, requestInput, requestKey, "req-reservation-replay"
+  );
+  assert.equal(replay.id, requested.id);
+  assert.equal(replay.replayed, true);
+
+  await assert.rejects(
+    () => store.createPartnerCapacityReservation("user-three", orgThree, requestInput,
+      "123e4567-e89b-42d3-a456-426614174152"),
+    error => error.code === "PARTNER_CAPACITY_RESERVATION_DECLARATION_NOT_FOUND"
+  );
+
+  const approved = await store.transitionPartnerCapacityReservation(
+    "user-one", orgOne, requested.id, "provider_approved", null,
+    "123e4567-e89b-42d3-a456-426614174153", "req-reservation-provider-approve"
+  );
+  assert.equal(approved.latest_action, "provider_approved");
+  const confirmed = await store.transitionPartnerCapacityReservation(
+    "user-two-admin", orgTwo, requested.id, "requester_confirmed", null,
+    "123e4567-e89b-42d3-a456-426614174154", "req-reservation-requester-confirm"
+  );
+  assert.equal(confirmed.latest_action, "requester_confirmed");
+
+  const competingInput = { ...requestInput, quantity: 3 };
+  const concurrent = await Promise.allSettled([
+    store.createPartnerCapacityReservation("user-two-admin", orgTwo, competingInput,
+      "123e4567-e89b-42d3-a456-426614174155", "req-reservation-concurrent-a"),
+    store.createPartnerCapacityReservation("user-two-admin", orgTwo, competingInput,
+      "123e4567-e89b-42d3-a456-426614174156", "req-reservation-concurrent-b")
+  ]);
+  assert.equal(concurrent.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(concurrent.filter(result => result.status === "rejected"
+    && result.reason.code === "23P01").length, 1);
+
+  const consumed = await store.transitionPartnerCapacityReservation(
+    "user-one", orgOne, requested.id, "consumed", null,
+    "123e4567-e89b-42d3-a456-426614174157", "req-reservation-consume"
+  );
+  assert.equal(consumed.latest_action, "consumed");
+  const providerList = await store.listPartnerCapacityReservations("user-one", orgOne);
+  const requesterList = await store.listPartnerCapacityReservations("user-two-admin", orgTwo);
+  assert.ok(providerList.data.some(row => row.id === requested.id));
+  assert.ok(requesterList.data.some(row => row.id === requested.id));
+  assert.equal((await store.listPartnerCapacityReservations("user-three", orgThree)).data.length, 0);
+
+  await assert.rejects(
+    () => runtime.query("UPDATE partner_capacity_reservations SET quantity = 9 WHERE id = $1", [requested.id]),
+    /permission denied/
+  );
+  await assert.rejects(
+    () => runtime.query("DELETE FROM partner_capacity_reservation_events WHERE reservation_id = $1", [requested.id]),
+    /permission denied/
+  );
+  const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
+  assert.ok(audit.some(event => event.action === "partner.capacity_reservation_provider_approved"));
+  assert.ok(audit.some(event => event.action === "partner.capacity_reservation_consumed"));
+});
