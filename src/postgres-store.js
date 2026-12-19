@@ -8,6 +8,7 @@ import { attachCoalitionExecutionRepository } from "./store/domains/execution/re
 import { attachProjectRepository } from "./store/domains/projects/repository.js";
 import { attachNeedRepository } from "./store/domains/needs/repository.js";
 import { attachPartnerRepository } from "./store/domains/partners/repository.js";
+import { attachComplianceRepository } from "./store/domains/compliance/repository.js";
 import { createEvaluatorAppointmentSnapshot, createIndependentVerificationRecord } from "./independent-outcome-verification.js";
 import { createSourceSetAmendmentSnapshot, summarizeSourceSetAmendmentApprovals } from "./source-set-amendments.js";
 import { assessNeedReadiness } from "./need-intelligence.js";
@@ -949,3 +950,5 @@ attachProjectRepository(PostgresStore, { assertUuid, appendAuditEvent });
 attachNeedRepository(PostgresStore, { assertUuid, appendAuditEvent });
 
 attachPartnerRepository(PostgresStore, { assertUuid, appendAuditEvent, canonicalJson });
+
+attachComplianceRepository(PostgresStore, { assertUuid, appendAuditEvent, canonicalJson });
