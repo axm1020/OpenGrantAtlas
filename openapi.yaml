@@ -694,7 +694,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        '200': { description: Reservation snapshots and latest append-only lifecycle events. }
+        '200': { description: Reservation snapshots and the full append-only lifecycle event history visible to the authenticated party. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Organization owner/admin access required. }
     post:
