@@ -23,6 +23,7 @@ test("capacity reservation schema is tenant isolated and append-only", () => {
 
 test("reservation accounting serializes overlapping holds and counts committed consumption", () => {
   assert.match(migration, /pg_advisory_xact_lock/);
+  assert.match(migration, /ALTER COLUMN created_at SET DEFAULT clock_timestamp\(\)/);
   assert.match(migration, /tstzrange\(r\.window_start,r\.window_end/);
   assert.match(migration, /partner_capacity_insufficient_available_quantity/);
   assert.match(migration, /state\.action = ''requester_confirmed'' OR state\.action = ''consumed''/);
