@@ -2511,6 +2511,11 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
   assert.equal(concurrent.filter(result => result.status === "rejected"
     && result.reason.code === "23P01").length, 1);
 
+  const withdrawn = await store.withdrawPartnerCapacity("user-three", orgThree, declaration.declaration_id,
+    "The provider is withdrawing uncommitted capacity while honoring the confirmed reservation.",
+    "123e4567-e89b-42d3-a456-426614174158", "req-reservation-provider-withdraw");
+  assert.equal(withdrawn.action, "withdrawn");
+
   const consumed = await store.transitionPartnerCapacityReservation(
     "user-three", orgThree, requested.id, "consumed", null,
     "123e4567-e89b-42d3-a456-426614174157", "req-reservation-consume"
