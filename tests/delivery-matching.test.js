@@ -119,7 +119,11 @@ test("network capacity projection exposes only verified discoverable opt-in decl
   const migration = await readFile(new URL("../db/migrations/034_public_partner_capacity_directory.sql", import.meta.url), "utf8");
   const runtimeRole = await readFile(new URL("../db/bootstrap/runtime-role.sql", import.meta.url), "utf8");
   const server = await readFile(new URL("../src/server.js", import.meta.url), "utf8");
-  const openapi = await readFile(new URL("../openapi.yaml", import.meta.url), "utf8");
+  const [openapiRoot, deliveryPartnerPaths] = await Promise.all([
+  readFile(new URL("../openapi.yaml", import.meta.url), "utf8"),
+  readFile(new URL("../openapi/paths/part-04.yaml", import.meta.url), "utf8")
+]);
+const openapi = openapiRoot + "\n" + deliveryPartnerPaths;
   assert.match(migration, /capacity\.share_with_network = true/);
   assert.match(migration, /p\.network_visibility = 'discoverable'/);
   assert.match(migration, /p\.verification_status = 'verified'/);

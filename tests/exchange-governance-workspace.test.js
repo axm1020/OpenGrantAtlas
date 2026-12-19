@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, app] = await Promise.all([
+const [html, catalogueApp, exchangeApp] = await Promise.all([
   readFile(new URL("../public/index.html", import.meta.url), "utf8"),
-  readFile(new URL("../public/app.js", import.meta.url), "utf8")
+  readFile(new URL("../public/app.js", import.meta.url), "utf8"),
+  readFile(new URL("../public/exchange.js", import.meta.url), "utf8")
 ]);
+const app = catalogueApp + "\\n" + exchangeApp;
 
 test("exchange workspace exposes candidate approval and bilateral scope governance forms", () => {
   for (const id of [

@@ -1,0 +1,422 @@
+  /api/partner-review-queue:
+    get:
+      tags: [Partners]
+      operationId: listPartnerProfileReviewQueue
+      summary: List partner profiles awaiting independent evidence review
+      description: Requires an exact OIDC subject in SOURCE_REVIEWER_SUBJECTS and the dedicated DATABASE_REVIEW_URL role.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Pending profiles with immutable profile fingerprints for stale-review protection. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Exact source reviewer subject allowlist required. }
+        '503': { description: Reviewer database or allowlist is not configured. }
+  /api/partner-profiles/{organizationId}/review:
+    post:
+      tags: [Partners]
+      operationId: decidePartnerProfileReview
+      summary: Independently verify, reject, or revoke a partner profile
+      description: Curator-only. Decisions are bound to the inspected profile fingerprint; intervening changes return 409. Verification requires HTTPS evidence with SHA-256 hashes.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, note, expectedProfileFingerprint]
+              properties:
+                decision: { type: string, enum: [verified, rejected, revoked] }
+                note: { type: string, minLength: 1, maxLength: 2000 }
+                expectedProfileFingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200': { description: Immutable reviewer decision recorded or replayed. }
+        '400': { description: Missing or invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Exact source reviewer subject allowlist required. }
+        '404': { description: Partner profile not found. }
+        '409': { description: 'Profile changed since review, evidence is insufficient, lifecycle state is invalid, or idempotency key was reused.' }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid reviewer decision payload. }
+  /api/partner-profiles/{organizationId}/verification-history:
+    get:
+      tags: [Partners]
+      operationId: listPartnerProfileVerificationHistory
+      summary: Retrieve append-only partner verification decisions for curators
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Immutable verification event history including the exact reviewed profile snapshot. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Exact source reviewer subject allowlist required. }
+  /api/partner-profile/verification-history:
+    get:
+      tags: [Partners]
+      operationId: listTenantPartnerProfileVerificationHistory
+      summary: Let organization owners and admins inspect partner review outcomes
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Immutable reviewer decisions and notes for the authenticated tenant's own partner profile. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+  /api/partner-capacity:
+    get:
+      tags: [Partners]
+      operationId: listPartnerCapacityDeclarations
+      summary: List tenant-private time-bounded delivery capacity declarations
+      description: Capacity declarations are indicative and do not reserve resources. Network sharing intent is separately gated.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+        - { name: history, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Tenant capacity declarations and optional append-only history. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+    post:
+      tags: [Partners]
+      operationId: declarePartnerCapacity
+      summary: Declare a time-bounded quantity of delivery capacity
+      description: Owner/admin only. Windows are limited to 366 days. Shared declarations require a verified discoverable profile matching the declared taxonomy.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [capability, sector, geography, capacityQuantity, capacityUnit, windowStart, windowEnd, shareWithNetwork]
+              properties:
+                capability: { type: string, minLength: 2, maxLength: 100 }
+                sector: { type: string, minLength: 2, maxLength: 80 }
+                geography: { type: string, pattern: '^(GLOBAL|[A-Za-z][A-Za-z])$' }
+                capacityQuantity: { type: number, exclusiveMinimum: 0, maximum: 1000000000 }
+                capacityUnit: { type: string, minLength: 1, maxLength: 40 }
+                windowStart: { type: string, format: date-time }
+                windowEnd: { type: string, format: date-time }
+                shareWithNetwork: { type: boolean }
+      responses:
+        '201': { description: Capacity declaration recorded. }
+        '200': { description: Idempotent replay. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+        '409': { description: Matching verified discoverable profile required for network sharing. }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid capacity declaration or time window. }
+  /api/partner-capacity-reservations:
+    get:
+      tags: [Partners]
+      operationId: listPartnerCapacityReservations
+      summary: List reservations involving the authenticated organization
+      description: Owner/admin only. Results are visible only to the requesting or providing organization.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Reservation snapshots and the full append-only lifecycle event history visible to the authenticated party. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+    post:
+      tags: [Partners]
+      operationId: requestPartnerCapacityReservation
+      summary: Request a quantity from an explicitly shared partner capacity declaration
+      description: A request creates a temporary hold. Provider approval followed by requester confirmation is required before the reservation is committed. Overlapping holds are serialized and cannot exceed declared quantity.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [declarationId, providerOrganizationId, quantity, capacityUnit, windowStart, windowEnd, expiresAt]
+              properties:
+                declarationId: { type: string, format: uuid }
+                providerOrganizationId: { type: string, format: uuid }
+                quantity: { type: number, exclusiveMinimum: 0, maximum: 1000000000 }
+                capacityUnit: { type: string, minLength: 1, maxLength: 40 }
+                windowStart: { type: string, format: date-time }
+                windowEnd: { type: string, format: date-time }
+                expiresAt: { type: string, format: date-time, description: "Request hold expiry, at most 14 days after creation." }
+      responses:
+        '201': { description: Pending reservation request and immutable requested event. }
+        '200': { description: Idempotent replay. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+        '409': { description: "Declaration unavailable or overlapping quantity exceeds remaining capacity." }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
+        '422': { description: "Invalid reservation window, quantity, or expiry." }
+  /api/partner-capacity-reservations/{reservationId}/{action}:
+    post:
+      tags: [Partners]
+      operationId: transitionPartnerCapacityReservation
+      summary: Record a bilateral capacity reservation lifecycle event
+      description: Actions are approve, confirm, decline, release, consume, and expire. Approval is provider-side; confirmation is requester-side. The database validates party, state, expiry and available quantity.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: reservationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [approve, confirm, decline, release, consume, expire] } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '201': { description: Reservation lifecycle event recorded. }
+        '200': { description: Idempotent replay. }
+        '400': { description: Invalid idempotency key or action. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Only an authorized reservation party may act. }
+        '404': { description: Reservation not found. }
+        '409': { description: "Invalid lifecycle transition, expired hold, or capacity conflict." }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid reason. }
+  /api/partner-capacity/{declarationId}/withdraw:
+    post:
+      tags: [Partners]
+      operationId: withdrawPartnerCapacity
+      summary: Withdraw a capacity declaration without deleting its history
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: declarationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        '201': { description: Withdrawal event recorded. }
+        '200': { description: Idempotent replay. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+        '404': { description: Capacity declaration not found. }
+        '409': { description: Declaration already withdrawn or idempotency key reused. }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid withdrawal reason. }
+  /api/partner-profile:
+    get:
+      tags: [Partners]
+      operationId: getPartnerProfile
+      summary: Retrieve the authenticated organization's private partner profile
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: Private organization profile or null when not yet created. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization administrator access required. }
+    put:
+      tags: [Partners]
+      operationId: upsertPartnerProfile
+      summary: Create or update a private-by-default partner profile
+      description: Owner/admin only. Material profile or evidence changes reset verification to pending_review. Discovery is opt-in and verified-only.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [publicName, sectors, geographies, capabilities, networkVisibility, evidence]
+              properties:
+                publicName: { type: string, minLength: 1, maxLength: 160 }
+                legalName: { type: [string, 'null'], maxLength: 200 }
+                websiteUrl: { type: [string, 'null'], format: uri }
+                sectors: { type: array, maxItems: 50, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 80 } }
+                geographies: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 80 } }
+                capabilities: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 100 } }
+                networkVisibility: { type: string, enum: [private, discoverable] }
+                evidence:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [title, sourceUrl, contentHash, sourceType]
+                    properties:
+                      title: { type: string, minLength: 1, maxLength: 160 }
+                      sourceUrl: { type: string, format: uri }
+                      contentHash: { type: string, pattern: '^[a-fA-F0-9]{64}$' }
+                      sourceType: { type: string, enum: [official, research, first_party] }
+      responses:
+        '200': { description: Updated profile. Material evidence changes require re-verification. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid profile or evidence metadata. }
+  /api/partners/discoverable:
+    get:
+      tags: [Partners]
+      operationId: listDiscoverablePartnerProfiles
+      summary: Discover verified organizations that explicitly opted into network visibility
+      description: Only verified profiles with discoverable visibility are returned. Filters are exact taxonomy values; results do not imply availability, consent, or endorsement.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: sector, in: query, schema: { type: string, maxLength: 80 } }
+        - { name: geography, in: query, schema: { type: string, maxLength: 80 } }
+        - { name: capability, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: 'Bounded list of verified, discoverable partner profiles.' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+  /api/partner-conflicts:
+    get:
+      tags: [Partners]
+      operationId: listPartnerConflictDisclosures
+      summary: List tenant-private conflict-of-interest disclosures
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: counterpartyOrganizationId, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Append-only disclosures visible only to the owning tenant's administrators. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+    post:
+      tags: [Partners]
+      operationId: createPartnerConflictDisclosure
+      summary: Record an append-only conflict-of-interest disclosure
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [counterpartyOrganizationId, conflictType, relationshipDescription, disposition]
+              properties:
+                counterpartyOrganizationId: { type: string, format: uuid }
+                conflictType: { type: string, enum: [financial_interest, ownership_or_control, family_or_personal, employment_or_governance, prior_contract, competitive_interest, other] }
+                relationshipDescription: { type: string, minLength: 20, maxLength: 2000 }
+                disposition: { type: string, enum: [declared, mitigated, recused, cleared] }
+                validUntil: { type: [string, 'null'], format: date-time }
+      responses:
+        '201': { description: Disclosure recorded in the immutable event ledger. }
+        '200': { description: Idempotent replay of the original disclosure. }
+        '400': { description: Missing or invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Organization owner/admin access required. }
+        '409': { description: Idempotency key was reused with a different disclosure. }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
+        '422': { description: Invalid conflict disclosure. }
+  /api/network/insights:
+    get:
+      tags: [Needs]
+      operationId: listPublicNetworkInsights
+      summary: Return privacy-preserving aggregate demand insights
+      description: Aggregates only active public-consent needs with verified evidence. Buckets require at least five distinct source organizations. Results contain coarse bands, no exact counts, organization identifiers, need identifiers, or arbitrary filters.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: Fixed-scope aggregate insights with minimum cohort suppression and coarse bands. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '503': { $ref: '../../openapi.yaml#/components/responses/Unavailable' }
+  /api/shared-needs:
+    get:
+      tags: [Needs]
+      operationId: listConsentAuthorizedSharedNeeds
+      summary: List public needs and consortium needs accepted by the authenticated organization
+      description: Returns only submitted needs with active consent and at least one independently verified evidence reference. Public scope means discoverable to authenticated organizations, not anonymous internet access. Consortium records require an accepted invitation tied to the current consent event. Only verified evidence references are returned.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Consent-authorized shared needs and verified evidence references. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '503': { $ref: '../../openapi.yaml#/components/responses/Unavailable' }
+  /api/opportunity-candidates:
+    get:
+      tags: [Opportunity Candidates]
+      operationId: listOpportunityCandidates
+      summary: List persistent opportunity candidates and current originator approval coverage
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Tenant-owned candidate revisions and approval coverage by originating organization. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '503': { $ref: '../../openapi.yaml#/components/responses/Unavailable' }
+    post:
+      tags: [Opportunity Candidates]
+      operationId: createOpportunityCandidate
+      summary: Persist a candidate opportunity from accessible evidence-verified needs
+      description: All source needs must be submitted, visible to the candidate owner through existing consent controls, and have independently verified evidence. Creation snapshots the source organizations and starts in awaiting_consent. Candidate-bound invitations require unanimous originator approval and live source consent.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, concept, sourceNeedIds]
+              properties:
+                title: { type: string, minLength: 8, maxLength: 240 }
+                concept: { type: object, maxProperties: 100 }
+                sourceNeedIds:
+                  type: array
+                  minItems: 2
+                  maxItems: 30
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        '201': { description: Candidate created with immutable revision 1 and a pending approval ledger. }
+        '200': { description: Idempotent replay of the original candidate creation. }
+        '400': { $ref: '../../openapi.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '409': { description: "Source needs are not accessible and evidence-verified, or the idempotency key was reused." }

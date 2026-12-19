@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { attachPartnerRepository } from "../src/store/domains/partners/repository.js";
 
-test("partner repository attaches profile, capacity, and conflict-disclosure persistence methods", () => {
+test("partner repository composes profile, capacity, invitation, scope-agreement, and reservation methods", () => {
   class FakeStore {}
   attachPartnerRepository(FakeStore, {
     assertUuid() {},
@@ -29,7 +29,11 @@ test("partner repository attaches profile, capacity, and conflict-disclosure per
     "listOpportunityPartnerScopeProposals",
     "createOpportunityPartnerScopeAgreement",
     "getOpportunityPartnerScopeAgreement",
-    "transitionOpportunityPartnerScopeAgreement"
+    "transitionOpportunityPartnerScopeAgreement",
+    "createPartnerCapacityReservation",
+    "transitionPartnerCapacityReservation",
+    "getPartnerCapacityReservation",
+    "listPartnerCapacityReservations"
   ]) {
     assert.equal(typeof FakeStore.prototype[method], "function", method);
   }

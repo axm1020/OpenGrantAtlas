@@ -1,0 +1,535 @@
+  /api/health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Service is responding.
+          content:
+            application/json:
+              schema:
+                $ref: '../../openapi.yaml#/components/schemas/Health'
+  /api/ready:
+    get:
+      tags: [System]
+      operationId: getReadiness
+      summary: Readiness and runtime database-role safety probe
+      responses:
+        '200':
+          description: Service is ready.
+          content:
+            application/json:
+              schema:
+                $ref: '../../openapi.yaml#/components/schemas/Readiness'
+        '503':
+          $ref: '../../openapi.yaml#/components/responses/Unavailable'
+  /api/opportunities/{opportunityId}/signals:
+    get:
+      tags: [Opportunities]
+      operationId: listVerifiedOpportunitySignals
+      summary: List current independently verified funding signals
+      parameters:
+        - { name: opportunityId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        '200': { description: Current verified signals with immutable source provenance. }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+        '503': { description: Verified signal storage is not configured. }
+  /api/signal-review-queue:
+    get:
+      tags: [Source Review]
+      operationId: listOpportunitySignalReviewQueue
+      summary: List pending source-extracted funding signal candidates
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+        - { name: field, in: query, schema: { type: string, enum: [deadline_date, funding_amount, programme_status_signal, applicant_eligibility_signal] } }
+      responses:
+        '200': { description: Pending candidates from the latest reachable official source snapshot. }
+        '400': { description: Invalid signal field filter. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Principal is not an allowlisted source reviewer. }
+        '503': { description: Curator storage is not configured. }
+  /api/signal-candidates/{candidateId}/history:
+    get:
+      tags: [Source Review]
+      operationId: listOpportunitySignalReviewHistory
+      summary: List immutable review decisions and source provenance for a funding signal candidate
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: 'Append-only review events with original candidate evidence and immutable source snapshot provenance.' }
+        '400': { description: Invalid signal candidate identifier. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Principal is not an allowlisted source reviewer. }
+        '503': { description: Curator storage is not configured. }
+  /api/signal-candidates/{candidateId}/review:
+    post:
+      tags: [Source Review]
+      operationId: decideOpportunitySignalReview
+      summary: Verify, dispute, or reject an extracted funding signal
+      description: Verification requires a field-specific normalizedValue. Every decision is idempotent and appended to the immutable review ledger. Candidates from superseded snapshots cannot be verified.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, note]
+              properties:
+                decision: { type: string, enum: [verified, disputed, rejected] }
+                note: { type: string, minLength: 1, maxLength: 2000 }
+                normalizedValue:
+                  type: object
+                  description: Required when decision is verified. Shape depends on candidate field.
+                  additionalProperties: true
+      responses:
+        '200': { description: 'Immutable review decision and verified signal identifier, if published.' }
+        '400': { description: Missing or invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Principal is not an allowlisted source reviewer. }
+        '404': { description: Signal candidate not found. }
+        '409': { description: 'Candidate already reviewed, source snapshot superseded, or idempotency key reused.' }
+        '415': { description: application/json is required. }
+        '422': { description: 'Invalid decision, normalized value, or review rationale.' }
+        '503': { description: Curator storage is not configured. }
+  /api/opportunities:
+    get:
+      tags: [Catalogue]
+      operationId: listOpportunities
+      summary: Search and page the public funding catalogue
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/Query'
+        - name: status
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - name: verification
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - name: sourceHealth
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - name: applicantType
+          in: query
+          schema: { type: string, maxLength: 40 }
+        - name: deadlineFrom
+          in: query
+          description: Inclusive UTC calendar date (YYYY-MM-DD).
+          schema: { type: string, format: date }
+        - name: deadlineTo
+          in: query
+          description: Inclusive UTC calendar date (YYYY-MM-DD).
+          schema: { type: string, format: date }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [deadline_asc, deadline_desc, updated_desc, name_asc]
+            default: deadline_asc
+        - $ref: '../../openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../openapi.yaml#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Filtered catalogue page.
+          content:
+            application/json:
+              schema:
+                $ref: '../../openapi.yaml#/components/schemas/CataloguePage'
+        '400':
+          $ref: '../../openapi.yaml#/components/responses/BadRequest'
+    post:
+      tags: [Catalogue]
+      operationId: createOpportunityDisabled
+      summary: Catalogue writes are disabled
+      responses:
+        '403':
+          description: Maintainer authentication is not enabled for catalogue writes.
+  /api/opportunities/{opportunityId}:
+    get:
+      tags: [Catalogue]
+      operationId: getOpportunity
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OpportunityId'
+      responses:
+        '200':
+          description: Opportunity record.
+          content:
+            application/json:
+              schema:
+                $ref: '../../openapi.yaml#/components/schemas/OpportunityEnvelope'
+        '404':
+          $ref: '../../openapi.yaml#/components/responses/NotFound'
+  /api/compliance/assess:
+    post:
+      tags: [Compliance]
+      operationId: assessGrantCompliance
+      summary: Build a jurisdiction-scoped, evidence-based grant compliance checklist
+      description: |
+        Returns operational tasks and evidence requirements, not a legal compliance determination.
+        US federal scope must be explicitly confirmed. UK grant-maker duties are separate
+        from recipient agreement obligations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jurisdiction, actor]
+              properties:
+                jurisdiction:
+                  type: string
+                  enum: [US_FEDERAL, UK_GOVERNMENT]
+                actor:
+                  type: string
+                  enum: [recipient, grant_maker]
+                currency:
+                  type: string
+                  pattern: '^[A-Z]{3}'
+                context:
+                  type: object
+                  additionalProperties: true
+                taskStatuses:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum: [complete, in_progress, missing, not_applicable]
+                      reviewerApprovedNotApplicable: { type: boolean }
+                      owner: { type: string, maxLength: 120 }
+                      dueDate: { type: string, format: date }
+                      estimatedHours: { type: number, minimum: 0 }
+                      hourlyRate: { type: number, minimum: 0 }
+      responses:
+        '200':
+          description: Evidence checklist and readiness triage.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, requestId]
+                properties:
+                  data: { type: object, description: Jurisdiction-specific tasks and readiness result. }
+                  requestId: { type: string, format: uuid }
+        '400':
+          $ref: '../../openapi.yaml#/components/responses/BadRequest'
+        '413':
+          description: Request body exceeds the 16 KiB assessment limit.
+        '415':
+          $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia'
+        '422':
+          description: Unsupported jurisdiction, actor, or task metadata.
+  /api/match:
+    post:
+      tags: [Matching]
+      operationId: matchProject
+      summary: Calculate explainable project fit without asserting eligibility
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../openapi.yaml#/components/schemas/ProjectInput'
+      responses:
+        '200':
+          description: Ranked project-fit results.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, count, requestId]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [opportunity, match]
+                      properties:
+                        opportunity: { $ref: '../../openapi.yaml#/components/schemas/Opportunity' }
+                        match: { $ref: '../../openapi.yaml#/components/schemas/MatchResult' }
+                  count: { type: integer, minimum: 0 }
+                  requestId: { type: string, format: uuid }
+        '400':
+          $ref: '../../openapi.yaml#/components/responses/BadRequest'
+        '415':
+          $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia'
+        '422':
+          description: Project input validation failed.
+  /api/compliance/assessments/{assessmentId}/tasks/{taskId}/evidence:
+    get:
+      tags: [Compliance]
+      operationId: listComplianceTaskEvidence
+      summary: List evidence references linked to a compliance task
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: assessmentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Tenant-scoped evidence references with source hash and review provenance. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [Compliance]
+      operationId: linkComplianceTaskEvidence
+      summary: Link an existing organization project evidence record to a compliance task
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: assessmentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [evidenceId]
+              properties:
+                evidenceId: { type: string, format: uuid }
+      responses:
+        '201': { description: Evidence reference linked in pending review state. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+  /api/compliance/evidence/{linkId}/review:
+    patch:
+      tags: [Compliance]
+      operationId: reviewComplianceTaskEvidence
+      summary: Accept or reject a linked evidence reference (organization owner/admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: linkId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reviewStatus]
+              properties:
+                reviewStatus: { type: string, enum: [accepted, rejected] }
+                reviewNote: { type: string, maxLength: 2000, nullable: true }
+      responses:
+        '200': { description: Recorded reviewer decision and timestamp. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+        '409': { description: Evidence reference was already reviewed. }
+        '422': { description: Invalid evidence review decision. }
+  /api/need-evidence/review-queue:
+    get:
+      tags: [Needs]
+      operationId: listNeedEvidenceReviewQueue
+      summary: List pending need evidence for independent curators
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Pending evidence references with organization and need context. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Authenticated principal is not in the curator allowlist. }
+        '503': { description: Curator database connection is not configured. }
+  /api/need-evidence/{evidenceId}/review:
+    patch:
+      tags: [Needs]
+      operationId: decideNeedEvidenceReview
+      summary: Record an independent evidence verification decision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, note]
+              properties:
+                decision: { type: string, enum: [verified, disputed, rejected] }
+                note: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { description: Immutable evidence review decision. }
+        '400': { description: Missing or invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Authenticated principal is not in the curator allowlist. }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+        '409': { description: Evidence was already reviewed or idempotency key was reused. }
+        '422': { description: Invalid evidence review decision. }
+        '503': { description: Curator database connection is not configured. }
+  /api/needs/{needId}/sharing-consents:
+    get:
+      tags: [Needs]
+      operationId: listNeedSharingConsents
+      summary: List the latest sharing-consent state for each scope
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: 'Current consent state by sharing scope, including expiry and revocation.' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may inspect consent records. }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+    post:
+      tags: [Needs]
+      operationId: grantNeedSharingConsent
+      summary: Grant explicit, expiring consent to share a submitted need
+      description: Only organization owners and admins may grant consent. This records permission but does not itself publish data or admit consortium members.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sharingScope, purpose, expiresAt]
+              properties:
+                sharingScope: { type: string, enum: [consortium, public] }
+                purpose: { type: string, minLength: 20, maxLength: 1000 }
+                expiresAt: { type: string, format: date-time }
+                audienceOrganizationIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        '201': { description: Explicit sharing consent recorded in an append-only event ledger. }
+        '200': { description: Idempotent replay of the original consent grant. }
+        '400': { description: Invalid request or idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may grant sharing consent. }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+        '409': { description: Need is not in a shareable submitted state or idempotency key was reused. }
+        '422': { description: Invalid sharing consent payload. }
+  /api/needs/{needId}/sharing-consents/{scope}/revoke:
+    post:
+      tags: [Needs]
+      operationId: revokeNeedSharingConsent
+      summary: Revoke a previously granted sharing consent
+      description: Revocation is append-only, idempotent, and takes precedence over earlier grants for that scope.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: scope, in: path, required: true, schema: { type: string, enum: [consortium, public] } }
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Consent revoked or idempotent replay returned. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may revoke sharing consent. }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+        '409': { description: No active grant exists for the selected scope or idempotency key was reused. }
+  /api/needs/{needId}/consortium-invitations:
+    get:
+      tags: [Needs]
+      operationId: listNeedConsortiumInvitations
+      summary: List invitations sent for a tenant-owned need
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Current invitation state and consent validity for each invited partner. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may inspect invitations. }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+    post:
+      tags: [Needs]
+      operationId: inviteNeedConsortiumPartner
+      summary: Invite a named organization under an active consortium consent
+      description: Requires an active consortium consent that explicitly includes the recipient organization. Invitations expire no later than the consent and within 30 days.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consentEventId, recipientOrganizationId]
+              properties:
+                consentEventId: { type: string, format: uuid }
+                recipientOrganizationId: { type: string, format: uuid }
+      responses:
+        '201': { description: Invitation created. }
+        '200': { description: Idempotent replay of the invitation. }
+        '400': { description: Invalid request or idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may invite partners. }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+        '409': { description: 'Consent is inactive, recipient is not in its audience, or an active invitation already exists.' }
+        '422': { description: Invalid invitation payload. }
+  /api/consortium-invitations:
+    get:
+      tags: [Needs]
+      operationId: listIncomingNeedConsortiumInvitations
+      summary: List consortium invitations addressed to the authenticated organization
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        '200': { description: Incoming invitation state and current consent validity. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Only an organization owner or admin may inspect invitations. }
+  /api/consortium-invitations/{invitationId}/{decision}:
+    post:
+      tags: [Needs]
+      operationId: respondToNeedConsortiumInvitation
+      summary: Accept or decline a consortium invitation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: decision, in: path, required: true, schema: { type: string, enum: [accept, decline] } }
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Invitation response recorded or replayed. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Only a recipient organization owner or admin may respond. }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+        '409': { description: 'Invitation expired, already resolved, or source consent is no longer active.' }
+  /api/needs/{needId}/consortium-invitations/{invitationId}/revoke:
+    post:
+      tags: [Needs]
+      operationId: revokeNeedConsortiumInvitation
+      summary: Revoke a specific consortium invitation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: needId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Invitation revoked or idempotent replay returned. }
+        '400': { description: Invalid idempotency key. }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { description: Only the source organization owner or admin may revoke an invitation. }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
+        '409': { description: Invitation is already resolved or idempotency key was reused. }
