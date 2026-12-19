@@ -193,7 +193,6 @@ if (await handleFunderEngagements({ req, res, url, requestId, postgresStore, pri
         if (await handleNeedSubmission({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson, validateNeedSubmission, assessNeedReadiness })) return;
         if (await handleComplianceWorkflow({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson, assessGrantCompliance })) return;
         if (await handleProjectRoutes({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson, validateProject, listCatalogue, scoreOpportunity })) return;
-        if (await handleComplianceWorkflow({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson, assessGrantCompliance })) return;
 if (url.pathname === "/api/audit/verify" && req.method === "GET") {
           const result = await postgresStore.verifyAuditChain(principal.subject, organizationId, {
             maxEvents: queryInteger(url.searchParams.get("maxEvents"), 10_000, 1, 10_000)
