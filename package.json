@@ -18,7 +18,9 @@
     "openapi:validate": "node scripts/validate-openapi.js",
     "iati:source": "node src/iati-scheduler.js add-source",
     "iati:sync": "node src/iati-scheduler.js run-once",
-    "iati:scheduler": "node src/iati-scheduler.js serve"
+    "iati:scheduler": "node src/iati-scheduler.js serve",
+    "capacity-reservations:expire": "node src/capacity-reservation-expiry-worker.js run-once",
+    "capacity-reservations:expiry-worker": "node src/capacity-reservation-expiry-worker.js serve"
   },
   "engines": {
     "node": ">=20"
