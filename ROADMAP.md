@@ -117,4 +117,7 @@ Do not market a roadmap item as shipped until code, automated tests, operational
 - [x] Add tenant-private, append-only capacity declarations with bounded windows, explicit network-sharing intent, idempotency, and withdrawal history.
 - [ ] Expose capacity to other organizations only through a separately consented, verified, privacy-reviewed discovery projection.
 - [ ] Add conflict-aware partner recommendations and explicit capacity reservation/consumption after bilateral engagement acceptance.
-- [ ] Add explicit engagement acceptance, reservations, and capacity consumption; never infer them from profile metadata.
+- [x] Add a separate tenant-isolated append-only capacity reservation ledger with idempotent requests, provider approval, requester confirmation, decline, release, expiry and consumption events.
+- [x] Serialize overlapping reservations per declaration and reject aggregate active/committed quantities above the declared capacity.
+- [x] Restrict cross-tenant reservation requests to verified, discoverable, explicitly shared capacity declarations.
+- [ ] Validate the reservation migration and concurrent overbooking behavior on staging PostgreSQL; add an operational expiry worker and end-to-end bilateral workflow UI.
