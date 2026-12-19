@@ -10,7 +10,14 @@ test("compliance repository attaches assessment, task, evidence, and operations 
     canonicalJson(value) { return JSON.stringify(value); }
   });
   for (const method of [
-    "createComplianceAssessment",\n    "listComplianceAssessments",\n    "getComplianceAssessment",\n    "updateComplianceTask",\n    "linkComplianceTaskEvidence",\n    "listComplianceTaskEvidence",\n    "reviewComplianceTaskEvidence",\n    "getComplianceOperationsSummary"
+    "createComplianceAssessment",
+    "listComplianceAssessments",
+    "getComplianceAssessment",
+    "updateComplianceTask",
+    "linkComplianceTaskEvidence",
+    "listComplianceTaskEvidence",
+    "reviewComplianceTaskEvidence",
+    "getComplianceOperationsSummary"
   ]) {
     assert.equal(typeof FakeStore.prototype[method], "function", method);
   }
