@@ -691,14 +691,14 @@ bindWorkflowForm("executionMilestoneForm", async (form, status) => {
     throw new Error("Provide 1–30 acceptance criteria, each a meaningful text value.");
   }
   const targetDate = String(form.get("targetDate") || "");
-  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/milestones`, {
+  const created = await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/milestones`, {
     method: "POST",
     body: { title: String(form.get("title") || "").trim(), description: String(form.get("description") || "").trim(),
       responsibleOrganizationId: String(form.get("responsibleOrganizationId") || "").trim(),
       targetDate: targetDate || null, acceptanceCriteria },
     idempotency: true
   });
-  status.textContent = "Milestone created in the approved coalition execution workspace.";
+  status.textContent = `Milestone created: ${created.data?.id || created.id || "recorded"}.`;
   document.querySelector("#executionMilestoneForm").reset();
   await refreshExecutionWorkspaces();
 });
@@ -718,7 +718,7 @@ bindWorkflowForm("executionEvidenceForm", async (form, status) => {
   if (!/^[a-f0-9]{64}$/.test(contentSha256)) throw new Error("Provide a valid SHA-256 digest.");
   const metricSnapshot = parseJsonObject(form.get("metricSnapshot"), "Metric snapshot");
   const milestoneId = String(form.get("milestoneId") || "").trim();
-  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evidence`, {
+  const submitted = await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evidence`, {
     method: "POST", body: { milestoneId: milestoneId || null,
       evidenceType: String(form.get("evidenceType") || "").trim(),
       title: String(form.get("title") || "").trim(),
@@ -726,7 +726,7 @@ bindWorkflowForm("executionEvidenceForm", async (form, status) => {
       sourceUrl: String(form.get("sourceUrl") || "").trim(), contentSha256, metricSnapshot },
     idempotency: true
   });
-  status.textContent = "Evidence reference and digest submitted. The underlying file remains external and requires separate secure storage and review.";
+  status.textContent = `Evidence reference submitted: ${submitted.data?.id || submitted.id || "recorded"}. The underlying file remains external and requires separate secure storage and review.`;
   await refreshExecutionWorkspaces();
 });
 bindWorkflowForm("executionOutcomeForm", async (form, status) => {
@@ -740,7 +740,7 @@ bindWorkflowForm("executionOutcomeForm", async (form, status) => {
     if (!Number.isFinite(parsed)) throw new Error(`${name} must be numeric.`);
     return parsed;
   };
-  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/outcomes`, {
+  const reported = await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/outcomes`, {
     method: "POST", body: { evidenceId: String(form.get("evidenceId") || "").trim(),
       metricCode: String(form.get("metricCode") || "").trim(),
       metricName: String(form.get("metricName") || "").trim(), value,
@@ -751,7 +751,7 @@ bindWorkflowForm("executionOutcomeForm", async (form, status) => {
       measurementPeriodEnd: String(form.get("measurementPeriodEnd") || "") },
     idempotency: true
   });
-  status.textContent = "Outcome observation reported and linked to evidence. It is not an independent verification.";
+  status.textContent = `Outcome observation reported: ${reported.data?.id || reported.id || "recorded"}. It is not an independent verification.`;
   await refreshExecutionWorkspaces();
 });
 bindWorkflowForm("executionEvidenceReviewForm", async (form, status) => {
@@ -766,12 +766,13 @@ bindWorkflowForm("executionEvidenceReviewForm", async (form, status) => {
 bindWorkflowForm("executionEvaluatorAuthorizationForm", async (form, status) => {
   const workspaceId = String(form.get("workspaceId") || "").trim();
   const conflictDisclosure = parseJsonObject(form.get("conflictDisclosure"), "Conflict disclosure");
-  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evaluator-authorizations`, {
+  const authorization = await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/evaluator-authorizations`, {
     method: "POST", body: { evaluatorOrganizationId: String(form.get("evaluatorOrganizationId") || "").trim(),
       action: String(form.get("action")), independenceDeclaration: String(form.get("independenceDeclaration") || "").trim(),
       conflictDisclosure }, idempotency: true
   });
-  status.textContent = "Evaluator authorization event recorded. Independence and conflict controls remain enforced by the server.";
+  const appointmentDigest = authorization.data?.appointment_snapshot_sha256 || authorization.data?.appointmentSnapshotSha256 || "";
+  status.textContent = `Evaluator authorization event recorded. Appointment snapshot SHA-256: ${appointmentDigest || "returned by the API"}. Use this exact digest for independent verification.`;
   await refreshExecutionWorkspaces();
 });
 bindWorkflowForm("executionIndependentVerificationForm", async (form, status) => {
@@ -781,12 +782,12 @@ bindWorkflowForm("executionIndependentVerificationForm", async (form, status) =>
   if (!/^[a-f0-9]{64}$/.test(evidenceSha256) || !/^[a-f0-9]{64}$/.test(appointmentSnapshotSha256)) {
     throw new Error("Both evidence and evaluator appointment snapshot digests must be valid SHA-256 values.");
   }
-  await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/independent-verifications`, {
+  const verification = await exchangeRequest(`/api/coalition-execution-workspaces/${encodeURIComponent(workspaceId)}/independent-verifications`, {
     method: "POST", body: { outcomeId: String(form.get("outcomeId") || "").trim(),
       evidenceId: String(form.get("evidenceId") || "").trim(),
       decision: String(form.get("decision")), evidenceSha256, appointmentSnapshotSha256 },
     idempotency: true
   });
-  status.textContent = "Independent verification decision recorded against the authorized evaluator snapshot and evidence digest.";
+  status.textContent = `Independent verification recorded: ${verification.data?.id || verification.id || "recorded"}.`;
   await refreshExecutionWorkspaces();
 });
