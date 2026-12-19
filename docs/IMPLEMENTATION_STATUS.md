@@ -82,3 +82,8 @@ The OECD's October 2026 work on data spaces also reinforces federated governance
 ## Coalition execution workspace interface
 
 The authenticated workspace exposes the existing coalition execution API lifecycle: approved workspace listing, milestone creation and state transitions, evidence reference submission with SHA-256 metadata, outcome observations linked to evidence, evidence review decisions, evaluator authorization/revocation and independent verification decisions. The interface does not claim to provide secure document storage or upload; the referenced evidence remains external until the separate object-storage and malware-scanning release gate is delivered. No outcome is labelled verified unless an authorized independent evaluator records the evidence-bound verification decision.
+
+
+## HTTP server decomposition (2026-12-19)
+
+The HTTP entrypoint now delegates tenant route matching, API error mapping, and static asset serving to focused modules under `src/api/`. The route matcher is only an allowlist predicate and does not replace authentication, tenant membership checks, or PostgreSQL RLS. Static serving retains realpath containment checks, traversal/symlink rejection, security headers, and HEAD semantics. Duplicate compliance route dispatch was removed. The server entrypoint is 17,441 characters at this revision, below the 40,000-character per-file ceiling used for this decomposition. New tests are included in the standard `node --test` suite. CI and CodeQL evidence is required on the final PR head before merge.
