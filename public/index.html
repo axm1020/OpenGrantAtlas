@@ -98,6 +98,54 @@
           <button type="submit">Confirm acceptance →</button><p id="invitationConfirmStatus" class="workspace-status" role="status"></p>
         </form>
       </details>
+      <details class="need-create">
+        <summary>Candidate governance and scope negotiation</summary>
+        <div class="governance-grid">
+          <form id="candidateApprovalForm" class="need-form">
+            <h4>Record an originator decision</h4>
+            <label>Candidate UUID <input name="candidateId" required></label>
+            <label>Candidate owner organization UUID <input name="candidateOwnerOrganizationId" required></label>
+            <div class="need-form-grid">
+              <label>Revision version <input name="version" type="number" min="1" step="1" required></label>
+              <label>Decision <select name="action"><option value="approved">Approve exact revision</option><option value="revoked">Revoke approval</option></select></label>
+            </div>
+            <label>Immutable snapshot SHA-256 <input name="snapshotSha256" minlength="64" maxlength="64" pattern="[a-fA-F0-9]{64}" required></label>
+            <p class="workspace-hint">Approval is bound to the exact candidate owner, revision version and immutable snapshot hash. A changed revision requires a new decision.</p>
+            <button type="submit">Record governance decision →</button><p id="candidateApprovalStatus" class="workspace-status" role="status"></p>
+          </form>
+          <form id="scopeProposalForm" class="need-form">
+            <h4>Submit a scope proposal</h4>
+            <label>Partner invitation UUID <input name="invitationId" required></label>
+            <label>Scope snapshot (JSON object) <textarea name="scopeSnapshot" rows="5" required placeholder='{"workPackages":[],"deliverables":[],"milestones":[]}'> </textarea></label>
+            <label>Rationale <textarea name="rationale" minlength="20" maxlength="2000" rows="3" required></textarea></label>
+            <label>Proposal expires at <input name="expiresAt" type="datetime-local" required></label>
+            <button type="submit">Submit scope proposal →</button><p id="scopeProposalStatus" class="workspace-status" role="status"></p>
+          </form>
+          <form id="scopeTransitionForm" class="need-form">
+            <h4>Respond to a scope proposal</h4>
+            <label>Scope proposal UUID <input name="proposalId" required></label>
+            <label>Response <select name="action"><option value="accept">Accept</option><option value="counter">Counter-propose</option><option value="decline">Decline</option><option value="withdraw">Withdraw</option></select></label>
+            <label>Reason / counter-proposal context <textarea name="reason" minlength="3" maxlength="1000" rows="3"></textarea></label>
+            <label>Conflict status (required for acceptance) <select name="conflictStatus"><option value="no_known_conflict">No known conflict</option><option value="mitigated">Mitigated</option></select></label>
+            <label>Mitigation plan (required when mitigated) <textarea name="mitigationPlan" minlength="20" maxlength="2000" rows="2"></textarea></label>
+            <button type="submit">Record proposal response →</button><p id="scopeTransitionStatus" class="workspace-status" role="status"></p>
+          </form>
+          <form id="scopeAgreementForm" class="need-form">
+            <h4>Create and approve the bilateral scope agreement</h4>
+            <label>Partner invitation UUID <input name="invitationId" required></label>
+            <label>Accepted scope proposal UUID <input name="proposalId" required></label>
+            <button type="submit">Create agreement from accepted proposal →</button><p id="scopeAgreementStatus" class="workspace-status" role="status"></p>
+          </form>
+          <form id="scopeAgreementTransitionForm" class="need-form">
+            <h4>Record a party approval or revoke</h4>
+            <label>Scope agreement UUID <input name="agreementId" required></label>
+            <label>Action <select name="action"><option value="approve-originator">Originator approval</option><option value="approve-partner">Partner approval</option><option value="revoke">Revoke agreement</option></select></label>
+            <label>Reason (optional) <input name="reason" maxlength="1000"></label>
+            <button type="submit">Record agreement event →</button><p id="scopeAgreementTransitionStatus" class="workspace-status" role="status"></p>
+          </form>
+        </div>
+        <p class="workspace-hint">Every action uses the authenticated tenant API and a fresh idempotency key. The database remains authoritative for party permissions, expiry, stale revisions, conflict controls and lifecycle preconditions.</p>
+      </details>
     </div>
   </div>
 </section>
