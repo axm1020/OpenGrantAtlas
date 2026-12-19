@@ -2459,7 +2459,7 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
     windowStart: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
     windowEnd: new Date(now + 40 * 24 * 60 * 60 * 1000).toISOString(),
     shareWithNetwork: true
-  }, "123e4567-e89b-42d3-a456-426614174150", "req-reservation-capacity-declare");
+  }, "123e4567-e89b-42d3-a456-426614174150", "123e4567-e89b-42d3-a456-426614174160");
 
   const requestInput = {
     declarationId: declaration.declaration_id,
@@ -2472,12 +2472,12 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
   };
   const requestKey = "123e4567-e89b-42d3-a456-426614174151";
   const requested = await store.createPartnerCapacityReservation(
-    "user-two-admin", orgTwo, requestInput, requestKey, "req-reservation-create"
+    "user-two-admin", orgTwo, requestInput, requestKey, "123e4567-e89b-42d3-a456-426614174161"
   );
   assert.equal(requested.latest_action, "requested");
   assert.equal(requested.provider_organization_id, orgThree);
   const replay = await store.createPartnerCapacityReservation(
-    "user-two-admin", orgTwo, requestInput, requestKey, "req-reservation-replay"
+    "user-two-admin", orgTwo, requestInput, requestKey, "123e4567-e89b-42d3-a456-426614174162"
   );
   assert.equal(replay.id, requested.id);
   assert.equal(replay.replayed, true);
@@ -2491,21 +2491,21 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
 
   const approved = await store.transitionPartnerCapacityReservation(
     "user-three", orgThree, requested.id, "provider_approved", null,
-    "123e4567-e89b-42d3-a456-426614174153", "req-reservation-provider-approve"
+    "123e4567-e89b-42d3-a456-426614174153", "123e4567-e89b-42d3-a456-426614174163"
   );
   assert.equal(approved.latest_action, "provider_approved");
   const confirmed = await store.transitionPartnerCapacityReservation(
     "user-two-admin", orgTwo, requested.id, "requester_confirmed", null,
-    "123e4567-e89b-42d3-a456-426614174154", "req-reservation-requester-confirm"
+    "123e4567-e89b-42d3-a456-426614174154", "123e4567-e89b-42d3-a456-426614174164"
   );
   assert.equal(confirmed.latest_action, "requester_confirmed");
 
   const competingInput = { ...requestInput, quantity: 3 };
   const concurrent = await Promise.allSettled([
     store.createPartnerCapacityReservation("user-two-admin", orgTwo, competingInput,
-      "123e4567-e89b-42d3-a456-426614174155", "req-reservation-concurrent-a"),
+      "123e4567-e89b-42d3-a456-426614174155", "123e4567-e89b-42d3-a456-426614174165"),
     store.createPartnerCapacityReservation("user-two-admin", orgTwo, competingInput,
-      "123e4567-e89b-42d3-a456-426614174156", "req-reservation-concurrent-b")
+      "123e4567-e89b-42d3-a456-426614174156", "123e4567-e89b-42d3-a456-426614174166")
   ]);
   assert.equal(concurrent.filter(result => result.status === "fulfilled").length, 1);
   assert.equal(concurrent.filter(result => result.status === "rejected"
@@ -2513,12 +2513,12 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
 
   const withdrawn = await store.withdrawPartnerCapacity("user-three", orgThree, declaration.declaration_id,
     "The provider is withdrawing uncommitted capacity while honoring the confirmed reservation.",
-    "123e4567-e89b-42d3-a456-426614174158", "req-reservation-provider-withdraw");
+    "123e4567-e89b-42d3-a456-426614174158", "123e4567-e89b-42d3-a456-426614174167");
   assert.equal(withdrawn.action, "withdrawn");
 
   const consumed = await store.transitionPartnerCapacityReservation(
     "user-three", orgThree, requested.id, "consumed", null,
-    "123e4567-e89b-42d3-a456-426614174157", "req-reservation-consume"
+    "123e4567-e89b-42d3-a456-426614174157", "123e4567-e89b-42d3-a456-426614174168"
   );
   assert.equal(consumed.latest_action, "consumed");
   const providerList = await store.listPartnerCapacityReservations("user-three", orgThree);
