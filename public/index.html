@@ -258,7 +258,7 @@
           <button>Report outcome →</button><p id="executionOutcomeStatus" class="workspace-status" role="status"></p>
         </form>
         <form id="executionEvidenceReviewForm" class="need-form">
-          <h4>Review evidence</h4><label>Evidence UUID <input name="evidenceId" required></label>
+          <h4>Review evidence</h4><p class="workspace-hint">This records a coalition evidence acceptance decision. It does not independently verify reported impact.</p><label>Evidence UUID <input name="evidenceId" required></label>
           <label>Decision <select name="decision"><option value="accepted">Accept</option><option value="rejected">Reject</option></select></label>
           <label>Reason <textarea name="reason" minlength="10" maxlength="2000" required></textarea></label>
           <button>Record evidence review →</button><p id="executionEvidenceReviewStatus" class="workspace-status" role="status"></p>
@@ -272,7 +272,7 @@
           <button>Record evaluator authorization →</button><p id="executionEvaluatorAuthorizationStatus" class="workspace-status" role="status"></p>
         </form>
         <form id="executionIndependentVerificationForm" class="need-form">
-          <h4>Independent outcome verification</h4>
+          <h4>Independent outcome verification</h4><p class="workspace-hint">Connect using the authorized evaluator organization, not either delivery party. The server verifies the active appointment and exact evidence and appointment snapshot digests.</p>
           <div class="need-form-grid"><label>Workspace UUID <input name="workspaceId" required></label><label>Outcome UUID <input name="outcomeId" required></label><label>Evidence UUID <input name="evidenceId" required></label><label>Decision <select name="decision"><option value="verified">Verified</option><option value="not_verified">Not verified</option><option value="inconclusive">Inconclusive</option></select></label></div>
           <label>Evidence SHA-256 <input name="evidenceSha256" minlength="64" maxlength="64" pattern="[a-fA-F0-9]{64}" required></label>
           <label>Appointment snapshot SHA-256 <input name="appointmentSnapshotSha256" minlength="64" maxlength="64" pattern="[a-fA-F0-9]{64}" required></label>
