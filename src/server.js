@@ -7,6 +7,7 @@ import { handleComplianceAssessment } from "./api/domains/compliance/handlers.js
 import { handleNeedEvidenceReview } from "./api/domains/needs/handlers.js";
 import { handlePartnerProfileReview } from "./api/domains/partners/handlers.js";
 import { handlePartnerCapacity } from "./api/domains/partners/capacity-handlers.js";
+import { handlePartnerCapacityReservations } from "./api/domains/partners/capacity-reservation-handlers.js";
 import { handlePartnerProfile } from "./api/domains/partners/profile-handlers.js";
 import { handlePartnerNetworkAndConflicts } from "./api/domains/partners/network-handlers.js";
 import { handleSharedNetworkReads } from "./api/domains/needs/network-read-handlers.js";
@@ -166,6 +167,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof organizationId !== "string") return send(res, 400, { error: "organization_context_required", requestId });
 
         if (await handlePartnerCapacity({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
+        if (await handlePartnerCapacityReservations({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
         if (url.pathname === "/api/partner-profile/verification-history" && req.method === "GET") {
           const data = await postgresStore.listPartnerProfileVerificationHistory(principal.subject, organizationId, {
             limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
@@ -249,6 +251,10 @@ return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET,
     if (error.code === "PARTNER_CAPACITY_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "PARTNER_CAPACITY_DECLARATION_NOT_FOUND") return send(res, 404, { error: "partner_capacity_declaration_not_found", requestId });
     if (error.code === "PARTNER_CAPACITY_ALREADY_WITHDRAWN") return send(res, 409, { error: "partner_capacity_already_withdrawn", requestId });
+    if (error.code === "PARTNER_CAPACITY_RESERVATION_DECLARATION_NOT_FOUND" || error.code === "PARTNER_CAPACITY_RESERVATION_NOT_FOUND") return send(res, 404, { error: "partner_capacity_reservation_resource_not_found", requestId });
+    if (error.code === "PARTNER_CAPACITY_RESERVATION_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
+    if (error.code === "23P01" && error.message?.includes("partner_capacity_insufficient_available_quantity")) return send(res, 409, { error: "partner_capacity_insufficient_available_quantity", requestId });
+    if (error.code === "55000" && /partner_capacity_reservation_/.test(error.message ?? "")) return send(res, 409, { error: "partner_capacity_reservation_state_conflict", requestId });
     if (error.code === "PARTNER_CONFLICT_IDEMPOTENCY_KEY_REUSED") return send(res, 409, { error: "idempotency_key_reused", requestId });
     if (error.code === "NEED_NOT_FOUND") return send(res, 404, { error: "need_not_found", requestId });
     if (error.code === "NEED_CONSORTIUM_CONSENT_NOT_ACTIVE") return send(res, 409, { error: "consortium_consent_not_active", requestId });
