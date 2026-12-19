@@ -2483,7 +2483,8 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
   assert.equal(replay.replayed, true);
 
   await assert.rejects(
-    () => store.createPartnerCapacityReservation("user-three", orgThree, requestInput,
+    () => store.createPartnerCapacityReservation("user-three", orgThree,
+      { ...requestInput, declarationId: "123e4567-e89b-42d3-a456-426614174199" },
       "123e4567-e89b-42d3-a456-426614174152"),
     error => error.code === "PARTNER_CAPACITY_RESERVATION_DECLARATION_NOT_FOUND"
   );
