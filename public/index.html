@@ -237,7 +237,7 @@
         <form id="executionEvidenceForm" class="need-form">
           <h4>Submit evidence reference</h4><label>Workspace UUID <input name="workspaceId" required></label>
           <label>Milestone UUID (optional) <input name="milestoneId"></label>
-          <div class="need-form-grid"><label>Evidence type <input name="evidenceType" required maxlength="80"></label><label>Title <input name="title" required maxlength="240"></label></div>
+          <div class="need-form-grid"><label>Evidence type <select name="evidenceType" required><option value="deliverable">Deliverable</option><option value="verification">Verification</option><option value="financial_report">Financial report</option><option value="beneficiary_feedback">Beneficiary feedback</option><option value="outcome_measure">Outcome measure</option><option value="other">Other</option></select></label><label>Title <input name="title" required maxlength="240"></label></div>
           <label>Description <textarea name="description" required maxlength="3000"></textarea></label>
           <label>HTTPS source URL <input name="sourceUrl" type="url" pattern="https://.*" required></label>
           <label>Content SHA-256 <input name="contentSha256" minlength="64" maxlength="64" pattern="[a-fA-F0-9]{64}" required></label>
@@ -254,7 +254,7 @@
             <label>Baseline (optional) <input name="baselineValue" type="number" step="any"></label><label>Target (optional) <input name="targetValue" type="number" step="any"></label>
             <label>Period start <input name="measurementPeriodStart" type="date" required></label><label>Period end <input name="measurementPeriodEnd" type="date" required></label>
           </div>
-          <label>Measurement method <textarea name="measurementMethod" minlength="5" maxlength="2000" required></textarea></label>
+          <label>Measurement method <textarea name="measurementMethod" minlength="20" maxlength="2000" required></textarea></label>
           <button>Report outcome →</button><p id="executionOutcomeStatus" class="workspace-status" role="status"></p>
         </form>
         <form id="executionEvidenceReviewForm" class="need-form">
