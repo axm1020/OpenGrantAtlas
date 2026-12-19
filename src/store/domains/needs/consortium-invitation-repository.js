@@ -99,7 +99,6 @@ export function attachNeedConsortiumInvitationRepository(PostgresStore, { assert
         });
       }
 
-
       async respondToNeedConsortiumInvitation(principalId, recipientOrganizationId, invitationId, action, idempotencyKey, requestId = null) {
         assertUuid(invitationId, "invitation");
         assertUuid(idempotencyKey, "idempotency key");
@@ -192,7 +191,6 @@ export function attachNeedConsortiumInvitationRepository(PostgresStore, { assert
         });
       }
 
-
       async revokeNeedConsortiumInvitation(principalId, sourceOrganizationId, needId, invitationId, idempotencyKey, requestId = null) {
         assertUuid(needId, "need");
         assertUuid(invitationId, "invitation");
@@ -258,7 +256,6 @@ export function attachNeedConsortiumInvitationRepository(PostgresStore, { assert
         });
       }
 
-
       async listNeedConsortiumInvitations(principalId, sourceOrganizationId, needId, { limit = 50, offset = 0 } = {}) {
         assertUuid(needId, "need");
         const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
@@ -291,7 +288,6 @@ export function attachNeedConsortiumInvitationRepository(PostgresStore, { assert
         });
       }
 
-
       async listIncomingNeedConsortiumInvitations(principalId, recipientOrganizationId, { limit = 50, offset = 0 } = {}) {
         const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
         const safeOffset = Number.isSafeInteger(offset) ? Math.min(1_000_000, Math.max(0, offset)) : 0;
@@ -311,14 +307,6 @@ export function attachNeedConsortiumInvitationRepository(PostgresStore, { assert
           return result.rows;
         });
       }
-  }
-  for (const name of Object.getOwnPropertyNames(NeedRepository.prototype)) {
-    if (name === "constructor") continue;
-    Object.defineProperty(
-      PostgresStore.prototype,
-      name,
-      Object.getOwnPropertyDescriptor(NeedRepository.prototype, name)
-    );
   }
   for (const name of Object.getOwnPropertyNames(ConsortiumInvitationRepository.prototype)) {
     if (name === "constructor") continue;
