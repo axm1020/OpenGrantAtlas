@@ -159,9 +159,6 @@ const server = http.createServer(async (req, res) => {
       if (await handleComplianceAssessment({ req, res, url, requestId, readJson, assessGrantCompliance })) return;
       if (await handleNeedEvidenceReview({ req, res, url, requestId, sourceReviewPool, verifyAccessToken, sourceReviewerSubjects, authenticateBearer, isSourceReviewer, queryInteger, readJson, listNeedEvidenceReviewQueue, decideNeedEvidence })) return;
       if (await handleMatchingRequest({ req, res, url, requestId, readJson, validateProject, listCatalogue, scoreOpportunity })) return;
-      if (req.method === "POST" && url.pathname === "/api/opportunities") {
-        return send(res, 403, { error: "maintainer_authentication_required", requestId });
-      }
       if (isTenantApiRoute(url.pathname)) {
         if (!postgresStore) return send(res, 503, { error: "tenant_storage_not_configured", requestId });
         const principal = await authenticateBearer(req.headers.authorization, verifyAccessToken);

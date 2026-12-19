@@ -56,3 +56,15 @@ test("catalogue API handler leaves opportunity signal routes to their dedicated 
   assert.equal(await handleCatalogueRead(context), false);
   assert.equal(context.res.statusCode, null);
 });
+
+test("catalogue API handler keeps opportunity creation maintainer-protected", async () => {
+  const context = base({
+    req: { method: "POST" },
+    url: new URL("http://localhost/api/opportunities")
+  });
+  assert.equal(await handleCatalogueRead(context), true);
+  assert.equal(context.res.statusCode, 403);
+  assert.deepEqual(context.res.body, {
+    error: "maintainer_authentication_required", requestId: "request-1"
+  });
+});
