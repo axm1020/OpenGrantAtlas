@@ -5,7 +5,11 @@ import { readFile } from "node:fs/promises";
 const migration = await readFile(new URL("../db/migrations/035_partner_capacity_reservation_ledger.sql", import.meta.url), "utf8");
 const repository = await readFile(new URL("../src/store/domains/partners/capacity-reservation-repository.js", import.meta.url), "utf8");
 const server = await readFile(new URL("../src/server.js", import.meta.url), "utf8");
-const openapi = await readFile(new URL("../openapi.yaml", import.meta.url), "utf8");
+const openapiRoot = await readFile(new URL("../openapi.yaml", import.meta.url), "utf8");
+const openapiPaths = await Promise.all(Array.from({ length: 5 }, (_, index) =>
+  readFile(new URL(`../openapi/paths/part-${String(index + 1).padStart(2, "0")}.yaml`, import.meta.url), "utf8")
+));
+const openapi = openapiRoot + "\n" + openapiPaths.join("\n");
 const runtimeRole = await readFile(new URL("../db/bootstrap/runtime-role.sql", import.meta.url), "utf8");
 
 test("capacity reservation schema is tenant isolated and append-only", () => {
