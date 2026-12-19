@@ -20,7 +20,9 @@ test("governance actions use the existing tenant APIs and idempotency protection
     "/scope-agreement", "/scope-agreements/"
   ]) assert.ok(app.includes(route), "missing route " + route);
   assert.equal((app.match(/idempotency: true/g) || []).length >= 5, true);
-  assert.match(app, /snapshotSha256/);\n  assert.match(app, /sourceNeedIds/);\n  assert.match(app, /expectedVersion/);
+  assert.match(app, /snapshotSha256/);
+  assert.match(app, /sourceNeedIds/);
+  assert.match(app, /expectedVersion/);
   assert.match(app, /candidateOwnerOrganizationId/);
   assert.match(app, /conflictStatus/);
 });
