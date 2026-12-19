@@ -168,3 +168,14 @@ Readiness is computed from both unanimous active originator approvals and live s
 - `POST /api/partner-invitations/{invitationId}/confirm` records the candidate owner's second-side confirmation. `/withdraw` records an append-only withdrawal before confirmation.
 - Invitations bind immutable scope, due diligence, candidate revision hash, and partner profile timestamp. Acceptance revalidates candidate approval, source evidence/consent, and partner verification to reject stale invitations.
 - No email or external contact is sent; the invitation appears in the recipient organization's authenticated inbox. Scope negotiation and counter-proposals remain separate work.
+
+
+## HTTP server boundaries
+
+The HTTP entrypoint composes the application runtime and delegates three cross-cutting boundaries to focused modules:
+
+- `src/api/tenant-route-matcher.js` owns the pure allowlist predicate for organization-scoped API paths. It does not authenticate callers or authorize organization membership; those checks remain in the server request pipeline and tenant-aware handlers.
+- `src/api/error-response.js` maps known domain and database error codes to stable HTTP responses. It does not perform domain operations.
+- `src/api/static-assets.js` serves files only from the resolved public root, rejects traversal and symlink escapes, preserves security headers, and supports GET/HEAD semantics.
+
+Focused tests cover the route allowlist, stable error mapping, static asset headers, traversal rejection, symlink isolation, and HEAD responses. These modules are composed by `src/server.js`; tenant authentication, organization context selection, PostgreSQL RLS, rate limiting, health/readiness checks, and graceful shutdown remain in the application entrypoint.
