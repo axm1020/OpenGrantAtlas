@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const [html, app] = await Promise.all([
+  readFile(new URL("../public/index.html", import.meta.url), "utf8"),
+  readFile(new URL("../public/app.js", import.meta.url), "utf8")
+]);
+
+test("exchange workspace exposes candidate approval and bilateral scope governance forms", () => {
+  for (const id of [
+    "candidateApprovalForm", "scopeProposalForm", "scopeTransitionForm",
+    "scopeAgreementForm", "scopeAgreementTransitionForm"
+  ]) assert.match(html, new RegExp('id="' + id + '"'));
+});
+
+test("governance actions use the existing tenant APIs and idempotency protection", () => {
+  for (const route of [
+    "/approvals", "/scope-proposals", "/partner-scope-proposals/",
+    "/scope-agreement", "/scope-agreements/"
+  ]) assert.ok(app.includes(route), "missing route " + route);
+  assert.equal((app.match(/idempotency: true/g) || []).length >= 5, true);
+  assert.match(app, /snapshotSha256/);
+  assert.match(app, /candidateOwnerOrganizationId/);
+  assert.match(app, /conflictStatus/);
+});
+
+test("scope proposal form enforces a future expiry and meaningful rationale", () => {
+  assert.match(app, /rationale.length < 20/);
+  assert.match(app, /expiresAt <= new Date()/);
+  assert.match(app, /mitigationPlan.length < 20/);
+});
