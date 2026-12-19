@@ -4,7 +4,7 @@ import { attachFunderLifecycle } from "../src/store/domains/funders/repository.j
 
 test("funder lifecycle repository attaches engagement, commitment, and disbursement methods", () => {
   class FakeStore {}
-  attachFunderLifecycle(FakeStore);
+  attachFunderLifecycle(FakeStore, { appendAuditEvent: async () => ({ id: "audit-event" }) });
   for (const method of [
     "createFunderEngagement", "listFunderEngagements", "transitionFunderEngagement", "getFunderEngagement",
     "createFundingCommitment", "listFundingCommitments", "transitionFundingCommitment", "getFundingCommitment",
