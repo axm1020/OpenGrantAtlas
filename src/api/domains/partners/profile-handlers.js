@@ -7,7 +7,17 @@ function validList(value, maxItems, maxLength) {
     && new Set(value.map(item => item.trim().toLowerCase())).size === value.length;
 }
 
-export async function handlePartnerProfile({ req, res, url, requestId, postgresStore, principal, organizationId, readJson }) {
+export async function handlePartnerProfile({ req, res, url, requestId, postgresStore, principal, organizationId, readJson, queryInteger }) {
+  if (url.pathname === "/api/partner-profile/verification-history") {
+    if (req.method !== "GET") return false;
+    const data = await postgresStore.listPartnerProfileVerificationHistory(principal.subject, organizationId, {
+      limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
+      offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
+    });
+    send(res, 200, { data, requestId });
+    return true;
+  }
+
   if (url.pathname !== "/api/partner-profile") return false;
 
   if (req.method === "GET") {
