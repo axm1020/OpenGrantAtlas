@@ -208,6 +208,7 @@ if (url.pathname === "/api/audit/verify" && req.method === "GET") {
         }
 return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
       }
+    }
 
     return await serveStaticAsset({ req, res, url, requestId, publicRoot, send });
   } catch (error) {
