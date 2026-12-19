@@ -173,7 +173,8 @@ const exchangeViews = Object.freeze({
   funders: { title: "Funder engagement ledger", path: "/api/funder-engagements?limit=50" },
   commitments: { title: "Funding commitment ledger", path: "/api/funding-commitments?limit=50" },
   insights: { title: "Privacy-preserving network insights", path: "/api/network/insights" },
-  capacity: { title: "Time-bounded partner capacity declarations", path: "/api/partner-capacity?limit=50" }
+  capacity: { title: "Time-bounded partner capacity declarations", path: "/api/partner-capacity?limit=50" },
+  reservations: { title: "Bilateral capacity reservation ledger", path: "/api/partner-capacity-reservations?limit=50" }
 });
 const exchangeConnectForm = document.querySelector("#exchangeConnect");
 const exchangeControls = document.querySelector("#exchangeControls");
@@ -601,6 +602,46 @@ bindWorkflowForm("candidateRevisionForm", async (form, status) => {
 });
 
 
+bindWorkflowForm("capacityReservationCreateForm", async (form, status) => {
+  const declarationId = String(form.get("declarationId") || "").trim();
+  const providerOrganizationId = String(form.get("providerOrganizationId") || "").trim();
+  const quantity = Number(form.get("quantity"));
+  const capacityUnit = String(form.get("capacityUnit") || "").trim();
+  const windowStart = new Date(String(form.get("windowStart") || ""));
+  const windowEnd = new Date(String(form.get("windowEnd") || ""));
+  const expiresAt = new Date(String(form.get("expiresAt") || ""));
+  const now = new Date();
+  if (!Number.isFinite(quantity) || quantity <= 0 || !capacityUnit
+    || !Number.isFinite(windowStart.getTime()) || windowStart <= now
+    || !Number.isFinite(windowEnd.getTime()) || windowEnd <= windowStart
+    || !Number.isFinite(expiresAt.getTime()) || expiresAt <= now
+    || expiresAt.getTime() > now.getTime() + 14 * 86400000) {
+    throw new Error("Enter a positive quantity, future reservation window and hold expiry within 14 days.");
+  }
+  await exchangeRequest("/api/partner-capacity-reservations", {
+    method: "POST",
+    body: { declarationId, providerOrganizationId, quantity, capacityUnit,
+      windowStart: windowStart.toISOString(), windowEnd: windowEnd.toISOString(),
+      expiresAt: expiresAt.toISOString() },
+    idempotency: true
+  });
+  status.textContent = "Reservation request recorded as a temporary hold. Provider approval and requester confirmation are still required.";
+  document.querySelector("#capacityReservationCreateForm").reset();
+  await loadExchangeResource("reservations");
+});
+bindWorkflowForm("capacityReservationTransitionForm", async (form, status) => {
+  const reservationId = String(form.get("reservationId") || "").trim();
+  const action = String(form.get("action") || "");
+  const reason = String(form.get("reason") || "").trim();
+  if (["decline", "release", "expire"].includes(action) && reason.length < 3) {
+    throw new Error("Provide a reason of at least 3 characters for this action.");
+  }
+  await exchangeRequest(`/api/partner-capacity-reservations/${encodeURIComponent(reservationId)}/${action}`, {
+    method: "POST", body: reason ? { reason } : {}, idempotency: true
+  });
+  status.textContent = "Reservation lifecycle event recorded. Party permissions and state transitions were checked by the server.";
+  await loadExchangeResource("reservations");
+});
 bindWorkflowForm("capacityWithdrawForm", async (form, status) => {
   const declarationId = String(form.get("declarationId") || "").trim();
   const reason = String(form.get("reason") || "").trim();
