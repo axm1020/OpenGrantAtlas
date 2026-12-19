@@ -106,3 +106,5 @@ src/
 - `src/store/domains/funders/repository.js` owns funder engagement, funding commitment, and installment disbursement persistence. It remains attached to the `PostgresStore` facade, with tenant transactions, financial state transitions, idempotency, and audit writes preserved; `src/funder-lifecycle-store.js` remains a compatibility re-export.
 
 - `src/store/domains/needs/repository.js` owns need submission, listing, and sharing-consent grant/revocation/read persistence. It is attached to the `PostgresStore` compatibility facade; tenant authorization, transaction boundaries, RLS context, evidence writes, idempotency, advisory locks, consent audience checks, and append-only audit writes are preserved.
+
+- `src/store/domains/needs/repository.js` also owns consortium invitation creation, recipient response, originator revocation, source-side listing, and recipient inbox listing. The `PostgresStore` compatibility facade retains all five methods; tenant authorization, consent freshness checks, advisory locking, idempotency replay protection, invitation expiry, and append-only audit events remain within their original transaction scopes.
