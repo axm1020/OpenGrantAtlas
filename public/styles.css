@@ -10,3 +10,5 @@
 @media(max-width:750px){.workspace-connect{grid-template-columns:1fr}.workspace-connect button{justify-self:start}.need-form-grid,.need-evidence-fields{grid-template-columns:1fr}.workspace-controls{padding:14px}.workspace-actions{gap:6px}.workspace-actions button{flex:1 1 42%}.workspace-result-head{align-items:flex-start}.workspace-data{max-height:340px}}
 
 @media(max-width:750px){header nav{max-width:68vw;overflow-x:auto;white-space:nowrap;scrollbar-width:none}header nav::-webkit-scrollbar{display:none}}
+
+.governance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:16px}.governance-grid .need-form{padding:18px;border:1px solid var(--line);border-radius:10px;background:#0d171c}.governance-grid h4{margin:0;color:var(--mint);font-size:13px}.governance-grid .need-form>button{white-space:normal}@media(max-width:750px){.governance-grid{grid-template-columns:1fr}}
