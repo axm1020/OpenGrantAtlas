@@ -42,6 +42,21 @@ CREATE TABLE partner_capacity_reservation_events (
 CREATE INDEX partner_capacity_reservation_events_latest_idx
   ON partner_capacity_reservation_events(reservation_id, created_at DESC, id DESC);
 
+CREATE FUNCTION require_partner_capacity_reservation_request_event() RETURNS trigger
+LANGUAGE plpgsql AS '
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM partner_capacity_reservation_events
+    WHERE reservation_id = NEW.id AND action = ''requested'') THEN
+    RAISE EXCEPTION ''partner_capacity_reservation_initial_event_required'' USING ERRCODE = ''23514'';
+  END IF;
+  RETURN NULL;
+END;
+';
+CREATE CONSTRAINT TRIGGER partner_capacity_reservation_initial_event_required
+  AFTER INSERT ON partner_capacity_reservations
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION require_partner_capacity_reservation_request_event();
+
 CREATE FUNCTION guard_partner_capacity_reservation_event() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS '
 DECLARE
