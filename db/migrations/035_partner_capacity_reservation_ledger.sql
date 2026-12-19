@@ -87,7 +87,8 @@ BEGIN
      WHERE r.declaration_id = reservation.declaration_id
        AND r.id <> reservation.id
        AND tstzrange(r.window_start,r.window_end,''[)'') && tstzrange(reservation.window_start,reservation.window_end,''[)'')
-       AND state.action IN (''requested'',''provider_approved'',''requester_confirmed'');
+       AND (state.action = ''requester_confirmed'' OR state.action = ''consumed''
+         OR (state.action IN (''requested'',''provider_approved'') AND r.expires_at > now()));
     IF active_quantity + reservation.quantity > declaration.capacity_quantity THEN
       RAISE EXCEPTION ''partner_capacity_insufficient_available_quantity'' USING ERRCODE = ''23P01'';
     END IF;
