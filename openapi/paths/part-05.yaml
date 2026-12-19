@@ -5,13 +5,13 @@
       summary: List funder interest and due-diligence exchanges visible to the organization
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Offset'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/Limit'
+        - $ref: '../../openapi.yaml#/components/parameters/Offset'
       responses:
         '200': { description: Tenant-scoped funder engagement ledger with latest lifecycle event. }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
     post:
       tags: [Funding Lifecycle]
       operationId: createFunderEngagement
@@ -19,7 +19,7 @@
       description: Interest is non-binding and does not create a funding commitment.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
         required: true
@@ -45,7 +45,7 @@
       summary: Record due diligence, indicative terms, withdrawal, or closure
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: engagementId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: action, in: path, required: true, schema: { type: string, enum: [withdraw-interest, request-due-diligence, submit-due-diligence, issue-indicative-terms, close] } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
@@ -68,7 +68,7 @@
       summary: List funding proposals, accepted commitments, and agreement confirmation state
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: engagementId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Tenant-scoped commitment ledger with two-party agreement confirmation counts. }
@@ -79,7 +79,7 @@
       description: A proposal is not a binding commitment until the recipient accepts it and both parties confirm the same executed agreement evidence.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
         required: true
@@ -107,7 +107,7 @@
       description: Agreement confirmation requires the same HTTPS document hash to be confirmed by both parties. Only then is the commitment treated as executed.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: commitmentId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: action, in: path, required: true, schema: { type: string, enum: [accept, confirm-agreement, cancel] } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
@@ -132,7 +132,7 @@
       summary: List scheduled and evidenced disbursement installments
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: commitmentId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Party-scoped installment ledger with latest payment event. }
@@ -143,7 +143,7 @@
       description: Scheduled installments are evidence records only; this API does not initiate a bank transfer or payment.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: commitmentId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -171,7 +171,7 @@
       description: Paid status requires a transfer reference and immutable HTTPS evidence hash. The system records evidence and never moves funds.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: disbursementId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: action, in: path, required: true, schema: { type: string, enum: [paid, reverse, cancel] } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
@@ -191,7 +191,7 @@
         '200': { description: Idempotent replay. }
         '409': { description: 'Invalid payment, reversal, or cancellation transition.' }
 
-        '503': { $ref: '#/components/responses/Unavailable' }
+        '503': { $ref: '../../openapi.yaml#/components/responses/Unavailable' }
 
   /api/coalition-execution-workspaces/{workspaceId}/evaluator-authorizations:
     post:
@@ -201,7 +201,7 @@
       description: Each execution party must authorize the same evaluator appointment snapshot. The evaluator cannot be either execution party; the appointment includes an independence declaration and conflict disclosure.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -229,7 +229,7 @@
       summary: List independent verification findings for a workspace
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Immutable independent verification records visible to the evaluator and both execution parties. }
@@ -240,7 +240,7 @@
       description: Requires a current matching appointment authorized by both execution parties, an evaluator outside the coalition, and accepted evidence bound to its exact SHA-256 hash. Verification is a review finding, not causal impact attribution.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
