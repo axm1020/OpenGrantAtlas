@@ -80,6 +80,7 @@ src/
 - `src/api/domains/reviews/decision-handlers.js` owns source-review and signal-review decision HTTP validation and dispatch. Existing decision services retain their transaction, idempotency, concurrency, and audit responsibilities.
 - Opportunity signal handler regression coverage includes storage-unavailable behavior, route fallthrough, response compatibility, and URL-encoded identifiers.
 - `src/postgres-store.js` imports canonical serialization and re-exports `verifyAuditEvents` from its historical path.
+- `src/store/domains/execution/repository.js` owns coalition execution workspace, milestone, evidence, outcome, evaluator-authorization, and independent-verification PostgreSQL methods. It receives the existing tenant, audit, canonicalization, and verification helpers through attachment; transaction boundaries and RLS context remain unchanged.
 - No SQL queries, transaction scopes, schemas, or API contracts have been changed in these extraction slices.
 
 ## Exit gates for every extraction
