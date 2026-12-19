@@ -77,7 +77,7 @@ BEGIN
     RAISE EXCEPTION ''partner_capacity_reservation_party_required'' USING ERRCODE = ''42501'';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended(''partner-capacity:'' || reservation.provider_organization_id::text || '':'' || reservation.declaration_id::text, 0));
-  SELECT declaration_id, organization_id, capacity_quantity, capacity_unit, window_start, window_end
+  SELECT declaration_id, organization_id, capacity_quantity, capacity_unit, window_start, window_end, share_with_network
     INTO declaration FROM partner_capacity_events
    WHERE declaration_id = reservation.declaration_id AND action = ''declared'';
   IF NOT FOUND OR declaration.organization_id <> reservation.provider_organization_id
@@ -92,7 +92,9 @@ BEGIN
 
   IF NEW.action = ''requested'' THEN
     IF latest_action IS NOT NULL OR NEW.actor_organization_id <> reservation.requester_organization_id
-       OR reservation.expires_at <= now() OR reservation.window_start < now()
+       OR reservation.expires_at <= now() OR reservation.window_start < now() OR declaration.share_with_network IS DISTINCT FROM true
+       OR NOT EXISTS (SELECT 1 FROM partner_profiles p WHERE p.organization_id = declaration.organization_id
+         AND p.verification_status = ''verified'' AND p.network_visibility = ''discoverable'')
        OR EXISTS (SELECT 1 FROM partner_capacity_events w WHERE w.declaration_id = declaration.declaration_id AND w.action = ''withdrawn'') THEN
       RAISE EXCEPTION ''partner_capacity_reservation_request_invalid'' USING ERRCODE = ''55000'';
     END IF;
@@ -111,7 +113,9 @@ BEGIN
   ELSIF NEW.action = ''provider_approved'' THEN
     IF latest_action IS DISTINCT FROM ''requested''
        OR NEW.actor_organization_id <> reservation.provider_organization_id
-       OR reservation.expires_at <= now()
+       OR reservation.expires_at <= now() OR declaration.share_with_network IS DISTINCT FROM true
+       OR NOT EXISTS (SELECT 1 FROM partner_profiles p WHERE p.organization_id = declaration.organization_id
+         AND p.verification_status = ''verified'' AND p.network_visibility = ''discoverable'')
        OR EXISTS (SELECT 1 FROM partner_capacity_events w WHERE w.declaration_id = declaration.declaration_id AND w.action = ''withdrawn'') THEN
       RAISE EXCEPTION ''partner_capacity_reservation_provider_approval_invalid'' USING ERRCODE = ''55000'';
     END IF;
