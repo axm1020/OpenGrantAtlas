@@ -1,6 +1,7 @@
 import http from "node:http";
 import { isTenantApiRoute } from "./api/tenant-route-matcher.js";
 import { sendApiError } from "./api/error-response.js";
+import { serveStaticAsset } from "./api/static-assets.js";
 import { queryInteger, send, readJson } from "./api/http.js";
 import { handleCatalogueRead } from "./api/domains/catalogue/handlers.js";
 import { handleMatchingRequest } from "./api/domains/matching/handlers.js";
@@ -29,7 +30,7 @@ import { handleSourceReviewReads } from "./api/domains/reviews/read-handlers.js"
 import { handleReviewDecisions } from "./api/domains/reviews/decision-handlers.js";
 import { Pool } from "pg";
 import { readFile, realpath } from "node:fs/promises";
-import { extname, resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
 import { scoreOpportunity } from "./matching.js";
@@ -210,25 +211,7 @@ return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET,
       return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, POST" });
     }
 
-    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "method_not_allowed", requestId }, { allow: "GET, HEAD" });
-    const requested = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1));
-    const target = resolve(publicRoot, requested);
-    if (target !== publicRoot && !target.startsWith(publicRoot + sep)) return send(res, 404, { error: "not_found", requestId });
-    const actual = await realpath(target);
-    if (actual !== publicRoot && !actual.startsWith(publicRoot + sep)) return send(res, 404, { error: "not_found", requestId });
-    const body = await readFile(actual);
-    res.writeHead(200, {
-      "content-type": mime[extname(actual)] || "application/octet-stream",
-      "x-content-type-options": "nosniff",
-      "referrer-policy": "no-referrer",
-      "cross-origin-resource-policy": "same-origin",
-      "cross-origin-opener-policy": "same-origin",
-      "x-frame-options": "DENY",
-      "permissions-policy": "camera=(), microphone=(), geolocation=()",
-      "origin-agent-cluster": "?1",
-      "content-security-policy": "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"
-    });
-    return res.end(req.method === "HEAD" ? undefined : body);
+    return serveStaticAsset({ req, res, url, requestId, publicRoot, send });
   } catch (error) {
     return sendApiError(res, error, requestId, send);
   }
