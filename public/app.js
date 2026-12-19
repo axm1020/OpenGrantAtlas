@@ -599,3 +599,16 @@ bindWorkflowForm("candidateRevisionForm", async (form, status) => {
   status.textContent = "New candidate revision recorded. Previous revision approvals do not automatically authorize this version.";
   await loadExchangeResource("candidates");
 });
+
+
+bindWorkflowForm("capacityWithdrawForm", async (form, status) => {
+  const declarationId = String(form.get("declarationId") || "").trim();
+  const reason = String(form.get("reason") || "").trim();
+  if (reason.length < 3) throw new Error("Provide a withdrawal reason of at least 3 characters.");
+  await exchangeRequest(`/api/partner-capacity/${encodeURIComponent(declarationId)}/withdraw`, {
+    method: "POST", body: { reason }, idempotency: true
+  });
+  status.textContent = "Capacity withdrawal recorded. The original declaration remains in the immutable history.";
+  document.querySelector("#capacityWithdrawForm").reset();
+  await loadExchangeResource("capacity");
+});
