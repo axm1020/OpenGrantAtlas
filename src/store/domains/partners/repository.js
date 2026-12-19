@@ -1048,6 +1048,9 @@ export function attachPartnerRepository(PostgresStore, { assertUuid, appendAudit
         const fingerprint = createHash("sha256").update(canonicalJson(input)).digest("hex");
         return this.withTenant(principalId, organizationId, "administer", async client => {
           await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+            `partner-capacity-reservation-idempotency:${idempotencyKey}`
+          ]);
+          await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
             `partner-capacity:${input.providerOrganizationId}:${input.declarationId}`
           ]);
           const prior = await client.query(
@@ -1125,6 +1128,9 @@ export function attachPartnerRepository(PostgresStore, { assertUuid, appendAudit
         const payload = { reservationId, action, reason: normalizedReason };
         const fingerprint = createHash("sha256").update(canonicalJson(payload)).digest("hex");
         return this.withTenant(principalId, organizationId, "administer", async client => {
+          await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+            `partner-capacity-reservation-idempotency:${idempotencyKey}`
+          ]);
           const reservation = await client.query(
             "SELECT * FROM partner_capacity_reservations WHERE id = $1",
             [reservationId]
