@@ -63,7 +63,10 @@ This roadmap describes implementation status in the repository, not a promise of
 - [ ] Add funder interest and commitment lifecycle, keeping exploratory interest, signed commitment, award, and disbursement as distinct states.
 
 - [x] Add an authenticated organization workspace UI for private needs, consent-authorized shared needs, opportunity candidates, verified partner discovery, funder engagements, commitments, and aggregate network insights.
-- [x] Add a private-by-default need submission form with evidence metadata validation and idempotent API submission; evidence remains pending independent review.\n- [x] Add authenticated candidate formation from consent-authorized shared needs, optimistic revision forms, exact-revision originator approval, bilateral scope proposal negotiation, agreement approvals, and auditable capacity withdrawal controls.
+- [x] Add a private-by-default need submission form with evidence metadata validation and idempotent API submission; evidence remains pending independent review.
+- [x] Add authenticated candidate formation from consent-authorized shared needs, optimistic revision forms, exact-revision originator approval, bilateral scope proposal negotiation, agreement approvals, and auditable capacity withdrawal controls.
+- [x] Add execution workspace UI for milestones, evidence references, outcome observations, evidence review, evaluator authorization, and independent verification.
+- [ ] Add secure evidence object storage, malware scanning, version lifecycle, scoped access, and revocation; current UI submits references and digests only.
 
 ## Funding intelligence
 
