@@ -168,9 +168,9 @@ CREATE POLICY partner_capacity_reservation_request_insert ON partner_capacity_re
   );
 CREATE POLICY partner_capacity_reservation_events_party_read ON partner_capacity_reservation_events
   FOR SELECT USING (
-    actor_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-    OR provider_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
-    OR requester_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+    (actor_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+      OR provider_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
+      OR requester_organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)
     AND EXISTS (SELECT 1 FROM organization_memberships m
     WHERE m.organization_id = nullif(current_setting('app.organization_id', true), '')::uuid
       AND m.principal_id = current_setting('app.principal_id', true)
