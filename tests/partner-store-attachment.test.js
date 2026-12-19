@@ -18,7 +18,18 @@ test("partner repository attaches profile, capacity, and conflict-disclosure per
     "withdrawPartnerCapacity",
     "listPartnerCapacity",
     "createPartnerConflictDisclosure",
-    "listPartnerConflictDisclosures"
+    "listPartnerConflictDisclosures",
+    "createOpportunityPartnerInvitation",
+    "getOpportunityPartnerInvitation",
+    "listOpportunityPartnerInvitations",
+    "transitionOpportunityPartnerInvitation",
+    "createOpportunityPartnerScopeProposal",
+    "transitionOpportunityPartnerScopeProposal",
+    "getOpportunityPartnerScopeProposal",
+    "listOpportunityPartnerScopeProposals",
+    "createOpportunityPartnerScopeAgreement",
+    "getOpportunityPartnerScopeAgreement",
+    "transitionOpportunityPartnerScopeAgreement"
   ]) {
     assert.equal(typeof FakeStore.prototype[method], "function", method);
   }
