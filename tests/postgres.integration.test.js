@@ -2450,7 +2450,7 @@ test("delivery matching uses only verified profiles and explicitly shared active
 
 test("bilateral capacity reservations enforce shared supply, overbooking locks, RLS and append-only lifecycle", { skip: !enabled }, async () => {
   const now = Date.now();
-  const declaration = await store.declarePartnerCapacity("user-one", orgOne, {
+  const declaration = await store.declarePartnerCapacity("user-three", orgThree, {
     capability: "water treatment",
     sector: "water",
     geography: "KE",
@@ -2463,7 +2463,7 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
 
   const requestInput = {
     declarationId: declaration.declaration_id,
-    providerOrganizationId: orgOne,
+    providerOrganizationId: orgThree,
     quantity: 6,
     capacityUnit: "engineers",
     windowStart: new Date(now + 2 * 24 * 60 * 60 * 1000).toISOString(),
@@ -2475,7 +2475,7 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
     "user-two-admin", orgTwo, requestInput, requestKey, "req-reservation-create"
   );
   assert.equal(requested.latest_action, "requested");
-  assert.equal(requested.provider_organization_id, orgOne);
+  assert.equal(requested.provider_organization_id, orgThree);
   const replay = await store.createPartnerCapacityReservation(
     "user-two-admin", orgTwo, requestInput, requestKey, "req-reservation-replay"
   );
@@ -2483,14 +2483,14 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
   assert.equal(replay.replayed, true);
 
   await assert.rejects(
-    () => store.createPartnerCapacityReservation("user-three", orgThree,
+    () => store.createPartnerCapacityReservation("user-four", orgFour,
       { ...requestInput, declarationId: "123e4567-e89b-42d3-a456-426614174199" },
       "123e4567-e89b-42d3-a456-426614174152"),
     error => error.code === "PARTNER_CAPACITY_RESERVATION_DECLARATION_NOT_FOUND"
   );
 
   const approved = await store.transitionPartnerCapacityReservation(
-    "user-one", orgOne, requested.id, "provider_approved", null,
+    "user-three", orgThree, requested.id, "provider_approved", null,
     "123e4567-e89b-42d3-a456-426614174153", "req-reservation-provider-approve"
   );
   assert.equal(approved.latest_action, "provider_approved");
@@ -2512,15 +2512,15 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
     && result.reason.code === "23P01").length, 1);
 
   const consumed = await store.transitionPartnerCapacityReservation(
-    "user-one", orgOne, requested.id, "consumed", null,
+    "user-three", orgThree, requested.id, "consumed", null,
     "123e4567-e89b-42d3-a456-426614174157", "req-reservation-consume"
   );
   assert.equal(consumed.latest_action, "consumed");
-  const providerList = await store.listPartnerCapacityReservations("user-one", orgOne);
+  const providerList = await store.listPartnerCapacityReservations("user-three", orgThree);
   const requesterList = await store.listPartnerCapacityReservations("user-two-admin", orgTwo);
   assert.ok(providerList.data.some(row => row.id === requested.id));
   assert.ok(requesterList.data.some(row => row.id === requested.id));
-  assert.equal((await store.listPartnerCapacityReservations("user-three", orgThree)).data.length, 0);
+  assert.equal((await store.listPartnerCapacityReservations("user-four", orgFour)).data.length, 0);
 
   await assert.rejects(
     () => runtime.query("UPDATE partner_capacity_reservations SET quantity = 9 WHERE id = $1", [requested.id]),
@@ -2530,7 +2530,7 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
     () => runtime.query("DELETE FROM partner_capacity_reservation_events WHERE reservation_id = $1", [requested.id]),
     /permission denied/
   );
-  const audit = await store.listAuditEvents("user-one", orgOne, { limit: 100 });
+  const audit = await store.listAuditEvents("user-three", orgThree, { limit: 100 });
   assert.ok(audit.some(event => event.action === "partner.capacity_reservation_provider_approved"));
   assert.ok(audit.some(event => event.action === "partner.capacity_reservation_consumed"));
 });
