@@ -30,6 +30,7 @@
       <button type="button" data-exchange-resource="funders">Funder engagements</button>
       <button type="button" data-exchange-resource="commitments">Commitments</button>
       <button type="button" data-exchange-resource="insights">Network insights</button>
+      <button type="button" data-exchange-resource="reservations">Capacity reservations</button>
     </div>
     <div class="workspace-result-head"><h3 id="exchangeViewTitle">My unfunded needs</h3><button type="button" id="exchangeRefresh">Refresh data</button></div>
     <pre id="exchangeData" class="workspace-data" tabindex="0" aria-live="polite">Connect to load organization data.</pre>
@@ -65,6 +66,36 @@
           <label class="check"><input name="shareWithNetwork" type="checkbox"> Explicitly share this declaration with the network (requires a verified matching discoverable profile)</label>
           <p class="workspace-hint">Capacity is an indicative, time-bounded declaration only. It does not reserve, allocate or consume resources.</p>
           <button type="submit">Publish capacity declaration →</button><p id="capacityStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
+      <details class="need-create">
+        <summary>Request partner capacity reservation</summary>
+        <form id="capacityReservationCreateForm" class="need-form">
+          <div class="need-form-grid">
+            <label>Shared capacity declaration UUID <input name="declarationId" required></label>
+            <label>Provider organization UUID <input name="providerOrganizationId" required></label>
+            <label>Quantity requested <input name="quantity" type="number" min="0.000001" max="1000000000" step="any" required></label>
+            <label>Capacity unit <input name="capacityUnit" required maxlength="40" placeholder="engineers"></label>
+            <label>Reservation starts <input name="windowStart" type="datetime-local" required></label>
+            <label>Reservation ends <input name="windowEnd" type="datetime-local" required></label>
+            <label>Request hold expires <input name="expiresAt" type="datetime-local" required></label>
+          </div>
+          <p class="workspace-hint">Requests are limited to verified, discoverable declarations explicitly shared by the provider. The hold is temporary; provider approval and requester confirmation are both required to commit it.</p>
+          <button type="submit">Request capacity →</button><p id="capacityReservationCreateStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
+      <details class="need-create">
+        <summary>Approve, confirm or update a capacity reservation</summary>
+        <form id="capacityReservationTransitionForm" class="need-form">
+          <label>Reservation UUID <input name="reservationId" required></label>
+          <label>Lifecycle action <select name="action">
+            <option value="approve">Provider approval</option><option value="confirm">Requester confirmation</option>
+            <option value="decline">Provider decline</option><option value="release">Release reservation</option>
+            <option value="consume">Record capacity consumption</option><option value="expire">Record expired pending request</option>
+          </select></label>
+          <label>Reason (required for decline, release and expiry) <textarea name="reason" minlength="3" maxlength="1000" rows="3"></textarea></label>
+          <p class="workspace-hint">Only the provider can approve, decline or record consumption. Only the requester can confirm. Either party may release a live reservation. The API enforces these permissions and the lifecycle state.</p>
+          <button type="submit">Record reservation event →</button><p id="capacityReservationTransitionStatus" class="workspace-status" role="status"></p>
         </form>
       </details>
       <details class="need-create">

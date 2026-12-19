@@ -152,3 +152,7 @@ GRANT SELECT, INSERT ON opportunity_partner_scope_proposal_events TO opengrant_r
 -- Independent evaluator appointments and immutable verification findings.
 GRANT SELECT, INSERT ON coalition_execution_evaluator_authorization_events TO opengrant_runtime;
 GRANT SELECT, INSERT ON coalition_execution_independent_verifications TO opengrant_runtime;
+
+-- Capacity reservations are append-only tenant-party ledgers; lifecycle writes are insert-only.
+GRANT SELECT, INSERT ON partner_capacity_reservations,
+  partner_capacity_reservation_events TO opengrant_runtime;

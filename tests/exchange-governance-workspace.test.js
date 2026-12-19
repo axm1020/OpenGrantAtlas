@@ -9,7 +9,7 @@ const [html, app] = await Promise.all([
 
 test("exchange workspace exposes candidate approval and bilateral scope governance forms", () => {
   for (const id of [
-    "candidateCreateForm", "candidateRevisionForm", "capacityWithdrawForm", "candidateApprovalForm", "scopeProposalForm", "scopeTransitionForm",
+    "candidateCreateForm", "candidateRevisionForm", "capacityWithdrawForm", "capacityReservationCreateForm", "capacityReservationTransitionForm", "candidateApprovalForm", "scopeProposalForm", "scopeTransitionForm",
     "scopeAgreementForm", "scopeAgreementTransitionForm"
   ]) assert.match(html, new RegExp('id="' + id + '"'));
 });
@@ -17,7 +17,7 @@ test("exchange workspace exposes candidate approval and bilateral scope governan
 test("governance actions use the existing tenant APIs and idempotency protection", () => {
   for (const route of [
     "/api/opportunity-candidates", "/revisions", "/api/partner-capacity/", "/withdraw", "/approvals", "/scope-proposals", "/partner-scope-proposals/",
-    "/scope-agreement", "/scope-agreements/"
+    "/scope-agreement", "/scope-agreements/", "/api/partner-capacity-reservations"
   ]) assert.ok(app.includes(route), "missing route " + route);
   assert.equal((app.match(/idempotency: true/g) || []).length >= 5, true);
   assert.match(app, /snapshotSha256/);
@@ -25,6 +25,7 @@ test("governance actions use the existing tenant APIs and idempotency protection
   assert.match(app, /expectedVersion/);
   assert.match(app, /candidateOwnerOrganizationId/);
   assert.match(app, /conflictStatus/);
+  assert.match(app, /reservations: \{ title: "Bilateral capacity reservation ledger"/);
 });
 
 test("scope proposal form enforces a future expiry and meaningful rationale", () => {
