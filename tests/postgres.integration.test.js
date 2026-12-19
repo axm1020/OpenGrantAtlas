@@ -2525,6 +2525,8 @@ test("bilateral capacity reservations enforce shared supply, overbooking locks, 
   const requesterList = await store.listPartnerCapacityReservations("user-two-admin", orgTwo);
   assert.ok(providerList.data.some(row => row.id === requested.id));
   assert.ok(requesterList.data.some(row => row.id === requested.id));
+  const reservationHistory = providerList.data.find(row => row.id === requested.id).events;
+  assert.deepEqual(reservationHistory.map(event => event.action), ["requested", "provider_approved", "requester_confirmed", "consumed"]);
   assert.equal((await store.listPartnerCapacityReservations("user-four", orgFour)).data.length, 0);
 
   await assert.rejects(
