@@ -1178,7 +1178,12 @@ export function attachPartnerRepository(PostgresStore, { assertUuid, appendAudit
                   r.quantity, r.capacity_unit, r.window_start, r.window_end, r.expires_at,
                   r.created_by, r.created_at, latest.action AS latest_action,
                   latest.actor_organization_id AS latest_actor_organization_id,
-                  latest.reason AS latest_reason, latest.created_at AS latest_event_at
+                  latest.reason AS latest_reason, latest.created_at AS latest_event_at,
+                  COALESCE((SELECT json_agg(json_build_object(
+                    'id', e.id, 'action', e.action, 'actorOrganizationId', e.actor_organization_id,
+                    'reason', e.reason, 'requestId', e.request_id, 'createdAt', e.created_at
+                  ) ORDER BY e.created_at, e.id)
+                    FROM partner_capacity_reservation_events e WHERE e.reservation_id = r.id), '[]'::json) AS events
              FROM partner_capacity_reservations r
              LEFT JOIN LATERAL (
                SELECT action, actor_organization_id, reason, created_at
@@ -1200,7 +1205,12 @@ export function attachPartnerRepository(PostgresStore, { assertUuid, appendAudit
                     r.quantity, r.capacity_unit, r.window_start, r.window_end, r.expires_at,
                     r.created_at, latest.action AS latest_action,
                     latest.actor_organization_id AS latest_actor_organization_id,
-                    latest.reason AS latest_reason, latest.created_at AS latest_event_at
+                    latest.reason AS latest_reason, latest.created_at AS latest_event_at,
+                    COALESCE((SELECT json_agg(json_build_object(
+                      'id', e.id, 'action', e.action, 'actorOrganizationId', e.actor_organization_id,
+                      'reason', e.reason, 'requestId', e.request_id, 'createdAt', e.created_at
+                    ) ORDER BY e.created_at, e.id)
+                      FROM partner_capacity_reservation_events e WHERE e.reservation_id = r.id), '[]'::json) AS events
                FROM partner_capacity_reservations r
                LEFT JOIN LATERAL (
                  SELECT action, actor_organization_id, reason, created_at
