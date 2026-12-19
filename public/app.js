@@ -569,3 +569,33 @@ bindWorkflowForm("scopeAgreementTransitionForm", async (form, status) => {
   status.textContent = "Scope agreement lifecycle event recorded.";
   await refreshPartnerInvitations();
 });
+
+
+// Candidate formation is sourced exclusively from consent-authorized shared-need records.
+bindWorkflowForm("candidateCreateForm", async (form, status) => {
+  const title = String(form.get("title") || "").trim();
+  const sourceNeedIds = String(form.get("sourceNeedIds") || "").split(/[\\s,]+/).map(value => value.trim()).filter(Boolean);
+  const concept = parseJsonObject(form.get("concept"), "Opportunity concept");
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (title.length < 8 || sourceNeedIds.length < 2 || sourceNeedIds.length > 30 || sourceNeedIds.some(id => !uuid.test(id)) || new Set(sourceNeedIds.map(id => id.toLowerCase())).size !== sourceNeedIds.length) {
+    throw new Error("Enter a title and 2–30 unique valid source-need UUIDs.");
+  }
+  await exchangeRequest("/api/opportunity-candidates", {
+    method: "POST", body: { title, concept, sourceNeedIds }, idempotency: true
+  });
+  status.textContent = "Opportunity candidate created as a versioned concept. Originator approval is still required before partner engagement.";
+  document.querySelector("#candidateCreateForm").reset();
+  await loadExchangeResource("candidates");
+});
+bindWorkflowForm("candidateRevisionForm", async (form, status) => {
+  const candidateId = String(form.get("candidateId") || "").trim();
+  const expectedVersion = Number(form.get("expectedVersion"));
+  const title = String(form.get("title") || "").trim();
+  const concept = parseJsonObject(form.get("concept"), "Revised concept");
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1 || title.length < 8) throw new Error("Provide a valid expected version and title.");
+  await exchangeRequest(`/api/opportunity-candidates/${encodeURIComponent(candidateId)}/revisions`, {
+    method: "POST", body: { expectedVersion, title, concept }, idempotency: true
+  });
+  status.textContent = "New candidate revision recorded. Previous revision approvals do not automatically authorize this version.";
+  await loadExchangeResource("candidates");
+});
