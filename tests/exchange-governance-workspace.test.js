@@ -9,7 +9,7 @@ const [html, app] = await Promise.all([
 
 test("exchange workspace exposes candidate approval and bilateral scope governance forms", () => {
   for (const id of [
-    "candidateCreateForm", "candidateRevisionForm", "capacityWithdrawForm", "candidateApprovalForm", "scopeProposalForm", "scopeTransitionForm",
+    "candidateCreateForm", "candidateRevisionForm", "capacityWithdrawForm", "capacityReservationCreateForm", "capacityReservationTransitionForm", "candidateApprovalForm", "scopeProposalForm", "scopeTransitionForm",
     "scopeAgreementForm", "scopeAgreementTransitionForm"
   ]) assert.match(html, new RegExp('id="' + id + '"'));
 });
