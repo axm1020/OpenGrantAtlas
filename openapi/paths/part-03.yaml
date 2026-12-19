@@ -6,7 +6,7 @@
       description: The candidate owner organization may revise the title and structured concept against an expected current version. Source-need membership is immutable in this operation; source-set changes require a separately governed amendment. Every new revision invalidates prior originator approvals and returns the candidate to awaiting_consent. No partner invitation or external notification is sent.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -24,16 +24,16 @@
       responses:
         '201': { description: New immutable revision created; unanimous originator approval is required again. }
         '200': { description: Idempotent replay of the original revision result. }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '400': { $ref: '../../openapi.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
         '409':
           description: Stale expected version, inactive source consent/evidence, non-editable lifecycle, or idempotency-key reuse.
-        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
         '422':
           description: Candidate revision input is invalid or exceeds the snapshot size limit.
-        '503': { $ref: '#/components/responses/Unavailable' }
+        '503': { $ref: '../../openapi.yaml#/components/responses/Unavailable' }
   /api/opportunity-candidates/{candidateId}/approvals:
     post:
       tags: [Opportunity Candidates]
@@ -42,7 +42,7 @@
       description: The authenticated organization must be a recorded originator and its principal must be an owner or admin. Approval is bound to the immutable revision hash. Partner outreach requires every originator to approve the exact revision and all source consent and evidence to remain valid.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -60,8 +60,8 @@
       responses:
         '201': { description: Immutable originator decision recorded. }
         '200': { description: Idempotent replay. }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400': { $ref: '../../openapi.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
         '403': { description: The caller is not an owner/admin of a recorded originator organization. }
         '409': { description: "Candidate revision conflict, stale snapshot, source consent/evidence invalid, duplicate decision, or invalid revocation." }
   /api/opportunity-candidates/{candidateId}/source-amendments:
@@ -72,14 +72,14 @@
       description: Candidate-owner members can inspect the full amendment decision ledger. An originating organization owner/admin can inspect proposals that include its source needs and its own decisions. Proposal visibility is tenant-scoped by row-level security.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
       responses:
         '200': { description: Visible amendment snapshots and decision history; candidate owners also receive the full approval summary. }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '503': { $ref: '#/components/responses/Unavailable' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '503': { $ref: '../../openapi.yaml#/components/responses/Unavailable' }
     post:
       tags: [Opportunity Candidates]
       operationId: createOpportunityCandidateSourceAmendment
@@ -87,7 +87,7 @@
       description: The candidate owner may propose a replacement source-need set against an exact current revision. Source organization IDs are derived from persisted need ownership and are never accepted from the caller. Every proposed need must remain submitted with verified evidence and active sharing consent; consortium sources additionally require an accepted, unexpired invitation. The candidate source set is unchanged until every proposed originator approves this exact amendment snapshot.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -111,14 +111,14 @@
       responses:
         '201': { description: Immutable amendment proposal created with originators derived from source-need ownership. }
         '200': { description: Idempotent replay of the original amendment proposal. }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '400': { $ref: '../../openapi.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
         '409': { description: "Stale base revision, inaccessible or unverified source, inactive consent, or another pending amendment exists." }
-        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
         '422': { description: "Invalid source set, reason, or snapshot metadata." }
-        '503': { $ref: '#/components/responses/Unavailable' }
+        '503': { $ref: '../../openapi.yaml#/components/responses/Unavailable' }
   /api/opportunity-candidates/{candidateId}/source-amendments/{amendmentId}/approvals:
     post:
       tags: [Opportunity Candidates]
@@ -127,7 +127,7 @@
       description: The caller must be an owner or admin of one of the proposed source-originator organizations. Every decision is bound to the exact amendment snapshot. Evidence, sharing consent, and consortium invitations are revalidated at decision time. Unanimous approval atomically creates the next immutable candidate revision, replaces the candidate source set and originator projection, and resets the candidate to awaiting_consent; no source changes occur before unanimity.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: amendmentId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
@@ -145,14 +145,14 @@
       responses:
         '201': { description: Immutable decision recorded; unanimous approval may also publish the next revision atomically. }
         '200': { description: Idempotent replay. }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400': { $ref: '../../openapi.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
         '403': { description: Caller is not an owner/admin of a proposed source originator. }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
         '409': { description: "Amendment superseded, source evidence or consent invalid, decision conflict, or idempotency-key reuse." }
-        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
         '422': { description: "Invalid decision or amendment snapshot hash." }
-        '503': { $ref: '#/components/responses/Unavailable' }
+        '503': { $ref: '../../openapi.yaml#/components/responses/Unavailable' }
   /api/opportunity-candidates/{candidateId}/partner-invitations:
     post:
       tags: [Opportunity Candidates]
@@ -161,7 +161,7 @@
       description: Creates a candidate- and revision-bound invitation with immutable scope and due-diligence snapshots. The recipient must be a currently verified, discoverable partner. No external message is sent by this API; it records an invitation in the recipient organization's authenticated inbox.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -185,9 +185,9 @@
       responses:
         '201': { description: Candidate-bound invitation recorded and visible to both organizations. }
         '200': { description: Idempotent replay. }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '400': { $ref: '../../openapi.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
         '409': { description: "Candidate not ready, partner not verified/discoverable, conflict review required, or an active invitation already exists." }
   /api/partner-invitations:
     get:
@@ -197,13 +197,13 @@
       description: Returns invitations where the organization is either the candidate owner or the invited partner. Scope and due-diligence snapshots are shared only with these two parties.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
         '200': { description: Tenant-scoped partner invitation inbox and sent history. }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
   /api/partner-invitations/{invitationId}/respond:
     post:
       tags: [Partner Invitations]
@@ -212,7 +212,7 @@
       description: Only an owner/admin of the invited partner organization may respond. Acceptance requires an explicit conflict declaration; mitigated conflicts require a mitigation plan. The candidate and source access are revalidated at acceptance.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -230,8 +230,8 @@
       responses:
         '201': { description: Immutable partner response recorded. }
         '200': { description: Idempotent replay. }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
         '409': { description: "Invitation expired, stale, or no longer respondable." }
   /api/partner-invitations/{invitationId}/confirm:
     post:
@@ -241,7 +241,7 @@
       description: Owner/admin confirmation completes bilateral acceptance after the partner's conflict declaration and acceptance. Confirmation is append-only.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -264,7 +264,7 @@
       description: Withdrawal is append-only and available while the invitation is sent or accepted but not yet confirmed.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -286,13 +286,13 @@
       summary: List immutable scope proposals visible to either invitation party
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Ordered bilateral proposal history and latest event for each version. }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
     post:
       tags: [Partner Invitations]
       operationId: submitPartnerScopeProposal
@@ -300,7 +300,7 @@
       description: Only an owner/admin of either party may submit. The initial proposal is followed by a counter-proposal from the other party; subsequent versions alternate only after a counter event. Candidate approvals, source access, partner verification, invitation confirmation and invitation expiry are revalidated. Proposals and events are immutable.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -318,13 +318,13 @@
       responses:
         '201': { description: Immutable scope proposal submitted. }
         '200': { description: Idempotent replay. }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '400': { $ref: '../../openapi.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
         '409':
           description: Negotiation closed, proposal order conflict, current counterparty response required, or underlying candidate/partner evidence changed.
-        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '415': { $ref: '../../openapi.yaml#/components/responses/UnsupportedMedia' }
         '422':
           description: Invalid scope, rationale, expiry, or idempotency-key reuse.
   /api/partner-scope-proposals/{proposalId}/{action}:
@@ -335,7 +335,7 @@
       description: Counter/accept/decline are performed by the other invitation party; withdrawal is limited to the proposing party. Acceptance records the accepting party's conflict declaration. No project contract or funding commitment is created by accepting a scope proposal.
       security: [{ bearerAuth: [] }]
       parameters:
-        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '../../openapi.yaml#/components/parameters/OrganizationId'
         - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: action, in: path, required: true, schema: { type: string, enum: [counter, accept, decline, withdraw] } }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
@@ -353,10 +353,10 @@
       responses:
         '201': { description: Immutable proposal event recorded. }
         '200': { description: Idempotent replay. }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '../../openapi.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../../openapi.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../../openapi.yaml#/components/responses/NotFound' }
         '409':
           description: Invalid party, transition, stale candidate evidence, or inactive negotiation.
         '422': { description: Invalid reason or missing conflict declaration on acceptance. }
-        '503': { $ref: '#/components/responses/Unavailable' }
+        '503': { $ref: '../../openapi.yaml#/components/responses/Unavailable' }
