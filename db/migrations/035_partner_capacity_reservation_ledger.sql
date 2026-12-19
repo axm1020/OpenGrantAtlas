@@ -39,6 +39,11 @@ CREATE TABLE partner_capacity_reservation_events (
   FOREIGN KEY (reservation_id, provider_organization_id, requester_organization_id)
     REFERENCES partner_capacity_reservations(id, provider_organization_id, requester_organization_id) ON DELETE RESTRICT
 );
+-- Use wall-clock insertion time: transactions may wait on the declaration advisory lock,
+-- and now() would retain the earlier transaction-start timestamp and misorder lifecycle events.
+ALTER TABLE partner_capacity_reservation_events
+  ALTER COLUMN created_at SET DEFAULT clock_timestamp();
+
 CREATE INDEX partner_capacity_reservation_events_latest_idx
   ON partner_capacity_reservation_events(reservation_id, created_at DESC, id DESC);
 
