@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { attachNeedRepository } from "../src/store/domains/needs/repository.js";
 
-test("needs repository attaches submission and sharing-consent persistence methods", () => {
+test("needs repository attaches submission, sharing-consent, and consortium-invitation persistence methods", () => {
   class FakeStore {}
   attachNeedRepository(FakeStore, {
     assertUuid() {},
@@ -13,7 +13,12 @@ test("needs repository attaches submission and sharing-consent persistence metho
     "listUnfundedNeeds",
     "grantNeedSharingConsent",
     "revokeNeedSharingConsent",
-    "listNeedSharingConsents"
+    "listNeedSharingConsents",
+    "inviteNeedConsortiumPartner",
+    "respondToNeedConsortiumInvitation",
+    "revokeNeedConsortiumInvitation",
+    "listNeedConsortiumInvitations",
+    "listIncomingNeedConsortiumInvitations"
   ]) {
     assert.equal(typeof FakeStore.prototype[method], "function", method);
   }
