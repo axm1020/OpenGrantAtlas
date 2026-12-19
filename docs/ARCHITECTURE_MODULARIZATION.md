@@ -104,3 +104,5 @@ src/
 - `src/store/domains/projects/repository.js` owns project CRUD and project-evidence persistence, attached to the existing `PostgresStore` compatibility facade. Tenant transactions, RLS context, evidence uniqueness, and append-only audit writes are preserved.
 
 - `src/store/domains/funders/repository.js` owns funder engagement, funding commitment, and installment disbursement persistence. It remains attached to the `PostgresStore` facade, with tenant transactions, financial state transitions, idempotency, and audit writes preserved; `src/funder-lifecycle-store.js` remains a compatibility re-export.
+
+- `src/store/domains/needs/repository.js` owns need-sharing consent grant, revocation, and read persistence. It is attached to the `PostgresStore` compatibility facade; tenant authorization, RLS context, idempotency, advisory locking, consent audience checks, and append-only audit writes remain unchanged.
