@@ -103,7 +103,7 @@ after(async () => {
 
 
 
-async function createVerifiedNeed(principalId, organizationId, suffix, base) {
+export async function createVerifiedNeed(principalId, organizationId, suffix, base) {
   const submission = validateNeedSubmission({
     title: `Verified need ${suffix} for resilient water access`,
     problemStatement: `Communities require a documented and independently verified water resilience intervention for ${suffix}.`,
