@@ -171,14 +171,7 @@ const server = http.createServer(async (req, res) => {
 
         if (await handlePartnerCapacity({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
         if (await handlePartnerCapacityReservations({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
-        if (url.pathname === "/api/partner-profile/verification-history" && req.method === "GET") {
-          const data = await postgresStore.listPartnerProfileVerificationHistory(principal.subject, organizationId, {
-            limit: queryInteger(url.searchParams.get("limit"), 50, 1, 100),
-            offset: queryInteger(url.searchParams.get("offset"), 0, 0, 1_000_000)
-          });
-          return send(res, 200, { data, requestId });
-        }
-        if (await handlePartnerProfile({ req, res, url, requestId, postgresStore, principal, organizationId, readJson })) return;
+        if (await handlePartnerProfile({ req, res, url, requestId, postgresStore, principal, organizationId, readJson, queryInteger })) return;
         if (await handlePartnerNetworkAndConflicts({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger, readJson })) return;
         if (await handleSharedNetworkReads({ req, res, url, requestId, postgresStore, principal, organizationId, queryInteger })) return;
         // The extracted handler delegates to postgresStore.matchDeliveryPartnersForNeed without bypassing tenant scope.
