@@ -49,11 +49,11 @@ This roadmap describes implementation status in the repository, not a promise of
 - [x] Add a versioned deterministic partner capability ranking kernel with verified-evidence, active-status, participant-exclusion, and conflict-disclosure gates.
 - [x] Compose verified funder signals and evidenced delivery-partner capabilities into reviewable opportunity-formation candidates with stable IDs, provenance, and explicit no-contact/no-funding lifecycle states.
 - [x] Add tenant-scoped partner profiles, opt-in verified discovery, and persisted conflict-of-interest declarations; expose them only through authenticated organization membership.
-- [ ] Persist candidate opportunity snapshots, provenance, lifecycle versions, and idempotent creation.
-- [ ] Require explicit approval from every originating organization before candidate partner outreach.
-- [ ] Complete candidate-bound partner invitations, scope negotiation, evidence-linked due diligence, bilateral acceptance, expiry, and withdrawal.
+- [x] Persist candidate opportunity snapshots, provenance, lifecycle versions, and idempotent creation.
+- [x] Require explicit approval from every originating organization before candidate partner outreach.
+- [x] Complete candidate-bound partner invitations, scope negotiation, evidence-linked due diligence, bilateral acceptance, expiry, and withdrawal.
 - [x] Persist deterministic funding-signal candidates against immutable source snapshots and require independent, field-specific curator verification before publication.
-- [ ] Add human review UI for candidate clusters and draft program concepts.
+- [ ] Add human review UI for candidate clusters and draft program concepts. (Candidate formation and revision forms are now available; a dedicated review queue remains outstanding.)
 - [x] Add curated Arabic, English, and Turkish category/capability alias normalization (`need-cluster-v2`); general translation and semantic equivalence remain out of scope.
 - [ ] Evaluate clustering precision/recall on a reviewed multilingual benchmark before enabling automated recommendations.
 - [ ] Validate market demand with funders, public agencies, universities, delivery organizations, and beneficiaries.
@@ -63,7 +63,7 @@ This roadmap describes implementation status in the repository, not a promise of
 - [ ] Add funder interest and commitment lifecycle, keeping exploratory interest, signed commitment, award, and disbursement as distinct states.
 
 - [x] Add an authenticated organization workspace UI for private needs, consent-authorized shared needs, opportunity candidates, verified partner discovery, funder engagements, commitments, and aggregate network insights.
-- [x] Add a private-by-default need submission form with evidence metadata validation and idempotent API submission; evidence remains pending independent review.
+- [x] Add a private-by-default need submission form with evidence metadata validation and idempotent API submission; evidence remains pending independent review.\n- [x] Add authenticated candidate formation from consent-authorized shared needs, optimistic revision forms, exact-revision originator approval, bilateral scope proposal negotiation, agreement approvals, and auditable capacity withdrawal controls.
 
 ## Funding intelligence
 

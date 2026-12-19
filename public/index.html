@@ -67,6 +67,15 @@
           <button type="submit">Publish capacity declaration →</button><p id="capacityStatus" class="workspace-status" role="status"></p>
         </form>
       </details>
+      <details class="need-create">
+        <summary>Withdraw a capacity declaration</summary>
+        <form id="capacityWithdrawForm" class="need-form">
+          <label>Capacity declaration UUID <input name="declarationId" required></label>
+          <label>Withdrawal reason <textarea name="reason" minlength="3" maxlength="500" rows="3" required></textarea></label>
+          <p class="workspace-hint">Withdrawal is an auditable lifecycle event. It does not erase the original declaration or its history.</p>
+          <button type="submit">Withdraw capacity declaration →</button><p id="capacityWithdrawStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
       <details class="need-create"><summary>Partner invitations and inbox</summary>
         <form id="invitationCreateForm" class="need-form">
           <h4>Invite a verified delivery partner</h4>
@@ -97,6 +106,77 @@
           <label>Confirmation note (optional) <input name="reason" maxlength="1000"></label>
           <button type="submit">Confirm acceptance →</button><p id="invitationConfirmStatus" class="workspace-status" role="status"></p>
         </form>
+      </details>
+      <details class="need-create">
+        <summary>Form an opportunity candidate from shared needs</summary>
+        <form id="candidateCreateForm" class="need-form">
+          <label>Candidate title <input name="title" minlength="8" maxlength="240" required placeholder="Regional water resilience delivery coalition"></label>
+          <label>Source shared-need UUIDs (2–30, comma-separated) <textarea name="sourceNeedIds" rows="3" required placeholder="UUID from the consent-authorized shared needs view"></textarea></label>
+          <label>Opportunity concept (JSON object) <textarea name="concept" rows="7" required placeholder='{"problem":"...","intendedOutcomes":[],"deliveryApproach":"...","geographies":[],"capabilities":[],"evidenceSummary":"..."}'></textarea></label>
+          <p class="workspace-hint">Use only need records visible through the consent-authorized shared-needs view. The API validates organization consent, source membership and candidate invariants; formation does not grant permission to invite partners.</p>
+          <button type="submit">Create versioned opportunity candidate →</button><p id="candidateCreateStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
+      <details class="need-create">
+        <summary>Revise an existing opportunity candidate</summary>
+        <form id="candidateRevisionForm" class="need-form">
+          <label>Candidate UUID <input name="candidateId" required></label>
+          <div class="need-form-grid">
+            <label>Expected current version <input name="expectedVersion" type="number" min="1" step="1" required></label>
+            <label>New candidate title <input name="title" minlength="8" maxlength="240" required></label>
+          </div>
+          <label>Revised concept (JSON object) <textarea name="concept" rows="7" required></textarea></label>
+          <p class="workspace-hint">Optimistic version checking prevents silent overwrites. A revision changes the immutable snapshot and must receive fresh originator approval.</p>
+          <button type="submit">Save new candidate revision →</button><p id="candidateRevisionStatus" class="workspace-status" role="status"></p>
+        </form>
+      </details>
+      <details class="need-create">
+        <summary>Candidate governance and scope negotiation</summary>
+        <div class="governance-grid">
+          <form id="candidateApprovalForm" class="need-form">
+            <h4>Record an originator decision</h4>
+            <label>Candidate UUID <input name="candidateId" required></label>
+            <label>Candidate owner organization UUID <input name="candidateOwnerOrganizationId" required></label>
+            <div class="need-form-grid">
+              <label>Revision version <input name="version" type="number" min="1" step="1" required></label>
+              <label>Decision <select name="action"><option value="approved">Approve exact revision</option><option value="revoked">Revoke approval</option></select></label>
+            </div>
+            <label>Immutable snapshot SHA-256 <input name="snapshotSha256" minlength="64" maxlength="64" pattern="[a-fA-F0-9]{64}" required></label>
+            <p class="workspace-hint">Approval is bound to the exact candidate owner, revision version and immutable snapshot hash. A changed revision requires a new decision.</p>
+            <button type="submit">Record governance decision →</button><p id="candidateApprovalStatus" class="workspace-status" role="status"></p>
+          </form>
+          <form id="scopeProposalForm" class="need-form">
+            <h4>Submit a scope proposal</h4>
+            <label>Partner invitation UUID <input name="invitationId" required></label>
+            <label>Scope snapshot (JSON object) <textarea name="scopeSnapshot" rows="5" required placeholder='{"workPackages":[],"deliverables":[],"milestones":[]}'> </textarea></label>
+            <label>Rationale <textarea name="rationale" minlength="20" maxlength="2000" rows="3" required></textarea></label>
+            <label>Proposal expires at <input name="expiresAt" type="datetime-local" required></label>
+            <button type="submit">Submit scope proposal →</button><p id="scopeProposalStatus" class="workspace-status" role="status"></p>
+          </form>
+          <form id="scopeTransitionForm" class="need-form">
+            <h4>Respond to a scope proposal</h4>
+            <label>Scope proposal UUID <input name="proposalId" required></label>
+            <label>Response <select name="action"><option value="accept">Accept</option><option value="counter">Counter-propose</option><option value="decline">Decline</option><option value="withdraw">Withdraw</option></select></label>
+            <label>Reason / counter-proposal context <textarea name="reason" minlength="3" maxlength="1000" rows="3"></textarea></label>
+            <label>Conflict status (required for acceptance) <select name="conflictStatus"><option value="no_known_conflict">No known conflict</option><option value="mitigated">Mitigated</option></select></label>
+            <label>Mitigation plan (required when mitigated) <textarea name="mitigationPlan" minlength="20" maxlength="2000" rows="2"></textarea></label>
+            <button type="submit">Record proposal response →</button><p id="scopeTransitionStatus" class="workspace-status" role="status"></p>
+          </form>
+          <form id="scopeAgreementForm" class="need-form">
+            <h4>Create and approve the bilateral scope agreement</h4>
+            <label>Partner invitation UUID <input name="invitationId" required></label>
+            <label>Accepted scope proposal UUID <input name="proposalId" required></label>
+            <button type="submit">Create agreement from accepted proposal →</button><p id="scopeAgreementStatus" class="workspace-status" role="status"></p>
+          </form>
+          <form id="scopeAgreementTransitionForm" class="need-form">
+            <h4>Record a party approval or revoke</h4>
+            <label>Scope agreement UUID <input name="agreementId" required></label>
+            <label>Action <select name="action"><option value="approve-originator">Originator approval</option><option value="approve-partner">Partner approval</option><option value="revoke">Revoke agreement</option></select></label>
+            <label>Reason (optional) <input name="reason" maxlength="1000"></label>
+            <button type="submit">Record agreement event →</button><p id="scopeAgreementTransitionStatus" class="workspace-status" role="status"></p>
+          </form>
+        </div>
+        <p class="workspace-hint">Every action uses the authenticated tenant API and a fresh idempotency key. The database remains authoritative for party permissions, expiry, stale revisions, conflict controls and lifecycle preconditions.</p>
       </details>
     </div>
   </div>

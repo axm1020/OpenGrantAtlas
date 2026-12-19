@@ -41,7 +41,7 @@ The legacy public landing page still primarily presents the opportunity catalogu
 
 ## Not yet delivered as a complete product
 
-1. **Exchange-first frontend:** the first authenticated organization workspace now exposes private needs, consent-authorized shared needs, opportunity candidates, verified discoverable partners, funder engagements, commitments and aggregate network insights; it also supports private need submission. This is a data-oriented first release, not yet a complete role-specific workflow UI. Dedicated candidate formation/approval, scope-proposal negotiation, execution milestone/evidence, and outcome-verification screens remain outstanding. The workspace now supports capacity declarations and candidate-bound invitation creation, inbox review, partner response and owner confirmation.
+1. **Exchange-first frontend:** the first authenticated organization workspace now exposes private needs, consent-authorized shared needs, opportunity candidates, verified discoverable partners, funder engagements, commitments and aggregate network insights; it also supports private need submission. This is a data-oriented first release, not yet a complete role-specific workflow UI. Dedicated candidate formation and review-queue screens remain outstanding. The workspace now exposes revision-bound originator approval/revocation, scope proposal submission and response, accepted-proposal agreement creation, and separate originator/partner agreement approvals; these are operational forms rather than a fully guided role-specific workflow. Execution milestone/evidence and outcome-verification screens remain outstanding. The workspace now supports capacity declarations and auditable withdrawal, candidate formation/revision/approval, candidate-bound invitation creation, inbox review, partner response and owner confirmation, scope negotiation, and bilateral scope agreement approvals.
 2. **Identity and onboarding:** real identity-provider integration, organization self-service provisioning, invitations, membership administration and recovery flows.
 3. **Secure evidence workspace:** controlled document/object storage, malware scanning, version lifecycle, scoped access grants, expiry and revocation.
 4. **Capacity reservation ledger:** conflict-safe reservation, allocation, release, expiry and consumption after explicit bilateral acceptance.
@@ -64,7 +64,7 @@ A capability is not production-ready merely because its source code or CI test e
 
 ## Immediate engineering sequence
 
-1. Complete role-aware candidate formation/approval and immutable scope-proposal negotiation screens against the existing authenticated APIs.
+1. Complete guided candidate formation/review queues and role-aware workflow navigation; the current workspace exposes the underlying revision-bound approval and scope-negotiation actions.
 2. Implement the capacity reservation/consumption ledger as a separate append-only lifecycle, never inferred from declared capacity.
 3. Complete identity and organization onboarding with controlled owner provisioning and auditable membership changes.
 4. Add secure evidence object storage and purpose-bound, expiring access.

@@ -484,3 +484,131 @@ document.querySelector("#invitationConfirmForm")?.addEventListener("submit", asy
   } catch (error) { status.textContent = `Confirmation failed: ${error.message}`; }
   finally { submit.disabled = false; }
 });
+
+
+// Candidate approvals and bilateral scope negotiation are explicit, revision-bound workflows.
+function parseJsonObject(value, label) {
+  let parsed;
+  try { parsed = JSON.parse(String(value || "")); } catch { throw new Error(label + " must be valid JSON."); }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(label + " must be a JSON object.");
+  return parsed;
+}
+function bindWorkflowForm(id, handler) {
+  document.querySelector("#" + id)?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const status = document.querySelector("#" + id.replace("Form", "Status"));
+    const submit = formElement.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await handler(form, status);
+    } catch (error) {
+      status.textContent = error.message || "The requested workflow action failed.";
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+bindWorkflowForm("candidateApprovalForm", async (form, status) => {
+  const candidateId = String(form.get("candidateId") || "").trim();
+  const ownerId = String(form.get("candidateOwnerOrganizationId") || "").trim();
+  const version = Number(form.get("version"));
+  const snapshotSha256 = String(form.get("snapshotSha256") || "").trim().toLowerCase();
+  const action = String(form.get("action"));
+  if (!Number.isSafeInteger(version) || version < 1 || !/^[a-f0-9]{64}$/.test(snapshotSha256)) throw new Error("Enter a valid revision version and 64-character SHA-256 snapshot hash.");
+  await exchangeRequest(`/api/opportunity-candidates/${encodeURIComponent(candidateId)}/approvals`, {
+    method: "POST", body: { candidateOwnerOrganizationId: ownerId, version, snapshotSha256, action }, idempotency: true
+  });
+  status.textContent = action === "approved" ? "Originator approval recorded against this exact immutable revision." : "Approval revocation recorded.";
+  await loadExchangeResource("candidates");
+});
+bindWorkflowForm("scopeProposalForm", async (form, status) => {
+  const invitationId = String(form.get("invitationId") || "").trim();
+  const scopeSnapshot = parseJsonObject(form.get("scopeSnapshot"), "Scope snapshot");
+  const rationale = String(form.get("rationale") || "").trim();
+  const expiresAt = new Date(String(form.get("expiresAt") || ""));
+  if (rationale.length < 20 || !Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()) throw new Error("Provide a rationale of at least 20 characters and a future expiry.");
+  await exchangeRequest(`/api/partner-invitations/${encodeURIComponent(invitationId)}/scope-proposals`, {
+    method: "POST", body: { scopeSnapshot, rationale, expiresAt: expiresAt.toISOString() }, idempotency: true
+  });
+  status.textContent = "Scope proposal submitted and stored in the invitation's auditable negotiation history.";
+  await refreshPartnerInvitations();
+});
+bindWorkflowForm("scopeTransitionForm", async (form, status) => {
+  const proposalId = String(form.get("proposalId") || "").trim();
+  const action = String(form.get("action"));
+  const reason = String(form.get("reason") || "").trim();
+  const conflictStatus = String(form.get("conflictStatus"));
+  const mitigationPlan = String(form.get("mitigationPlan") || "").trim();
+  if (action === "accept" && conflictStatus === "mitigated" && mitigationPlan.length < 20) throw new Error("A mitigation plan of at least 20 characters is required.");
+  if (action === "counter" && reason.length < 20) throw new Error("A counter-proposal requires at least 20 characters of rationale.");
+  const body = { ...(reason ? { reason } : {}), ...(action === "accept" ? { conflictStatus, ...(conflictStatus === "mitigated" ? { mitigationPlan } : {}) } : {}) };
+  await exchangeRequest(`/api/partner-scope-proposals/${encodeURIComponent(proposalId)}/${action}`, {
+    method: "POST", body, idempotency: true
+  });
+  status.textContent = "Scope proposal lifecycle event recorded. Party permissions and negotiation preconditions were enforced by the API.";
+  await refreshPartnerInvitations();
+});
+bindWorkflowForm("scopeAgreementForm", async (form, status) => {
+  const invitationId = String(form.get("invitationId") || "").trim();
+  const proposalId = String(form.get("proposalId") || "").trim();
+  await exchangeRequest(`/api/partner-invitations/${encodeURIComponent(invitationId)}/scope-agreement`, {
+    method: "POST", body: { proposalId }, idempotency: true
+  });
+  status.textContent = "Scope agreement created from the accepted proposal. Each party must still record its own approval.";
+  await refreshPartnerInvitations();
+});
+bindWorkflowForm("scopeAgreementTransitionForm", async (form, status) => {
+  const agreementId = String(form.get("agreementId") || "").trim();
+  const action = String(form.get("action"));
+  const reason = String(form.get("reason") || "").trim();
+  await exchangeRequest(`/api/scope-agreements/${encodeURIComponent(agreementId)}/${action}`, {
+    method: "POST", body: reason ? { reason } : {}, idempotency: true
+  });
+  status.textContent = "Scope agreement lifecycle event recorded.";
+  await refreshPartnerInvitations();
+});
+
+
+// Candidate formation is sourced exclusively from consent-authorized shared-need records.
+bindWorkflowForm("candidateCreateForm", async (form, status) => {
+  const title = String(form.get("title") || "").trim();
+  const sourceNeedIds = String(form.get("sourceNeedIds") || "").split(/[\\s,]+/).map(value => value.trim()).filter(Boolean);
+  const concept = parseJsonObject(form.get("concept"), "Opportunity concept");
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (title.length < 8 || sourceNeedIds.length < 2 || sourceNeedIds.length > 30 || sourceNeedIds.some(id => !uuid.test(id)) || new Set(sourceNeedIds.map(id => id.toLowerCase())).size !== sourceNeedIds.length) {
+    throw new Error("Enter a title and 2–30 unique valid source-need UUIDs.");
+  }
+  await exchangeRequest("/api/opportunity-candidates", {
+    method: "POST", body: { title, concept, sourceNeedIds }, idempotency: true
+  });
+  status.textContent = "Opportunity candidate created as a versioned concept. Originator approval is still required before partner engagement.";
+  document.querySelector("#candidateCreateForm").reset();
+  await loadExchangeResource("candidates");
+});
+bindWorkflowForm("candidateRevisionForm", async (form, status) => {
+  const candidateId = String(form.get("candidateId") || "").trim();
+  const expectedVersion = Number(form.get("expectedVersion"));
+  const title = String(form.get("title") || "").trim();
+  const concept = parseJsonObject(form.get("concept"), "Revised concept");
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1 || title.length < 8) throw new Error("Provide a valid expected version and title.");
+  await exchangeRequest(`/api/opportunity-candidates/${encodeURIComponent(candidateId)}/revisions`, {
+    method: "POST", body: { expectedVersion, title, concept }, idempotency: true
+  });
+  status.textContent = "New candidate revision recorded. Previous revision approvals do not automatically authorize this version.";
+  await loadExchangeResource("candidates");
+});
+
+
+bindWorkflowForm("capacityWithdrawForm", async (form, status) => {
+  const declarationId = String(form.get("declarationId") || "").trim();
+  const reason = String(form.get("reason") || "").trim();
+  if (reason.length < 3) throw new Error("Provide a withdrawal reason of at least 3 characters.");
+  await exchangeRequest(`/api/partner-capacity/${encodeURIComponent(declarationId)}/withdraw`, {
+    method: "POST", body: { reason }, idempotency: true
+  });
+  status.textContent = "Capacity withdrawal recorded. The original declaration remains in the immutable history.";
+  document.querySelector("#capacityWithdrawForm").reset();
+  await loadExchangeResource("capacity");
+});
