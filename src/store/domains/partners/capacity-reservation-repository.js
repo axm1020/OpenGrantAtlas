@@ -193,12 +193,6 @@ export function attachPartnerCapacityReservationRepository(PostgresStore, helper
 
 
   }
-  for (const name of Object.getOwnPropertyNames(PartnerRepository.prototype)) {
-    if (name === "constructor") continue;
-    Object.defineProperty(
-      PostgresStore.prototype,
-      name,
-  }
   for (const name of Object.getOwnPropertyNames(PartnerRepositoryMethods.prototype)) {
     if (name === "constructor") continue;
     Object.defineProperty(PostgresStore.prototype, name,
