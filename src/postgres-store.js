@@ -180,7 +180,7 @@ export class PostgresStore {
 
 attachCatalogueRepository(PostgresStore);
 
-attachFunderLifecycle(PostgresStore, { appendAuditEvent });
+attachFunderLifecycle(PostgresStore);
 
 attachCoalitionExecutionRepository(PostgresStore, {
   assertUuid, appendAuditEvent, canonicalJson,

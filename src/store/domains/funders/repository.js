@@ -7,13 +7,13 @@ function assertUuid(value, label) {
   }
 }
 
-async function audit(client, organizationId, principalId, action, resourceType, resourceId, requestId, payload = {}) {
-  return appendAuditEvent(client, {
-    organizationId, principalId, action, resourceType, resourceId, requestId, payload
-  });
-}
-
 export function attachFunderLifecycle(PostgresStore, { appendAuditEvent }) {
+  async function audit(client, organizationId, principalId, action, resourceType, resourceId, requestId, payload = {}) {
+    return appendAuditEvent(client, {
+      organizationId, principalId, action, resourceType, resourceId, requestId, payload
+    });
+  }
+
   Object.assign(PostgresStore.prototype, {
     async createFunderEngagement(principalId, organizationId, input, idempotencyKey, requestId = null) {
       assertUuid(organizationId, "funder organization");
