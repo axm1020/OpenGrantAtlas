@@ -119,3 +119,8 @@ src/
 ### Funding program concept persistence
 
 Funding program concept persistence is isolated in `src/store/domains/funding-programs/repository.js`. The repository owns candidate creation and revision snapshots, source-set amendments, originator approval decisions, and candidate listing. The `PostgresStore` facade retains the existing method contract while injecting UUID validation, canonical fingerprinting, transactional audit writing, and source-set amendment snapshot helpers. Tenant authorization, idempotency, advisory locking, version checks, and database decision functions remain within the existing transaction boundaries.
+
+
+### Network discovery and matching persistence
+
+Shared-need discovery, delivery-partner matching, privacy-preserving public network insights, and match-run persistence are isolated in `src/store/domains/network/repository.js`. The `PostgresStore` facade retains the established method signatures. Tenant context remains enforced by the inherited `withTenant` transaction boundary; need-readiness assessment and partner ranking are injected from their domain services. Match-run audit events remain in the same write transaction as persistence.

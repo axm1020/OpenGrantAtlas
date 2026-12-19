@@ -182,12 +182,12 @@ test("public network insights suppress cohorts below five and return only coarse
   const sql = await readFile(resolve("db/migrations/018_public_network_insights.sql"), "utf8");
   assert.match(sql, /CREATE FUNCTION is_public_shared_need\(source_org uuid, target_need uuid\)/);
   assert.match(sql, /REVOKE ALL ON FUNCTION is_public_shared_need\(uuid, uuid\) FROM PUBLIC/);
-  const store = await readFile(resolve("src/postgres-store.js"), "utf8");
-  assert.match(store, /HAVING count\(\*\) >= 5/);
-  assert.match(store, /organization_cohort_band/);
-  assert.match(store, /beneficiary_scale_band/);
-  assert.match(store, /urgency_band/);
-  assert.match(store, /LIMIT 100/);
+  const networkRepository = await readFile(resolve("src/store/domains/network/repository.js"), "utf8");
+  assert.match(networkRepository, /HAVING count\(\*\) >= 5/);
+  assert.match(networkRepository, /organization_cohort_band/);
+  assert.match(networkRepository, /beneficiary_scale_band/);
+  assert.match(networkRepository, /urgency_band/);
+  assert.match(networkRepository, /LIMIT 100/);
   const grants = await readFile(resolve("db/bootstrap/runtime-role.sql"), "utf8");
   assert.match(grants, /GRANT EXECUTE ON FUNCTION is_public_shared_need\(uuid, uuid\) TO opengrant_runtime/);
 });
