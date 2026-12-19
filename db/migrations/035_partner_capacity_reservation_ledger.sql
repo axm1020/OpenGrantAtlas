@@ -152,6 +152,7 @@ CREATE TRIGGER partner_capacity_reservation_event_guard
 GRANT SELECT ON partner_capacity_reservations, partner_capacity_reservation_events
   TO opengrant_concept_governor;
 GRANT INSERT ON partner_capacity_reservation_events TO opengrant_concept_governor;
+GRANT opengrant_concept_governor TO CURRENT_USER;
 ALTER FUNCTION guard_partner_capacity_reservation_event()
   OWNER TO opengrant_concept_governor;
 
