@@ -9,18 +9,18 @@ const [html, app] = await Promise.all([
 
 test("exchange workspace exposes candidate approval and bilateral scope governance forms", () => {
   for (const id of [
-    "candidateApprovalForm", "scopeProposalForm", "scopeTransitionForm",
+    "candidateCreateForm", "candidateRevisionForm", "candidateApprovalForm", "scopeProposalForm", "scopeTransitionForm",
     "scopeAgreementForm", "scopeAgreementTransitionForm"
   ]) assert.match(html, new RegExp('id="' + id + '"'));
 });
 
 test("governance actions use the existing tenant APIs and idempotency protection", () => {
   for (const route of [
-    "/approvals", "/scope-proposals", "/partner-scope-proposals/",
+    "/api/opportunity-candidates", "/revisions", "/approvals", "/scope-proposals", "/partner-scope-proposals/",
     "/scope-agreement", "/scope-agreements/"
   ]) assert.ok(app.includes(route), "missing route " + route);
   assert.equal((app.match(/idempotency: true/g) || []).length >= 5, true);
-  assert.match(app, /snapshotSha256/);
+  assert.match(app, /snapshotSha256/);\n  assert.match(app, /sourceNeedIds/);\n  assert.match(app, /expectedVersion/);
   assert.match(app, /candidateOwnerOrganizationId/);
   assert.match(app, /conflictStatus/);
 });
